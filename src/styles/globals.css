@@ -799,3 +799,12 @@ html[data-auth] .header-auth-placeholder {
   from { transform: translateX(-180%) skewX(-18deg); }
   to { transform: translateX(460%) skewX(-18deg); }
 }
+@keyframes scanv2-flash {
+  0% { opacity: 0; }
+  22% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+@keyframes scanv2-dash {
+  from { stroke-dashoffset: 227; }
+  to { stroke-dashoffset: 0; }
+}

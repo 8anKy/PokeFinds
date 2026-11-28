@@ -42,9 +42,14 @@ describe("förhandsvisningen SCANNER_V2", () => {
   it("skannersidan ritar nya panelen BARA bakom flaggan, och kvoten bär den", () => {
     const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
     expect(page).toContain("v2={quota?.v2 === true}");
-    // Nya layouten ritas i ETT block bakom flaggan, den gamla bottenstapeln i sitt eget bakom motsatsen.
-    expect(page).toMatch(/\{props\.v2 && \(\s*<div[^>]*>[\s\S]*?<ScanSessionPanel/);
+    // Nya layouten ritas HELT av ScannerV2Chrome; den gamla layoutens delar bara utan flaggan — aldrig blandat
+    // (ägaren 2026-11-28: "it looks like you have morphed the old design with the new design").
+    expect(page).toContain("{props.v2 && props.chrome}");
+    expect(page).toContain("<ScannerV2Chrome");
     expect(page).toContain("{!props.v2 && (");
+    expect(page).toContain('props.mode === "single" && !props.v2 && (');
+    expect(page).toContain("{flash && !props.v2 && (");
+    expect(page).toContain('{view === "capture" && quota?.v2 !== true && topbar}');
     expect(readFileSync("src/app/api/scanner/quota/route.ts", "utf8")).toContain('v2: previewAllowedFor("SCANNER_V2", user)');
   });
 });

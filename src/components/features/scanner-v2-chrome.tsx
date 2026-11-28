@@ -1,0 +1,252 @@
+"use client";
+
+/**
+ * HELA KAMERAVYNS YTA I NYA SKANNERN, som i prototypen (runda 5–17 på canvasen, `SCANNER_V2`):
+ *   toppraden  ✕ · "Till <pärm> ▾" · ficklampa
+ *   kvotraden  PRO Obegränsat antal skanningar / GRATIS n skanningar kvar
+ *   ramen      bara hörn (grå i Auto tills hela kortet syns, annars turkosa), blinkar när bilden tas
+ *   zoompillen längs högerkanten
+ *   status · sessionspanelen · lägena som ord · galleri · slutare (ring som fylls i Auto) · inställningar
+ *
+ * ⛔ Den gamla layoutens delar (titelrad, mjuk ram, chip under ramen, rund bock-knapp, gamla zoomraden)
+ * ritas ALDRIG tillsammans med den här — skannersidan väljer den ena eller den andra. Ägaren 2026-11-28:
+ * "it looks like you have morphed the old design with the new design".
+ * ⛔ Ramen mäts av skannersidans captureFrame (getBoundingClientRect) — måtten här är fria att ändra.
+ */
+import { type RefObject } from "react";
+import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
+import { ScanModeWords, ScanSessionPanel, ScanStatusLine, type V2Scan } from "@/components/features/scanner-v2";
+
+const GLASS = "border border-white/15 bg-[rgba(20,20,23,0.6)] backdrop-blur-xl";
+const RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan";
+
+export function ScannerV2Chrome(props: {
+  onClose: () => void;
+  /** Pärmen korten läggs i. null = ingen pärmväljare (gäst, eller listan inte laddad). */
+  binderName: string | null;
+  onBinder: () => void;
+  torch: { supported: boolean; on: boolean; toggle: () => void };
+  quota: { isPremium: boolean; remaining: number } | null;
+  onUpgrade: () => void;
+  /** Kortramen. Ritas bara i enkelläget (Auto / Ett kort). */
+  frameRef: RefObject<HTMLDivElement>;
+  showFrame: boolean;
+  /** Hörnen turkosa (kortet är på plats) eller grå (Auto väntar på hela kortet). */
+  frameOn: boolean;
+  /** Auto håller på att trycka av: ringen runt slutaren fylls. */
+  holding: boolean;
+  /** Bilden togs nyss — ramen blinkar. */
+  flash: boolean;
+  zoom: Array<{ key: string; label: string; active: boolean; aria: string; onPick: () => void }>;
+  status: { text: string; on: boolean; pulse: boolean } | null;
+  notice?: string | null;
+  scans: V2Scan[];
+  landedIds: ReadonlySet<string>;
+  pileRef: RefObject<HTMLSpanElement>;
+  onOpen: (id: string) => void;
+  onReview: () => void;
+  modes: Array<{ key: string; label: string; active: boolean; locked?: boolean }>;
+  onPickMode: (key: string) => void;
+  onGallery: () => void;
+  onCapture: () => void;
+  onSettings: () => void;
+  shutterDisabled: boolean;
+  shutterCooling: boolean;
+  /** Gratiskvoten slut: slutaren säljer i stället för att skanna. */
+  outOfQuota: boolean;
+}) {
+  const t = useTranslations("Scanner");
+  const corner = cn("absolute h-7 w-7 transition-colors duration-200", props.frameOn ? "border-holo-cyan" : "border-white/50");
+  return (
+    <>
+      {/* toppraden + kvotraden */}
+      <div className="absolute inset-x-0 top-0 z-[40] flex flex-col gap-1.5 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between gap-2.5">
+          <button type="button" onClick={props.onClose} aria-label={t("closeScanner")} className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink", GLASS, RING)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          {props.binderName != null ? (
+            <button type="button" onClick={props.onBinder} className={cn("flex h-11 min-w-0 items-center gap-1.5 rounded-full pl-4 pr-3 text-[15px] font-semibold text-ink", GLASS, RING)}>
+              <span className="font-medium text-ink-muted">{t("v2To")}</span>
+              <span className="truncate">{props.binderName}</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          ) : (
+            <span />
+          )}
+          {props.torch.supported ? (
+            <button
+              type="button"
+              onClick={props.torch.toggle}
+              aria-pressed={props.torch.on}
+              aria-label={props.torch.on ? t("torchTurnOff") : t("torchTurnOn")}
+              className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full", GLASS, RING, props.torch.on ? "border-holo-cyan/55 text-holo-cyan" : "text-ink")}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill={props.torch.on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z" />
+              </svg>
+            </button>
+          ) : (
+            <span className="h-11 w-11 shrink-0" aria-hidden="true" />
+          )}
+        </div>
+        {props.quota &&
+          (props.quota.isPremium ? (
+            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-ink-muted">
+              <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-black">{t("pro")}</span>
+              {t("scansUnlimited")}
+            </p>
+          ) : (
+            <button type="button" onClick={props.onUpgrade} className="mx-auto flex h-6 items-center justify-center gap-1.5 text-xs font-medium text-ink-muted">
+              <span className="rounded-md bg-holo-cyan/20 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-holo-cyan">{t("free")}</span>
+              {props.quota.remaining > 0 ? t("scansLeft", { count: props.quota.remaining }) : t("limitBadge")}
+            </button>
+          ))}
+      </div>
+
+      {/* ramen + zoompillen: ytan mellan toppen och bottendelen */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+21.25rem)] top-[calc(max(0.5rem,env(safe-area-inset-top))+5rem)] z-30 flex items-center justify-center">
+        {props.showFrame && (
+          <div ref={props.frameRef} aria-hidden="true" className="relative aspect-[5/7] h-[min(100%,92.6vw,28rem)]">
+            <span className={cn(corner, "left-0 top-0 rounded-tl-[18px] border-l-[3px] border-t-[3px]")} />
+            <span className={cn(corner, "right-0 top-0 rounded-tr-[18px] border-r-[3px] border-t-[3px]")} />
+            <span className={cn(corner, "bottom-0 left-0 rounded-bl-[18px] border-b-[3px] border-l-[3px]")} />
+            <span className={cn(corner, "bottom-0 right-0 rounded-br-[18px] border-b-[3px] border-r-[3px]")} />
+            {props.flash && <span className="absolute inset-0 animate-[scanv2-flash_0.26s_ease-out_both] rounded-[18px] bg-white" />}
+          </div>
+        )}
+        {props.zoom.length > 1 && (
+          <div role="group" className={cn("pointer-events-auto absolute right-2.5 top-1/2 flex -translate-y-1/2 flex-col gap-0.5 rounded-[26px] p-1", GLASS)}>
+            {props.zoom.map((z) => (
+              <button
+                key={z.key}
+                type="button"
+                onClick={z.onPick}
+                aria-label={z.aria}
+                aria-pressed={z.active}
+                className={cn("flex h-11 w-11 items-center justify-center rounded-full text-xs font-bold tabular-nums", z.active ? "bg-white text-black" : "text-ink")}
+              >
+                {z.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* bottendelen */}
+      <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col px-3 pb-[calc(max(1rem,env(safe-area-inset-bottom))+2rem)]">
+        {props.notice && (
+          <p className="mx-auto mb-2 rounded-full bg-black/70 px-3 py-1 text-center text-[11px] font-medium text-ink-muted ring-1 ring-white/15">{props.notice}</p>
+        )}
+        <div className="mb-2 flex h-5 items-center justify-center">
+          {props.status && <ScanStatusLine text={props.status.text} on={props.status.on} pulse={props.status.pulse} />}
+        </div>
+        <ScanSessionPanel scans={props.scans} landedIds={props.landedIds} pileRef={props.pileRef} onOpen={props.onOpen} onReview={props.onReview} />
+        <div className="mb-2 mt-1.5">
+          <ScanModeWords modes={props.modes} proLabel={t("pro")} onPick={props.onPickMode} />
+        </div>
+        <div className="flex items-center justify-between px-8">
+          <button type="button" onClick={props.onGallery} aria-label={t("chooseFromDevice")} className={cn("flex h-[52px] w-[52px] items-center justify-center rounded-full text-ink", GLASS, RING)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="m3 16 5-5 4 4 3-3 6 6" />
+              <circle cx="15.5" cy="8.5" r="1.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={props.onCapture}
+            disabled={props.shutterDisabled}
+            aria-label={props.outOfQuota ? t("limitBadge") : t("takePhoto")}
+            className={cn(
+              "relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-4 border-white transition-transform disabled:opacity-40",
+              props.shutterCooling ? "scale-90" : "active:scale-90"
+            )}
+          >
+            {props.holding && (
+              <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true" className="absolute -left-1 -top-1 -rotate-90">
+                <circle cx="38" cy="38" r="36" fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray="227" className="animate-[scanv2-dash_0.24s_linear_both] stroke-holo-cyan" />
+              </svg>
+            )}
+            <span className={cn("h-[58px] w-[58px] rounded-full", props.outOfQuota ? "bg-holo-cyan" : "bg-white")} />
+          </button>
+          <button type="button" onClick={props.onSettings} aria-label={t("scannerSettings")} className={cn("flex h-[52px] w-[52px] items-center justify-center rounded-full text-ink", GLASS, RING)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+              <circle cx="16" cy="7" r="2" />
+              <circle cx="8" cy="17" r="2" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Ordflikar i ett ark (skick): samma form som lägena, vänsterställda. */
+function WordTabs(props: { items: Array<{ key: string; label: string }>; value: string; onPick: (key: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-x-5">
+      {props.items.map((it) => (
+        <button
+          key={it.key}
+          type="button"
+          aria-pressed={it.key === props.value}
+          onClick={() => props.onPick(it.key)}
+          className={cn("flex h-11 items-center text-[15px] font-semibold", it.key === props.value ? "text-ink" : "text-ink-muted")}
+        >
+          <span className={cn("border-b-2 pb-1", it.key === props.value ? "border-holo-cyan" : "border-transparent")}>{it.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Standardval-arkets innehåll — ritas inuti appens BottomSheet av skannersidan. */
+export function ScanDefaultsBody(props: {
+  conditions: Array<{ key: string; label: string }>;
+  condition: string;
+  onCondition: (key: string) => void;
+  onGuide: () => void;
+}) {
+  const t = useTranslations("Scanner");
+  return (
+    <div className="flex flex-col px-5 pb-2">
+      <p className="text-[13px] text-ink-muted">{t("condition")}</p>
+      <WordTabs items={props.conditions} value={props.condition} onPick={props.onCondition} />
+      <button type="button" onClick={props.onGuide} className="mt-2 flex h-[60px] items-center justify-between border-t border-white/10 text-left text-base font-medium text-ink">
+        {t("scanGuideOpen")}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-ink-muted">
+          <path d="m9 5 7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/** Pärmväljarens innehåll — ritas inuti appens BottomSheet av skannersidan. */
+export function ScanBinderBody(props: { binders: Array<{ id: string; name: string; count: number }>; value: string | null; onPick: (id: string) => void }) {
+  const t = useTranslations("Scanner");
+  return (
+    <div className="flex flex-col px-5 pb-2">
+      {props.binders.map((b) => (
+        <button key={b.id} type="button" onClick={() => props.onPick(b.id)} className="flex h-[60px] items-center justify-between gap-3 border-b border-white/10 text-left last:border-b-0">
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-base font-semibold text-ink">{b.name}</span>
+            <span className="text-[13px] text-ink-muted">{t("v2Cards", { count: b.count })}</span>
+          </span>
+          {b.id === props.value && (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-holo-cyan">
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}

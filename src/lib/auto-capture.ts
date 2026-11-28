@@ -171,13 +171,13 @@ export interface AutoCaptureFrame {
 export function autoCaptureStep(
   state: AutoCaptureState,
   frame: AutoCaptureFrame
-): { fire: boolean; stillMin: number } {
+): { fire: boolean; stillMin: number; covered: boolean; fresh: boolean; still: number } {
   const { fp } = frame;
   if (!fp) {
     state.prev = null;
     state.still = 0;
     state.stillMin = 1;
-    return { fire: false, stillMin: 1 };
+    return { fire: false, stillMin: 1, covered: false, fresh: state.fired === null, still: 0 };
   }
   // NYTT? En enda ruta som avviker från den fångade räcker — bytet mellan två kort är kort.
   if (state.fired && frameCorrelation(fp, state.fired) < AUTO_REARM_MAX) state.fired = null;
@@ -192,14 +192,16 @@ export function autoCaptureStep(
   }
   state.prev = fp;
 
+  const covered = cardFillsFrame(fp);
   const fire =
     state.fired === null &&
     state.still >= AUTO_STILL_FRAMES &&
     !frame.blurry &&
-    cardFillsFrame(fp) &&
+    covered &&
     frame.pending < AUTO_MAX_PENDING &&
     frame.now >= state.pausedUntil;
-  return { fire, stillMin: state.stillMin };
+  // `covered` / `fresh` / `still` är till för YTAN (hörnens färg, ringen runt slutaren, statusraden).
+  return { fire, stillMin: state.stillMin, covered, fresh: state.fired === null, still: state.still };
 }
 
 /** Slutaren gick (auto eller manuellt) på den här rutan — samma scen fångas inte en gång till. */
