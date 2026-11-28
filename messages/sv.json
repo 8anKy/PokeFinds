@@ -1716,6 +1716,8 @@
     "v2AddCards": "Lägg till {count} kort",
     "v2NothingToAdd": "Inget att lägga till",
     "v2ScanMore": "Skanna fler",
+    "v2SearchSub": "Skriv namn eller nummer.",
+    "v2SearchHits": "{count, plural, one {# träff} other {# träffar}}",
     "v2Cards": "{count, plural, =1 {1 kort} other {# kort}}",
     "v2Review": "Granska",
     "v2Hit": "Träff",

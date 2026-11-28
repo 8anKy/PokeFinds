@@ -52,4 +52,20 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('{view === "capture" && quota?.v2 !== true && topbar}');
     expect(readFileSync("src/app/api/scanner/quota/route.ts", "utf8")).toContain('v2: previewAllowedFor("SCANNER_V2", user)');
   });
+
+  it("bulk-kortens id skapas före setScans, och sökningen/granskningen är nya utseendets egna ytor", () => {
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    // React kör setScans-uppdateraren SENARE: skapades id:n där var kartan tom när animationen byggde sina
+    // kort, och bara stillbilden syntes (ägaren 2026-11-28, tre rundor).
+    const ids = page.indexOf("for (const { index } of sendable) idByCell.set(index, nextId());");
+    expect(ids).toBeGreaterThan(0);
+    expect(page.indexOf("setBulkRun({ key: Date.now(), cards")).toBeGreaterThan(ids);
+    // Nya skannern öppnar aldrig det gamla detaljarkets sökläge eller den gamla granskningen.
+    expect(page).toContain("{detailsItem && !(quota?.v2 === true && detailsSearch) && (");
+    expect(page).toContain('{view === "review" && quota?.v2 !== true && (');
+    // Raden över "Granska" öppnar granskningen, inte kortarket.
+    expect(page).toContain('onOpen={() => setView("review")}');
+    // Stillbilden ligger UNDER skannerns yta — annars göms panelen korten ska flyga ned i.
+    expect(readFileSync("src/components/features/scanner-v2-bulk.tsx", "utf8")).toContain('pointer-events-none fixed inset-0 z-[1]');
+  });
 });

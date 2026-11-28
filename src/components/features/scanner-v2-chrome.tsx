@@ -263,7 +263,7 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
  * ⛔ Alltid monterat: det är det som gör att arket också GLIDER NED när det stängs (ägaren 2026-11-28:
  * "actions that slide up and down aren't in the same pace that the prototypes have").
  */
-export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string }) {
+export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean }) {
   return (
     <>
       <button
@@ -279,7 +279,8 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
         aria-label={props.title}
         aria-hidden={!props.open}
         className={cn(
-          "absolute inset-x-0 bottom-0 z-[51] max-h-[92%] overflow-y-auto rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
+          props.tall ? "h-[92%]" : "max-h-[92%]",
+          "absolute inset-x-0 bottom-0 z-[51] overflow-y-auto rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
           "transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
           props.open ? "translate-y-0" : "pointer-events-none translate-y-[101%]"
         )}

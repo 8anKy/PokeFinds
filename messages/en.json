@@ -1716,6 +1716,8 @@
     "v2AddCards": "Add {count} cards",
     "v2NothingToAdd": "Nothing to add",
     "v2ScanMore": "Scan more",
+    "v2SearchSub": "Type a name or number.",
+    "v2SearchHits": "{count, plural, one {# result} other {# results}}",
     "v2Cards": "{count, plural, =1 {1 card} other {# cards}}",
     "v2Review": "Review",
     "v2Hit": "Hit",
