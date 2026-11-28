@@ -628,6 +628,13 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   `.railway/railway.ts` som `preserve()`); ett enskilt konto släpps in via `FEATURE_PREVIEW_EMAILS`. Gäster kan bara
   se nya vyn när den är släppt för alla — ELLER på en enskild enhet med länken `/skanna?v2=1` (`scannerV2Local`,
   sparas lokalt, `?v2=0` slår av; styr bara utseendet).
+- **Pro-arket och kontoarket i nya skannern (ägarens val 11-28: "P-B · Dina kort först")**:
+  `scanner-v2-pro-sheet.tsx` — högen med skannade kort + kvotraden, rubrik per sammanhang (kvot / "Flera kort" /
+  gästens "Lägg till"), planvalet som två ord, samma `UpgradeButton` + `useProPlans` + `usePlanCopy`, villkorsrad och
+  länkar. Öppnas via `scannerPaywall(context)` i skannersidan (`PaywallPreview.kind === "scanner"`, värden väljer
+  arket). ⛔ Raden vid högen säger vad gratisplanen GER och vad som är kvar, aldrig "du har skannat N" (kvoten räknar
+  även enhetens skanningar). Kontoarket parkerar brickan (`onLeave`) innan registreringen. Gamla paywall-arket glider
+  ned vid stängning och suddar inte kameran (BottomSheet `closing`).
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
