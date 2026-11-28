@@ -10,6 +10,7 @@ import { UpgradeButton } from "@/components/features/upgrade-button";
 import { ScannerProSheet } from "@/components/features/scanner-v2-pro-sheet";
 import {
   registerPaywallOpen,
+  setPaywallOpen,
   type PaywallCardPreview,
   type PaywallPreview,
   type PaywallSlabPreview,
@@ -92,6 +93,11 @@ export function PaywallSheetHost({
     }, 320);
   }, []);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  // Skannern pausar sin kameraanalys medan arket är uppe (lib/paywall.ts).
+  useEffect(() => {
+    setPaywallOpen(open);
+    return () => setPaywallOpen(false);
+  }, [open]);
 
   useEffect(() => {
     let alive = true;

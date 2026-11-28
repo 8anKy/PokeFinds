@@ -137,4 +137,12 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('if (quota.v2 === true) scannerPaywall("save");');
     expect(page).toContain("{limitOpen && quota?.v2 !== true && (");
   });
+
+  it("kameraanalysen pausas medan ett paywall-ark ligger över kameran", () => {
+    // Analysen läser en bildruta ~8 ggr/s på huvudtråden; med arket uppe hackade draget (ägaren 2026-11-28).
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("const paywallUp = useSyncExternalStore(onPaywallOpenChange, paywallIsOpen, () => false);");
+    expect(page).toContain("}, [cameraState, view, mode, detailsId, settingsOpen, binderOpen, paywallUp, guideMode]);");
+    expect(readFileSync("src/components/features/paywall-sheet.tsx", "utf8")).toContain("setPaywallOpen(open);");
+  });
 });
