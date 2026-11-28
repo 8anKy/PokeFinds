@@ -145,4 +145,11 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain("}, [cameraState, view, mode, detailsId, settingsOpen, binderOpen, paywallUp, guideMode]);");
     expect(readFileSync("src/components/features/paywall-sheet.tsx", "utf8")).toContain("setPaywallOpen(open);");
   });
+
+  it("osparade kort ligger kvar när nya skannern stängs — ingen fråga, ingen tidsgräns", () => {
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("if (scans.length > 0 && addedCount === null && !v2Ref.current) {");
+    expect(page).toContain('parkedTray = { scans: keep, view: "capture", detailsId: null, at: Date.now(), keep: true };');
+    expect(page).toContain("parkedTray && (parkedTray.keep || Date.now() - parkedTray.at < PARKED_TRAY_TTL_MS)");
+  });
 });

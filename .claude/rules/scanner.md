@@ -645,6 +645,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   30fps", rutnätet var mjukt för att pollen står still i granskningen). `lib/paywall.ts` bär läget
   (`setPaywallOpen`/`paywallIsOpen`), värden sätter det, pollens villkor läser `paywallUp`. Mätt i e2e-free: 20 anrop
   på 2,5 s utan ark, 0 med. ⛔ Hackar ett ark över kameran: räkna pollens anrop FÖRST, rörelsekoden sedan.
+- **Osparade kort ligger kvar när nya skannern stängs (ägarbeslut 11-28)**: ingen "kasta dem?"-fråga i nya vyn;
+  vid avmontering (✕, svep, bakåtknapp) parkeras brickan med `keep: true` (ingen tidsgräns) och plockas upp när
+  skannern öppnas igen. Borta när korten lagts till, tagits bort eller appen stängts (modulminne). ⚠️ Provas bara med
+  appens EGEN navigering (flikens länk) — en sidladdning tömmer minnet och ger ett falskt "försvann".
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
