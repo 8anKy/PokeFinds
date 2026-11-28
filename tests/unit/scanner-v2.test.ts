@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fitCard } from "@/components/features/scanner-v2-bulk";
+import { scanValueOre } from "@/lib/scan-value";
 import { describe, expect, it } from "vitest";
 import { SCAN_HIT_ORE, scanPrice, scanVisibleInPanel, type V2Scan } from "@/components/features/scanner-v2";
 import { previewAllowed } from "@/lib/feature-preview";
@@ -90,5 +91,20 @@ describe("förhandsvisningen SCANNER_V2", () => {
     const review = readFileSync("src/components/features/scanner-v2-review.tsx", "utf8");
     expect(review).toContain('s.status === "matched" ? () => setCardId(s.id)');
     expect(review).not.toContain("onOpenDetails");
+  });
+
+  it("värdet följer kortets skick med appens procenttabell, och ett graderat kort räknas inte om", () => {
+    // Under 100 kr: EX 95 %, PL 44 %. Från 100 kr: EX 92 %, PO 25 %.
+    expect(scanValueOre(5000, "NEAR_MINT", false)).toEqual({ ore: 5000, estimated: false });
+    expect(scanValueOre(5000, "MINT", false)).toEqual({ ore: 5000, estimated: false });
+    expect(scanValueOre(5000, "EXCELLENT", false)).toEqual({ ore: 4750, estimated: true });
+    expect(scanValueOre(5000, "PLAYED", false)).toEqual({ ore: 2200, estimated: true });
+    expect(scanValueOre(20000, "EXCELLENT", false)).toEqual({ ore: 18400, estimated: true });
+    expect(scanValueOre(20000, "POOR", false)).toEqual({ ore: 5000, estimated: true });
+    expect(scanValueOre(20000, "POOR", true)).toEqual({ ore: 20000, estimated: false });
+    expect(scanValueOre(null, "POOR", false)).toEqual({ ore: null, estimated: false });
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("scans={quota?.v2 === true ? v2Scans : scans}");
+    expect(page).toContain("scans={v2Scans.map((sc) => {");
   });
 });

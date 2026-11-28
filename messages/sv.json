@@ -1728,6 +1728,7 @@
     "v2WrongCard": "Fel kort?",
     "v2ShowProduct": "Visa produkt",
     "v2RemoveScan": "Ta bort skanning",
+    "v2Estimated": "Uppskattat",
     "v2Cards": "{count, plural, =1 {1 kort} other {# kort}}",
     "v2Review": "Granska",
     "v2Hit": "Träff",

@@ -618,6 +618,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   kortet, `fitCard` i scanner-v2-bulk.tsx: mitt, bredd, höjd, lutning; orimliga hörn ⇒ upptäcktens låda). Ett klart
   kort i rutnätet öppnar KORTARKET i nya utseendet (`CardSheetBody` i scanner-v2-review.tsx: din bild · din träff,
   skick som ord, antal, gradering, "Fel kort?" → sveprad/sök, "Visa produkt", "Ta bort skanning", "Klar").
+- **Värdet följer skicket i nya skannern (11-28)**: `lib/scan-value.ts` (`scanValueOre`) = appens procenttabell
+  (`condition-prices.ts`), märkt "Uppskattat" i kortarket; graderat räknas inte om. Sidan bygger `v2Scans` (värdet i
+  kortets skick) och ALLA nya ytor läser den listan — `scans` själv bär alltid NM. Arken (`V2Sheet`) dras ned för att
+  stängas.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
