@@ -669,6 +669,11 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   kommit (`quota` är null i första rutan). `v2On` börjar i den vy som gällde SENAST på enheten
   (`foilio:scanner-v2-last:v1`; inget sparat ⇒ nya) och rättas av kvotsvaret. ⛔ Skriv aldrig `quota?.v2` i ett
   vyval igen — testet vaktar.
+- **Bildtipsen i nya skannern = VISNINGEN (ägarens val 11-28, canvas B-D)**: `scanner-v2-tips.tsx` (`ScanTipsV2`) —
+  en scen som spelar tre steg i tur och ordning (ett kort: in i ramen → stilla/skarpt → blänket bort; flera kort:
+  ränderna bort → mellanrum → rakt uppifrån), stegets rubrik + rad, tre punkter, "Jag är redo". Korten är utklipp ur
+  appens egna exempelfoton (`public/scan-guide/demo-*.webp`, egna motiv). Reducerad rörelse ⇒ stilla bild + stegen
+  som lista. Gamla `ScanPreparationSheet` bara i gamla vyn. ⛔ Samma råd som scanGuide*-texterna.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
