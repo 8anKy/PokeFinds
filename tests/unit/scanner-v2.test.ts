@@ -113,5 +113,8 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(readFileSync("src/app/api/scanner/quota/route.ts", "utf8")).toContain('v2: previewAllowedFor("SCANNER_V2", null)');
     // En variabel som sätts i Railway utan att stå i filen raderas vid nästa apply.
     expect(readFileSync(".railway/railway.ts", "utf8")).toContain("FEATURE_SCANNER_V2_PUBLIC: preserve()");
+    // Enhetens egen spak (/skanna?v2=1) — enda sättet att prova nya vyn utan konto före släppet.
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("setQuota(scannerV2Local() ? { ...(d as ScanQuota), v2: true } : (d as ScanQuota));");
   });
 });
