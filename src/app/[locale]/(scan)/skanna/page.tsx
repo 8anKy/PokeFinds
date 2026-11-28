@@ -37,7 +37,9 @@ import {
   autoCaptureStep,
   newAutoCaptureState,
 } from "@/lib/auto-capture";
-import { ScanHitMoments, ScanModeWords, ScanSessionPanel, ScanStatusLine } from "@/components/features/scanner-v2";
+import { ScanHitMoments } from "@/components/features/scanner-v2";
+import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome } from "@/components/features/scanner-v2-chrome";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -1117,6 +1119,11 @@ function Scanner() {
   // NYA UTSEENDET (förhandsvisning): högen i panelen + vilka kort som hunnit LANDA på den — ett kort
   // syns i panelen först när träffögonblicket i ramen är klart (components/features/scanner-v2.tsx).
   const pileRef = useRef<HTMLSpanElement>(null);
+  /** Vad autoskannern ser just nu — styr hörnens färg, ringen runt slutaren och statusraden i nya layouten. */
+  const [autoView, setAutoView] = useState({ covered: false, fresh: true, holding: false });
+  const autoViewRef = useRef(autoView);
+  const [binderOpen, setBinderOpen] = useState(false);
+  const tCondition = useTranslations("Condition");
   const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const onLanded = useCallback((id: string) => {
     setLandedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
@@ -1658,6 +1665,7 @@ function Scanner() {
       mode !== "single" ||
       detailsId !== null ||
       settingsOpen ||
+      binderOpen ||
       guideMode !== null
     ) {
       setLiveHint(null);
@@ -1717,6 +1725,15 @@ function Scanner() {
             now: startedAt,
           })
         : null;
+      if (auto) {
+        // Bara vid ÄNDRING — tre booleaner, så ytan ritas inte om åtta gånger i sekunden.
+        const holding = auto.covered && auto.fresh && !blurry && auto.still >= 2;
+        const v = autoViewRef.current;
+        if (v.covered !== auto.covered || v.fresh !== auto.fresh || v.holding !== holding) {
+          autoViewRef.current = { covered: auto.covered, fresh: auto.fresh, holding };
+          setAutoView(autoViewRef.current);
+        }
+      }
       if (auto?.fire && (quotaRef.current == null || quotaRef.current.remaining > 0)) {
         // Slutaren kan vägra (nedkylning 450 ms efter förra fångsten) — då försöker nästa tick igen.
         // `capture` bokför själv scenen som fångad (autoCaptureFired).
@@ -1773,7 +1790,7 @@ function Scanner() {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [cameraState, view, mode, detailsId, settingsOpen, guideMode]);
+  }, [cameraState, view, mode, detailsId, settingsOpen, binderOpen, guideMode]);
 
 
   // Lås body-scroll + Escape-stäng medan skannern är öppen.
@@ -2728,21 +2745,7 @@ function Scanner() {
         </p>
       </div>
       {view === "capture" && mode !== "barcode" ? (
-        <div className="relative flex items-center gap-2">
-          {quota?.v2 === true && camera.torchSupported && (
-            <button
-              type="button"
-              onClick={() => void camera.toggleTorch()}
-              aria-pressed={camera.torchOn}
-              aria-label={camera.torchOn ? t("torchTurnOff") : t("torchTurnOn")}
-              className={cn(
-                "flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan",
-                camera.torchOn ? "bg-holo-cyan text-black" : "bg-white/10 text-ink hover:bg-white/15"
-              )}
-            >
-              <IconFlashlight size={20} />
-            </button>
-          )}
+        <div className="relative">
           <button
             type="button"
             onClick={openGuide}
@@ -2805,7 +2808,7 @@ function Scanner() {
       aria-label={t("dialogAria")}
       className="fixed inset-0 z-[60] flex flex-col bg-black text-ink"
     >
-      {view === "capture" && topbar}
+      {view === "capture" && quota?.v2 !== true && topbar}
 
       <div
         aria-hidden={view === "review" || undefined}
@@ -2826,7 +2829,67 @@ function Scanner() {
           shutterCooling={shutterCooling}
           quota={quota}
           v2={quota?.v2 === true}
-          onPickMode={pickMode}
+          chrome={
+            quota?.v2 === true ? (
+              <ScannerV2Chrome
+                onClose={closeScanner}
+                binderName={portfolios.length > 0 ? (portfolios.find((b) => b.id === portfolioId) ?? portfolios[0]).name : null}
+                onBinder={() => setBinderOpen(true)}
+                torch={{ supported: camera.torchSupported, on: camera.torchOn, toggle: () => void camera.toggleTorch() }}
+                quota={quota}
+                onUpgrade={() => openPaywallOrNavigate(router, { source: "scanner-quota", mode: promptMode() })}
+                frameRef={frameRef}
+                showFrame={cameraState === "live" && mode === "single"}
+                frameOn={!autoOn || (autoView.covered && autoView.fresh)}
+                holding={autoOn && mode === "single" && autoView.holding}
+                flash={flash}
+                zoom={camera.zoomPresets.map((o) => {
+                  const label = o.preset === 0.5 ? t("zoomHalf") : o.preset === 2 ? t("zoomTwo") : t("zoomOne");
+                  return { key: String(o.preset), label, active: camera.zoom === o.preset, aria: t("zoomAria", { label }), onPick: () => void onZoom(o.preset) };
+                })}
+                status={
+                  cameraState !== "live"
+                    ? null
+                    : mode === "bulk"
+                      ? { text: t("v2StatusBulk"), on: false, pulse: false }
+                      : mode === "barcode"
+                        ? { text: t("barcodeHint"), on: false, pulse: false }
+                        : autoOn && autoView.holding
+                          ? { text: t("holdStill"), on: true, pulse: false }
+                          : scans.some((sc) => sc.status === "identifying")
+                            ? { text: t("identifying"), on: true, pulse: true }
+                            : autoOn && autoView.covered && !autoView.fresh
+                              ? { text: t("v2StatusDone"), on: true, pulse: false }
+                              : { text: autoOn ? t("v2StatusAuto") : t("v2StatusSingle"), on: false, pulse: false }
+                }
+                notice={isMock ? t("demoMode") : null}
+                scans={scans}
+                landedIds={landedIds}
+                pileRef={pileRef}
+                onOpen={openDetails}
+                onReview={() => setView("review")}
+                modes={[
+                  { key: "auto", label: t("v2ModeAuto"), active: mode === "single" && autoOn },
+                  { key: "single", label: t("v2ModeSingle"), active: mode === "single" && !autoOn },
+                  { key: "bulk", label: t("v2ModeBulk"), active: mode === "bulk", locked: quota != null && !quota.isPremium },
+                  ...(canScanBarcodes ? [{ key: "barcode", label: t("v2ModeBarcode"), active: mode === "barcode" }] : []),
+                ]}
+                onPickMode={(key) =>
+                  key === "bulk" && quota != null && !quota.isPremium
+                    ? openPaywallOrNavigate(router, { source: "scanner-bulk", mode: promptMode() })
+                    : pickMode(key)
+                }
+                onGallery={() => fileInputRef.current?.click()}
+                onCapture={
+                  quota != null && !quota.isPremium && quota.remaining <= 0 ? () => setLimitOpen(true) : bulkMode ? captureBulk : manualCapture
+                }
+                onSettings={() => setSettingsOpen(true)}
+                shutterDisabled={cameraState !== "live"}
+                shutterCooling={shutterCooling}
+                outOfQuota={quota != null && !quota.isPremium && quota.remaining <= 0}
+              />
+            ) : null
+          }
           pileRef={pileRef}
           landedIds={landedIds}
           onLanded={onLanded}
@@ -2956,12 +3019,38 @@ function Scanner() {
       )}
 
       {/* Settings-sheet */}
-      {settingsOpen && (
+      {settingsOpen && quota?.v2 !== true && (
         <SettingsSheet
           condition={defaultCondition}
           onCondition={setDefaultCondition}
           onClose={() => setSettingsOpen(false)}
         />
+      )}
+      {/* NYA LAYOUTEN: standardvalen och pärmväljaren som appens vanliga bottenark. */}
+      {quota?.v2 === true && (
+        <>
+          <BottomSheet open={settingsOpen} title={t("v2DefaultsTitle")} onClose={() => setSettingsOpen(false)} closeLabel={t("close")} elevated>
+            <ScanDefaultsBody
+              conditions={CONDITIONS.map((c) => ({ key: c.value, label: tCondition(c.value) }))}
+              condition={defaultCondition}
+              onCondition={setDefaultCondition}
+              onGuide={() => {
+                setSettingsOpen(false);
+                openGuide();
+              }}
+            />
+          </BottomSheet>
+          <BottomSheet open={binderOpen} title={t("v2BinderTitle")} onClose={() => setBinderOpen(false)} closeLabel={t("close")} elevated>
+            <ScanBinderBody
+              binders={portfolios.map((b) => ({ id: b.id, name: b.name, count: b.itemCount }))}
+              value={portfolioId ?? portfolios[0]?.id ?? null}
+              onPick={(id) => {
+                pickPortfolio(id);
+                setBinderOpen(false);
+              }}
+            />
+          </BottomSheet>
+        </>
       )}
 
       {guideMode && (
@@ -3245,8 +3334,8 @@ function CaptureView(props: {
   quota: ScanQuota | null;
   /** Nya utseendet (förhandsvisning): panelen med högen + träffögonblicket i ramen. */
   v2: boolean;
-  /** Ordlägena i nya layouten ("auto" | "single" | "bulk" | "barcode"). */
-  onPickMode: (key: string) => void;
+  /** Nya layoutens hela yta (ScannerV2Chrome) — ritas i stället för den gamla layoutens delar. */
+  chrome: ReactNode;
   pileRef: RefObject<HTMLSpanElement>;
   landedIds: ReadonlySet<string>;
   onLanded: (id: string) => void;
@@ -3339,7 +3428,7 @@ function CaptureView(props: {
           streckkodsgejd (sealed). Kortramen är 5/7 med flit — den mäts av
           captureFrame och styr beskärningen, så den får inte visas i ett läge
           där utsnittet inte är ett kort. */}
-      {cameraState === "live" && props.mode === "single" && (
+      {cameraState === "live" && props.mode === "single" && !props.v2 && (
         <div
           aria-hidden="true"
           // ⛔ z-30, ÖVER bottenstapeln (z-20). Live-chippet hänger 36 px under
@@ -3350,28 +3439,14 @@ function CaptureView(props: {
           // `pointer-events-none` och ritar bara hörnmarkörer + chippet, så den
           // stjäl inga tryck från zoom-kontrollerna. Capture-flashen ligger kvar
           // överst: samma z-30 men SENARE i DOM:en.
-          // NYA LAYOUTEN: bottendelen är högre (status + panel + lägen + slutare), så ramen får ytan
-          // MELLAN toppraden och bottendelen och tar sin höjd därifrån (bredden följer av 5:7).
-          // ⛔ Ramen MÄTS av captureFrame (getBoundingClientRect) — måtten här är fria att ändra.
-          className={cn(
-            "pointer-events-none absolute z-30 flex items-center justify-center",
-            props.v2
-              ? "inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+20.5rem)] top-[calc(env(safe-area-inset-top)+4.5rem)]"
-              : "inset-0"
-          )}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
         >
-          <div
-            ref={frameRef}
-            className={cn(
-              "relative aspect-[5/7]",
-              props.v2 ? "h-[min(100%,95.2vw,28rem)]" : "mb-[14vh] w-[68%] max-w-[20rem]"
-            )}
-          >
+          <div ref={frameRef} className="relative mb-[14vh] aspect-[5/7] w-[68%] max-w-[20rem]">
             <CornerFrame />
             {/* LIVE-LÅSET: grönt chip = bildmatchningen är säker INNAN slutaren
                 trycks (trust-regeln + tre rutor i rad). Neutralt = bästa
                 gissning. Ren data (namn + nummer) — ingen ny copy behövs. */}
-            {props.liveHint && !props.v2 && (
+            {props.liveHint && (
               <div
                 className={cn(
                   "absolute -bottom-9 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold backdrop-blur transition-colors",
@@ -3406,7 +3481,7 @@ function CaptureView(props: {
           askens kant och är bred och låg — en 5/7-ram hade fått användaren att
           rikta mot mitten av asken, där ingen kod finns. Ren guide: detektorn
           läser hela videorutan, så en kod utanför remsan hittas ändå. */}
-      {cameraState === "live" && props.mode === "barcode" && (
+      {cameraState === "live" && props.mode === "barcode" && !props.v2 && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
@@ -3418,7 +3493,7 @@ function CaptureView(props: {
       )}
 
       {/* Zoom-förvalen — bara medan kameran faktiskt visar bild. */}
-      {cameraState === "live" && (
+      {cameraState === "live" && !props.v2 && (
         <CameraControls
           zoomPresets={props.zoomPresets}
           zoom={props.zoom}
@@ -3428,94 +3503,15 @@ function CaptureView(props: {
       )}
 
       {/* Capture-flash */}
-      {flash && (
+      {flash && !props.v2 && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-30 bg-white/80 animate-fade-in"
         />
       )}
 
-      {/* NYA LAYOUTEN (förhandsvisning SCANNER_V2): statusrad, sessionspanelen (alltid synlig), lägena som
-          ord och en avtryckarrad med galleri · slutare · inställningar. Ficklampan sitter i toppraden. */}
-      {props.v2 && (
-        <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2.5 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {quota && !quota.isPremium && (scans.length === 0 || quota.remaining <= LOW_QUOTA) && (
-            <QuotaBadge quota={quota} onUpgrade={props.onUpgrade} />
-          )}
-          {isMock && (
-            <p className="mx-auto rounded-full bg-black/70 px-3 py-1 text-center text-[11px] font-medium text-holo-gold ring-1 ring-holo-gold/30 backdrop-blur">
-              {t("demoMode")}
-            </p>
-          )}
-          {cameraState === "live" && (
-            <ScanStatusLine
-              on={props.mode === "single" && props.liveHint != null && !props.liveHint.blurry}
-              text={
-                props.mode === "bulk"
-                  ? t("v2StatusBulk")
-                  : props.mode === "barcode"
-                    ? t("barcodeHint")
-                    : props.liveHint?.blurry
-                      ? t("holdStill")
-                      : props.liveHint
-                        ? `${props.liveHint.name} #${props.liveHint.number}`
-                        : props.autoOn
-                          ? t("v2StatusAuto")
-                          : t("v2StatusSingle")
-              }
-            />
-          )}
-          <ScanSessionPanel
-            scans={scans}
-            landedIds={props.landedIds}
-            pileRef={props.pileRef}
-            onOpen={props.onOpenDetails}
-            onReview={props.onReview}
-          />
-          <ScanModeWords
-            proLabel={t("pro")}
-            modes={[
-              { key: "auto", label: t("v2ModeAuto"), active: props.mode === "single" && props.autoOn },
-              { key: "single", label: t("v2ModeSingle"), active: props.mode === "single" && !props.autoOn },
-              { key: "bulk", label: t("v2ModeBulk"), active: props.mode === "bulk", locked: props.bulkLocked },
-              ...(props.barcodeAvailable
-                ? [{ key: "barcode", label: t("v2ModeBarcode"), active: props.mode === "barcode" }]
-                : []),
-            ]}
-            onPick={(key) => (key === "bulk" && props.bulkLocked ? props.onUpgradeBulk() : props.onPickMode(key))}
-          />
-          <div className="flex items-center justify-between px-8">
-            <button
-              type="button"
-              onClick={props.onGallery}
-              aria-label={t("chooseFromDevice")}
-              className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-white/15 bg-black/50 text-ink backdrop-blur focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan"
-            >
-              <IconUpload size={22} />
-            </button>
-            <button
-              type="button"
-              onClick={props.outOfQuota ? props.onUpgradePrompt : props.onCapture}
-              disabled={cameraState !== "live"}
-              aria-label={props.outOfQuota ? t("limitBadge") : t("takePhoto")}
-              className={cn(
-                "flex h-[76px] w-[76px] items-center justify-center rounded-full border-4 border-white transition-transform disabled:opacity-40",
-                shutterCooling ? "scale-90" : "active:scale-90"
-              )}
-            >
-              <span className={cn("h-[58px] w-[58px] rounded-full", props.outOfQuota ? "bg-holo-cyan" : "bg-white")} />
-            </button>
-            <button
-              type="button"
-              onClick={props.onSettings}
-              aria-label={t("scannerSettings")}
-              className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-white/15 bg-black/50 text-ink backdrop-blur focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan"
-            >
-              <IconSettings size={22} />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* NYA LAYOUTEN (förhandsvisning SCANNER_V2): hela ytan ritas av ScannerV2Chrome. */}
+      {props.v2 && props.chrome}
 
       {/* Botten: kvot-badge, hint, strip, kontroller */}
       {!props.v2 && (

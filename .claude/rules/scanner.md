@@ -67,6 +67,16 @@ paths:
   skanningar i brickan. Ramen får ytan MELLAN toppraden och bottendelen (höjden styr, bredden följer av 5:7) —
   captureFrame mäter den, så måtten är fria. Den gamla bottenstapeln ritas oförändrad bakom `!props.v2`.
   ⛔ Läxa: ett steg ska SYNAS direkt när ytan öppnas — annars ser ägaren "ingenting".
+  **Steg 1c (samma dag, ägaren: "it looks like you have morphed the old design with the new design… doesn't look or
+  work the same as the prototypes")**: kameravyn ritas HELT av `ScannerV2Chrome`
+  (`src/components/features/scanner-v2-chrome.tsx`) — toppraden ✕ · "Till <pärm> ▾" · ficklampa, kvotraden, ram med
+  BARA hörn (grå i Auto tills hela kortet syns, blinkar när bilden tas), zoompill, status, panel, ordlägen, galleri ·
+  slutare (ring som fylls när Auto trycker av) · inställningar; arken Standardval (skick som ordflikar + Bildtips) och
+  pärmväljaren i appens `BottomSheet`. ⛔ Gamla och nya layoutens delar ritas ALDRIG tillsammans: skannersidan skickar
+  in ytan som `chrome` och gamla delar (titelraden, mjuka ramen, chippet, zoomraden, helskärmsblixten, bottenstapeln)
+  står bakom `!props.v2` — vaktat i `scanner-v2.test.ts`. `autoCaptureStep` returnerar `covered`/`fresh`/`still` för
+  ytan (hörnfärg, ring, statusrad), sidan sätter `autoView` bara vid ändring. Guidens puls-bubbla finns inte i nya
+  layouten (Bildtips ligger i Standardval) — avgör före publikt påslag.
   Lokalt prov utan kamera: en tillfällig sida som matar komponenterna med låtsasskanningar (`work/autoscan/v2-shots.mjs`
   tar bilderna) — checka aldrig in provsidan.
 
