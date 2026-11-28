@@ -38,6 +38,7 @@ import {
   newAutoCaptureState,
 } from "@/lib/auto-capture";
 import { ScanHitMoments } from "@/components/features/scanner-v2";
+import { ScanBulkMoment, type BulkRun } from "@/components/features/scanner-v2-bulk";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
@@ -735,6 +736,8 @@ interface BulkCell {
   stripDataUrl?: string;
   fingerprints: string[];
   structFingerprints: string[];
+  /** Kortets ruta i bildens pixlar — nya skannern ritar animationen där kortet ligger. */
+  region: { x: number; y: number; w: number; h: number; vW: number; vH: number };
 }
 
 /**
@@ -892,7 +895,7 @@ function captureBulkCells(
       ctx.drawImage(video, px, stripSy, pw, stripSh, 0, 0, stripW, stripH);
       const stripDataUrl = canvas.toDataURL("image/jpeg", 0.85);
 
-      cells.push({ dataUrl, stripDataUrl, fingerprints, structFingerprints });
+      cells.push({ dataUrl, stripDataUrl, fingerprints, structFingerprints, region: { x: fx, y: fy, w: fw, h: fh, vW, vH } });
     }
   }
   return { cells, debugImage, video: videoSize, busySurface };
@@ -1125,6 +1128,10 @@ function Scanner() {
   const [videoKey, setVideoKey] = useState(0);
   const tCondition = useTranslations("Condition");
   const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  /** Flera kort i nya skannern: omgången som animeras just nu (ScanBulkMoment äger dess kort tills den är klar). */
+  const [bulkRun, setBulkRun] = useState<BulkRun | null>(null);
+  const bulkSkip = useMemo(() => new Set(bulkRun?.cards.map((c) => c.id) ?? []), [bulkRun]);
+  const v2Ref = useRef(false);
   const onLanded = useCallback((id: string) => {
     setLandedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   }, []);
@@ -1177,6 +1184,7 @@ function Scanner() {
    */
   const collectionIds = useRef<Map<string, string>>(new Map());
   const [quota, setQuota] = useState<ScanQuota | null>(null);
+  v2Ref.current = quota?.v2 === true;
   /**
    * PÄRMEN KORTEN SPARAS I (2026-09-21). Laddas när kvoten säger "konto" (en
    * gäst har ingen samling) och förvals till senast valda på enheten — den
@@ -2350,7 +2358,7 @@ function Scanner() {
     }
     // Direkt återkoppling: "hittade N kort" — skiljer detekteringsfel (fel N)
     // från identifieringsfel (rätt N, fel kort) redan i kameravyn.
-    toast({ title: t("bulkFound", { count: cells.length }) });
+    if (!v2Ref.current) toast({ title: t("bulkFound", { count: cells.length }) });
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
     setShutterCooling(true);
@@ -2384,6 +2392,22 @@ function Scanner() {
       }
       return next;
     });
+    // NYA SKANNERN: korten tänds, får prislapp och flyger till högen DÄR DE LIGGER i bilden. Rutan räknas om
+    // från bildens pixlar till skärmen med samma object-cover-matte som videon ritas med.
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const box = video.getBoundingClientRect();
+    if (v2Ref.current && !reduceMotion && box.width > 0) {
+      const cards = sendable.flatMap(({ cell, index }) => {
+        const id = idByCell.get(index);
+        if (!id) return [];
+        const r = cell.region;
+        const k = Math.max(box.width / r.vW, box.height / r.vH);
+        const ox = box.left + (box.width - r.vW * k) / 2;
+        const oy = box.top + (box.height - r.vH * k) / 2;
+        return [{ id, rect: { left: ox + r.x * k, top: oy + r.y * k, width: r.w * k, height: r.h * k } }];
+      });
+      setBulkRun({ key: Date.now(), cards });
+    }
 
     // Lokal patch-hjälpare (setScans är stabil) — undviker beroende på
     // patchScan som deklareras senare i komponenten.
@@ -2944,6 +2968,7 @@ function Scanner() {
                 scans={scans}
                 landedIds={landedIds}
                 pileRef={pileRef}
+                bulkFound={bulkRun ? bulkRun.cards.length : null}
                 onOpen={openDetails}
                 onReview={() => setView("review")}
                 modes={[
@@ -2971,6 +2996,17 @@ function Scanner() {
           pileRef={pileRef}
           landedIds={landedIds}
           onLanded={onLanded}
+          bulkRun={bulkRun}
+          bulkSkip={bulkSkip}
+          onBulkDone={(key) => {
+            // Omgången är slut: det som hann få svar landar (skyddsnät), resten tar ScanHitMoments när svaret kommer.
+            setBulkRun((run) => {
+              if (!run || run.key !== key) return run;
+              const ids = new Set(run.cards.map((c) => c.id));
+              for (const sc of scans) if (ids.has(sc.id) && (sc.status === "matched" || sc.status === "choose")) onLanded(sc.id);
+              return null;
+            });
+          }}
           mode={mode}
           onSetMode={setMode}
           autoOn={autoOn && mode === "single"}
@@ -3471,6 +3507,10 @@ function CaptureView(props: {
   pileRef: RefObject<HTMLSpanElement>;
   landedIds: ReadonlySet<string>;
   onLanded: (id: string) => void;
+  /** Flera kort: omgången som animeras, dess kort (ScanHitMoments rör dem inte) och "klar". */
+  bulkRun: BulkRun | null;
+  bulkSkip: ReadonlySet<string>;
+  onBulkDone: (key: number) => void;
   onUpgrade: () => void;
   /** Bulk-chippets egen prompt — samma ark, egen mätpunkt. */
   onUpgradeBulk: () => void;
@@ -3845,7 +3885,10 @@ function CaptureView(props: {
       </div>
       )}
       {props.v2 && (
-        <ScanHitMoments scans={scans} frameRef={frameRef} pileRef={props.pileRef} onLanded={props.onLanded} />
+        <>
+          <ScanHitMoments scans={scans} frameRef={frameRef} pileRef={props.pileRef} onLanded={props.onLanded} skipIds={props.bulkSkip} />
+          <ScanBulkMoment run={props.bulkRun} scans={scans} pileRef={props.pileRef} onLanded={props.onLanded} onDone={props.onBulkDone} />
+        </>
       )}
     </>
   );
