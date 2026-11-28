@@ -1158,6 +1158,8 @@ function Scanner() {
   const [autoView, setAutoView] = useState({ covered: false, fresh: true, holding: false });
   const autoViewRef = useRef(autoView);
   const [binderOpen, setBinderOpen] = useState(false);
+  /** Ett svep ut ur skannern pågår ⇒ live-pollens tick hoppar över sin bildruta (sätts av svep-effekten). */
+  const gestureRef = useRef(false);
   /** Ett paywall-ark ligger över kameran ⇒ live-pollen pausas (annars hackar arkets drag). */
   const paywallUp = useSyncExternalStore(onPaywallOpenChange, paywallIsOpen, () => false);
   /** Byts när kameran återställs efter att appen legat i bakgrunden ⇒ ett helt nytt <video>-element. */
@@ -1845,7 +1847,8 @@ function Scanner() {
       };
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || document.hidden) return next();
+      // Ett svep pågår (ut ur skannern): läs ingen bildruta nu — fingret ska ha huvudtråden för sig själv.
+      if (!video || !canvas || document.hidden || gestureRef.current) return next();
       const shot = captureFrame(video, canvas, frameRef.current, true);
       if (!shot || shot.fingerprints.length === 0) {
         autoCapturePaused(autoState.current);
@@ -2043,6 +2046,26 @@ function Scanner() {
     let gesture: "back" | "close" = "close";
     /** Det som följer fingret: granskningspanelen (back) eller hela skannern (close). */
     let target: HTMLElement = el;
+    // MJUKT SVEP (ägaren 2026-11-28: svepet ut ur skannern hackade "som Pro-arket gjorde"). Samma recept:
+    // medan fingret drar står kameraanalysen still (`gestureRef`, läses av live-pollens tick), glasytornas
+    // oskärpa stängs av (`data-swiping` — att sudda om kamerabilden bakom varje ruta medan hela skannern
+    // flyttas är dyrt) och skannern ligger på eget lager. Allt släpps när rörelsen är klar.
+    let releaseTimer: number | undefined;
+    const release = () => {
+      gestureRef.current = false;
+      delete el.dataset.swiping;
+      el.style.willChange = "";
+    };
+    const beginGesture = () => {
+      window.clearTimeout(releaseTimer);
+      gestureRef.current = true;
+      // Skyddsnät: en gest som aldrig får sitt slut (touchend uteblir) får inte lämna kameraanalysen avstängd.
+      releaseTimer = window.setTimeout(release, 4000);
+    };
+    const endGesture = (after = 0) => {
+      window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(release, after);
+    };
 
     const revealUnderlay = () => {
       if (hasUnderlayRef.current && underlay) underlay.style.display = "block";
@@ -2059,6 +2082,7 @@ function Scanner() {
       dragging = true;
       axis = null;
       dx = 0;
+      beginGesture();
       const panel = el.querySelector<HTMLElement>("[data-review-panel]");
       gesture = viewRef.current === "review" && streamRef.current && panel ? "back" : "close";
       // Tillbaka-gesten drar BARA granskningspanelen (över skannerns svarta yta),
@@ -2081,9 +2105,12 @@ function Scanner() {
         // Bara höger-svep stänger; vänster (radera-svep) + vertikalt → släpp igenom.
         if (mx <= 0 || Math.abs(mx) <= Math.abs(my) * 1.35) {
           dragging = false;
+          endGesture();
           return;
         }
         axis = "x";
+        el.dataset.swiping = "1";
+        el.style.willChange = "transform";
         if (gesture === "close") revealUnderlay();
       }
       e.preventDefault();
@@ -2096,8 +2123,11 @@ function Scanner() {
       if (axis !== "x") {
         target.style.transform = "";
         if (gesture === "close") hideUnderlay();
+        endGesture();
         return;
       }
+      // Släpps när glidningen efter fingret är klar (längsta glidningen + marginal).
+      endGesture(600);
       const width = target.offsetWidth || 1;
       const accepted = resolveBackSwipe({
         dx,
@@ -2146,6 +2176,8 @@ function Scanner() {
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
+      window.clearTimeout(releaseTimer);
+      release();
     };
     // ⛔ `closeSwipe`/`backToCapture` MÅSTE ha stabil identitet: `closeScanner`
     // byter identitet varje gång `scans` ändras, och en skanning blir klar

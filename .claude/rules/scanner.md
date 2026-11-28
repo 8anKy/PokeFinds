@@ -649,6 +649,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   vid avmontering (✕, svep, bakåtknapp) parkeras brickan med `keep: true` (ingen tidsgräns) och plockas upp när
   skannern öppnas igen. Borta när korten lagts till, tagits bort eller appen stängts (modulminne). ⚠️ Provas bara med
   appens EGEN navigering (flikens länk) — en sidladdning tömmer minnet och ger ett falskt "försvann".
+- **Svepet ut ur skannern (kantsvep åt höger) följer samma recept (11-28)**: medan fingret drar hoppar live-pollens
+  tick över sin bildruta (`gestureRef`), glasytornas `backdrop-filter` är av (`data-swiping` på skannerns rot,
+  regeln i globals.css) och roten har `will-change: transform`. Släpps 0,6 s efter att fingret lyfts; skyddsnät 4 s.
+  Mätt i e2e-free: 0 pollanrop medan fingret håller, 16 på 2 s efter släpp.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
