@@ -665,6 +665,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   (`scanv2-stackout`), klart-skärmen ("N kort tillagda", "X kr i <pärm>", "Skanna fler" / "Visa samlingen").
   ⛔ Följer det RIKTIGA sparandet: startar på `adding`, bocken väntar på svaret, summan bara när alla POSTER
   sparades (`items` ≠ `count`: en post kan vara 2 kort), inget sparat ⇒ ingen bock. Reducerad rörelse ⇒ ingen animation.
+- **Vilken vy avgörs av `v2On`, aldrig direkt av kvotsvaret (11-28)**: gamla vyn blinkade förbi innan kvotsvaret
+  kommit (`quota` är null i första rutan). `v2On` börjar i den vy som gällde SENAST på enheten
+  (`foilio:scanner-v2-last:v1`; inget sparat ⇒ nya) och rättas av kvotsvaret. ⛔ Skriv aldrig `quota?.v2` i ett
+  vyval igen — testet vaktar.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
