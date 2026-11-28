@@ -622,6 +622,11 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   (`condition-prices.ts`), märkt "Uppskattat" i kortarket; graderat räknas inte om. Sidan bygger `v2Scans` (värdet i
   kortets skick) och ALLA nya ytor läser den listan — `scans` själv bär alltid NM. Arken (`V2Sheet`) dras ned för att
   stängas.
+- **Gratiskonto + gäst i nya skannern provade 11-28** (`work/autoscan/e2e-free.mjs`: kvotraden, låst "Flera kort" →
+  paywall, kvoten slut → turkos slutare → paywall, gästens "Lägg till" → /registrera). Gästens kvotsvar bär nu `v2`
+  (saknades ⇒ gäster hade aldrig fått nya vyn). **Släpp = `FEATURE_SCANNER_V2_PUBLIC=1` i Railway** (står i
+  `.railway/railway.ts` som `preserve()`); ett enskilt konto släpps in via `FEATURE_PREVIEW_EMAILS`. Gäster kan bara
+  se nya vyn när den är släppt för alla.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

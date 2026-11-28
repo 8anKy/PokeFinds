@@ -18,7 +18,8 @@ export async function GET(req: Request) {
     const actor = await resolveScanActor(req);
     if (actor.kind === "guest") {
       const { remaining, limit } = await getGuestQuota(actor.deviceId, actor.ip);
-      return jsonOk({ remaining, limit, isPremium: false, guest: true, counter: false });
+      // Gästen har ingen roll: nya skannern når hen först när den är släppt för alla (FEATURE_SCANNER_V2_PUBLIC).
+      return jsonOk({ remaining, limit, isPremium: false, guest: true, counter: false, v2: previewAllowedFor("SCANNER_V2", null) });
     }
     const { user, deviceId } = actor;
     // Kvoten hämtas när skannern ÖPPNAS — väck motorn nu (den sover mellan passen) så att första
