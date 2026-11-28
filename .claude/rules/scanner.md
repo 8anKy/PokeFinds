@@ -660,6 +660,11 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   `gestureRef` är satt. ⚠️ (4) är OVERIFIERAD på iOS: visar pausen svart i stället för sista rutan ska den bort.
   Mätt på dator (4× strypt): efter första rutan är svepet jämnt i alla varianter — det som återstår syns bara på
   telefonen. ⛔ En mätning i datorns webbläsare kan inte visa telefonens kostnad för att flytta en levande 4K-bild.
+- **"Lägg till N kort" = BUNTEN (ägarens val 11-28, canvas L-A)**: i `ScanReviewV2` — korten flyger ihop till en bunt
+  (`scanv2-gather`, lägen mäts ur rutnätet), turkos bock + summan som räknar upp + "till <pärm>", bunten faller
+  (`scanv2-stackout`), klart-skärmen ("N kort tillagda", "X kr i <pärm>", "Skanna fler" / "Visa samlingen").
+  ⛔ Följer det RIKTIGA sparandet: startar på `adding`, bocken väntar på svaret, summan bara när alla POSTER
+  sparades (`items` ≠ `count`: en post kan vara 2 kort), inget sparat ⇒ ingen bock. Reducerad rörelse ⇒ ingen animation.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

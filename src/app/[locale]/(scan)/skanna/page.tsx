@@ -3341,6 +3341,10 @@ function Scanner() {
             backToCapture();
           }}
           onClose={closeScanner}
+          onViewCollection={() => {
+            stopCamera();
+            router.push(portfolioId ? `/samling?parm=${portfolioId}` : "/samling");
+          }}
         />
       )}
       {view === "review" && quota?.v2 !== true && (

@@ -163,4 +163,17 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('underlay.style.willChange = "transform";');
     expect(page).toContain("const hideUnderlay = () => undefined;");
   });
+
+  it("lägg-till-animationen följer det riktiga sparandet (bunten, L-A)", () => {
+    const review = readFileSync("src/components/features/scanner-v2-review.tsx", "utf8");
+    // Startar först när sparandet börjat (gästen får kontoarket i stället) …
+    expect(review).toContain('if (!adding || addPhase !== "idle") return;');
+    // … bocken väntar på svaret, och sparades inget blir det ingen bock.
+    expect(review).toContain('if (addPhase !== "gather" || addedCount === null) return;');
+    expect(review).toContain("if (addedCount === 0) {");
+    // Summan visas bara när ALLA poster sparades; poster och kort räknas var för sig (en post kan vara 2 st).
+    expect(review).toContain("addedCount === addSnap.current.items");
+    expect(review).toContain("liveTotals.current = { items: matched.length, count, total };");
+    expect(readFileSync("src/styles/globals.css", "utf8")).toContain("@keyframes scanv2-gather");
+  });
 });
