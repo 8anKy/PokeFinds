@@ -39,6 +39,7 @@ import {
 } from "@/lib/auto-capture";
 import { ScanHitMoments } from "@/components/features/scanner-v2";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
+import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -3006,7 +3007,59 @@ function Scanner() {
         />
       </div>
 
-      {view === "review" && (
+      {/* NYA GRANSKNINGEN (förhandsvisning SCANNER_V2): rutnät, gråa kort, sveprad — components/features/scanner-v2-review.tsx. */}
+      {view === "review" && quota?.v2 === true && (
+        <ScanReviewV2
+          scans={scans.map((sc) => {
+            const short: Record<string, string> = { MINT: "M", NEAR_MINT: "NM", EXCELLENT: "EX", GOOD: "GD", LIGHT_PLAYED: "LP", PLAYED: "PL", POOR: "PO", SEALED: "" };
+            const tags = [
+              sc.gradingCompany && sc.grade ? `${sc.gradingCompany} ${sc.grade}` : (short[sc.condition] ?? ""),
+              sc.quantity > 1 ? `${sc.quantity} st` : "",
+            ].filter(Boolean);
+            return {
+              id: sc.id,
+              status: sc.status,
+              captured: sc.captured,
+              match: sc.match,
+              quantity: sc.quantity,
+              tags: tags.join(" · "),
+              errorMessage: sc.errorMessage,
+              options: chooseOptions(sc.candidates).map((c) => ({
+                key: c.cardId,
+                imageUrl: c.imageUrl,
+                name: c.name,
+                meta: `#${c.number} · ${c.setName}`,
+                value: c.estimatedValue,
+              })),
+            };
+          })}
+          binderName={portfolios.length > 0 ? (portfolios.find((b) => b.id === portfolioId) ?? portfolios[0]).name : null}
+          onBinder={() => setBinderOpen(true)}
+          adding={addingAll}
+          addedCount={addedCount}
+          onBack={() => (streamRef.current ? setView("capture") : closeScanner())}
+          onOpenDetails={openDetails}
+          onSearch={(id) => {
+            setDetailsSearch(true);
+            setDetailsId(id);
+          }}
+          onChoose={(id, key) => {
+            const sc = scans.find((x) => x.id === id);
+            const cand = sc ? chooseOptions(sc.candidates).find((c) => c.cardId === key) : undefined;
+            if (cand) chooseCandidate(id, cand);
+          }}
+          onAddAll={() => void addAll()}
+          onSellAll={sellAll}
+          onScanMore={() => {
+            setScans([]);
+            setAddedCount(null);
+            addedRef.current = false;
+            setView("capture");
+          }}
+          onClose={closeScanner}
+        />
+      )}
+      {view === "review" && quota?.v2 !== true && (
         <div data-review-panel className="absolute inset-0 z-10 flex flex-col bg-surface">
           {topbar}
           <ReviewView
