@@ -1120,6 +1120,8 @@ function Scanner() {
   const [autoView, setAutoView] = useState({ covered: false, fresh: true, holding: false });
   const autoViewRef = useRef(autoView);
   const [binderOpen, setBinderOpen] = useState(false);
+  /** Byts när kameran återställs efter att appen legat i bakgrunden ⇒ ett helt nytt <video>-element. */
+  const [videoKey, setVideoKey] = useState(0);
   const tCondition = useTranslations("Condition");
   const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const onLanded = useCallback((id: string) => {
@@ -1577,26 +1579,100 @@ function Scanner() {
   // Stoppa kameran när komponenten lämnas helt.
   useEffect(() => () => stopCamera(), [stopCamera]);
 
-  // APPEN KOM TILLBAKA FRÅN BAKGRUNDEN (ägaren 2026-11-28: skannern öppen, telefonen låst, appen öppnad igen ⇒
-  // svarta fält runt kamerabilden, ~90 % av skärmen svart). iOS avbryter kameran när appen lämnar förgrunden;
-  // strömmen ser levande ut efteråt men videon har fel mått. `resumeCamera` räcker inte (spåret är inte
-  // "ended") — öppna om kameran, det är den enda vägen som alltid ger en riktig bild.
+  // APPEN KOM TILLBAKA FRÅN BAKGRUNDEN (ägaren 2026-11-13 och 2026-11-28: skannern öppen, telefonen låst, appen
+  // öppnad igen ⇒ kamerabilden som en liten ruta i en svart skärm). Att bara öppna om strömmen på samma
+  // <video> räckte inte (prövat 11-28). Nu: (1) ett NYTT <video>-element (`videoKey`), (2) kameran öppnas om
+  // en kort stund EFTER att appen blivit synlig — iOS är inte alltid redo i samma ögonblick, (3) en vakt som
+  // gör samma sak när spåret tystnat eller videon saknar mått, (4) mätvärden till loggen (`[scan-diag]`) så
+  // nästa försök går att läsa i stället för att gissa.
+  const sendDiag = useCallback((reason: string) => {
+    try {
+      const video = videoRef.current;
+      const track = streamRef.current?.getVideoTracks()[0];
+      const st = track?.getSettings?.();
+      void scanFetch("/api/scanner/diag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          r: reason,
+          vw: video?.videoWidth, vh: video?.videoHeight, cw: video?.clientWidth, ch: video?.clientHeight,
+          iw: window.innerWidth, ih: window.innerHeight,
+          vvw: Math.round(window.visualViewport?.width ?? -1), vvh: Math.round(window.visualViewport?.height ?? -1),
+          sw: st?.width, sh: st?.height, dpr: window.devicePixelRatio,
+          muted: track?.muted, rs: track?.readyState, ready: video?.readyState, paused: video?.paused,
+        }),
+      }).catch(() => undefined);
+    } catch {
+      /* mätningen får aldrig störa skannern */
+    }
+  }, []);
+  const lastRecover = useRef(0);
+  const recoverCamera = useCallback(
+    (reason: string) => {
+      const now = Date.now();
+      if (now - lastRecover.current < 2500) return;
+      lastRecover.current = now;
+      sendDiag(reason);
+      stopCamera();
+      setVideoKey((k) => k + 1);
+      window.setTimeout(() => {
+        void startCamera().then(() => window.setTimeout(() => sendDiag(`${reason}-after`.slice(0, 24)), 1500));
+      }, 350);
+    },
+    [sendDiag, startCamera, stopCamera]
+  );
   useEffect(() => {
     if (view !== "capture") return;
     let wasHidden = false;
-    const onVisibility = () => {
-      if (document.hidden) {
-        wasHidden = true;
-        return;
-      }
+    let timer: number | undefined;
+    const back = (reason: string) => {
       if (!wasHidden) return;
       wasHidden = false;
-      stopCamera();
-      void startCamera();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => recoverCamera(reason), 400);
     };
+    const onVisibility = () => {
+      if (document.hidden) wasHidden = true;
+      else back("visible");
+    };
+    const onHide = () => {
+      wasHidden = true;
+    };
+    const onShow = () => back("pageshow");
+    // ⛔ Inte blur/focus: webbläsarens kamerafråga tar fokus, och en omstart på "focus" hade frågat igen.
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [view, startCamera, stopCamera]);
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    // VAKTEN: en ström som tystnat (spåret "muted"/"ended") eller en video utan mått i två sekunder.
+    let badSince = 0;
+    let tries = 0; // högst tre försök i rad — ett samtal eller en annan app kan hålla kameran länge
+    const watch = window.setInterval(() => {
+      if (document.hidden) return;
+      const video = videoRef.current;
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!video || !track) return;
+      const bad = track.readyState === "ended" || track.muted || video.videoWidth === 0;
+      if (!bad) {
+        badSince = 0;
+        tries = 0;
+        return;
+      }
+      if (!badSince) badSince = Date.now();
+      else if (Date.now() - badSince > 2000 && tries < 3) {
+        badSince = 0;
+        tries += 1;
+        recoverCamera("watchdog");
+      }
+    }, 1000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(watch);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, [view, recoverCamera]);
 
   // Öppna kameran när capture-vyn visas OCH återanslut strömmen om videon
   // monterats om (review→capture monterar ett nytt <video> → annars svart bild).
@@ -2829,6 +2905,7 @@ function Scanner() {
           shutterCooling={shutterCooling}
           quota={quota}
           v2={quota?.v2 === true}
+          videoKey={videoKey}
           chrome={
             quota?.v2 === true ? (
               <ScannerV2Chrome
@@ -3336,6 +3413,8 @@ function CaptureView(props: {
   v2: boolean;
   /** Nya layoutens hela yta (ScannerV2Chrome) — ritas i stället för den gamla layoutens delar. */
   chrome: ReactNode;
+  /** Nytt värde = nytt <video>-element (kameran återställd efter bakgrunden). */
+  videoKey: number;
   pileRef: RefObject<HTMLSpanElement>;
   landedIds: ReadonlySet<string>;
   onLanded: (id: string) => void;
@@ -3373,6 +3452,7 @@ function CaptureView(props: {
       {/* Kameralager (fyller bakom) */}
       <div className="absolute inset-0 z-0 bg-black">
         <video
+          key={props.videoKey}
           ref={videoRef}
           playsInline
           muted
