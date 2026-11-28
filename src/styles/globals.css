@@ -825,3 +825,9 @@ html[data-auth] .header-auth-placeholder {
   from { opacity: 0; transform: translateY(8px) scale(0.8); }
   to { opacity: 1; transform: none; }
 }
+/* Skannern medan den dras åt sidan: ingen oskärpa bakom glasytorna (se svep-effekten i skannersidan). */
+[data-swiping],
+[data-swiping] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

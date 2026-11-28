@@ -152,4 +152,11 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('parkedTray = { scans: keep, view: "capture", detailsId: null, at: Date.now(), keep: true };');
     expect(page).toContain("parkedTray && (parkedTray.keep || Date.now() - parkedTray.at < PARKED_TRAY_TTL_MS)");
   });
+
+  it("svepet ut ur skannern får huvudtråden för sig själv: ingen kameraanalys och ingen oskärpa medan fingret drar", () => {
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("if (!video || !canvas || document.hidden || gestureRef.current) return next();");
+    expect(page).toContain('el.dataset.swiping = "1";');
+    expect(readFileSync("src/styles/globals.css", "utf8")).toContain("[data-swiping] *");
+  });
 });
