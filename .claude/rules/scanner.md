@@ -671,8 +671,8 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   vyval igen — testet vaktar.
 - **Bildtipsen i nya skannern = VISNINGEN (ägarens val 11-28, canvas B-D)**: `scanner-v2-tips.tsx` (`ScanTipsV2`) —
   en scen som spelar tre steg i tur och ordning (ett kort: in i ramen → stilla/skarpt → blänket bort; flera kort:
-  ränderna bort → mellanrum → rakt uppifrån), stegets rubrik + rad, tre punkter, "Jag är redo". Korten är utklipp ur
-  appens egna exempelfoton (`public/scan-guide/demo-*.webp`, egna motiv). Reducerad rörelse ⇒ stilla bild + stegen
+  ränderna bort → mellanrum → rakt uppifrån), stegets rubrik + rad, tre punkter, "Jag är redo". Korten är RIKTIGA
+  Pokémon-kort ur katalogen, sparade som små filer (`public/scan-guide/demo-*.webp`; ägaren ville inte ha de påhittade). Reducerad rörelse ⇒ stilla bild + stegen
   som lista. Gamla `ScanPreparationSheet` bara i gamla vyn. ⛔ Samma råd som scanGuide*-texterna.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`

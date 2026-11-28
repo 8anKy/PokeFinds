@@ -7,8 +7,10 @@
  *   Flera kort:  ränderna i underlaget försvinner → korten får mellanrum → vyn rätas upp till rakt uppifrån
  * Under bilden står stegets rubrik och en rad, tre punkter visar var man är, och "Jag är redo" stänger.
  *
- * Korten i bilden är utklipp ur appens egna exempelfoton (`public/scan-guide/demo-*.webp`) — egna motiv, inga
- * riktiga kort. ⛔ Råden är SAMMA som i det gamla arket (scanGuide*-texterna); byts ett råd byts det på båda ställen.
+ * Korten i bilden är RIKTIGA Pokémon-kort ur katalogen (ägaren 2026-11-28: "Why doesn't it use pokemon cards?" —
+ * tavlan han godkände visade ett; första bygget använde de påhittade korten ur de gamla exempelfotona). Sju
+ * katalogbilder sparade som små filer (`public/scan-guide/demo-*.webp`: Pikachu + sex till) så visningen aldrig
+ * beror på en bildvärd. ⛔ Råden är SAMMA som i det gamla arket (scanGuide*-texterna); byts ett råd byts det på båda.
  * Reducerad rörelse ⇒ ingen uppspelning: bilden står still och alla tre stegen visas som en lista.
  */
 import { useEffect, useState } from "react";
