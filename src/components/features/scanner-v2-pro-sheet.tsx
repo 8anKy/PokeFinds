@@ -15,7 +15,7 @@
  * räknar även enhetens skanningar, så talet är inte kontots eget (se ScanLimitSheet i skannersidan).
  * ⛔ Kontoarket har ingen prislapp: den utan konto har inte sett produkten än.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -64,13 +64,9 @@ export function ScannerProSheet(props: {
   onClose: () => void;
 }) {
   const t = useTranslations("Paywall");
-  // Arket monteras stängt och öppnas en bildruta senare — det är övergången som gör att det GLIDER upp.
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-  const open = shown && !props.closing;
+  // Arket monteras ÖPPET: uppglidningen är V2Sheets CSS-animation (samma som granskningens panel), som går
+  // mjukt även medan köpknappen och priserna monteras. Förut öppnades det en bildruta senare med en övergång.
+  const open = !props.closing;
   return (
     <div className="fixed inset-0 z-[70] text-ink" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       <V2Sheet open={open} title={props.variant === "signup" ? t("signupTitle") : t("title")} closeLabel={t("close")} onClose={props.onClose} hideTitle>

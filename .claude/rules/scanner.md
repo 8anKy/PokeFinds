@@ -635,6 +635,11 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   arket). ⛔ Raden vid högen säger vad gratisplanen GER och vad som är kvar, aldrig "du har skannat N" (kvoten räknar
   även enhetens skanningar). Kontoarket parkerar brickan (`onLeave`) innan registreringen. Gamla paywall-arket glider
   ned vid stängning och suddar inte kameran (BottomSheet `closing`).
+- **`V2Sheet` RÖR SIG SOM GRANSKNINGENS PANEL (11-28, ägaren: Pro-arket gled inte lika mjukt som rutnätet)**:
+  uppglidningen är CSS-animationen `scanv2-sheet` (kompositorn kör den även medan köpknappen/priserna monteras — en
+  övergång som startas en bildruta senare hackar just då), nedglidningen en övergång på 0,3 s, skalet rullar inte
+  självt (innehållet rullar i en inre yta), och ryms innehållet utan att rulla sätts `touch-action: pan-x` så fingret
+  äger arket från första pixeln. Ett ark som öppnas av en värd monteras ÖPPET — aldrig "stängt, öppna nästa bildruta".
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

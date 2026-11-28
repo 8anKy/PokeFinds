@@ -13,7 +13,7 @@
  * "it looks like you have morphed the old design with the new design".
  * ⛔ Ramen mäts av skannersidans captureFrame (getBoundingClientRect) — måtten här är fria att ändra.
  */
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { shouldCloseSheet } from "@/lib/sheet-drag";
@@ -266,18 +266,41 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
  * DRAS NED FÖR ATT STÄNGAS (ägaren 2026-11-28: kortarket gick bara att lämna med "Klar"): alla ark här, från
  * var som helst i arket när innehållet står högst upp. Ett drag i sidled (svepraden med liknande kort) rörs inte.
  * Egna lyssnare, inte Reacts — draget måste kunna stoppa webbläsarens egen studs.
+ * ⛔ SAMMA RÖRELSE SOM GRANSKNINGENS PANEL (ägaren 2026-11-28: Pro-arket gled inte lika mjukt som rutnätet):
+ * uppglidningen är en CSS-ANIMATION (`scanv2-sheet`), inte en övergång som startas av ett klassbyte. En animation
+ * körs av kompositorn även medan sidan är upptagen med att montera arkets innehåll (köpknappen, priserna) — en
+ * övergång som väntar på nästa bildruta hackar just då. Nedglidningen är en övergång på 0,3 s, som panelens.
  */
 export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean; /** Arket ritar sitt eget huvud (kortarket): rubriken bara för skärmläsare. */ hideTitle?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Ryms innehållet utan att rulla får webbläsaren inte börja panorera lodrätt själv — då äger fingret arket
+  // från första pixeln och draget följer mjukt (sidled släpps igenom för svepraden). Rullar det: som vanligt.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sync = () => {
+      el.style.touchAction = el.scrollHeight > el.clientHeight + 1 ? "" : "pan-x";
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    for (const child of Array.from(el.children)) ro.observe(child);
+    return () => ro.disconnect();
+  }, []);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  // Öppnas arket igen ska inget från ett tidigare drag ligga kvar.
+  /** Uppglidningen är klar: animationsklassen tas bort, annars vinner den över dragets transform. */
+  const [entered, setEntered] = useState(false);
+  // Öppnas arket igen ska inget från ett tidigare drag ligga kvar, och uppglidningen ska spelas på nytt.
   useEffect(() => {
     const panel = panelRef.current;
     if (props.open && panel) {
       panel.style.transition = "";
       panel.style.transform = "";
+      panel.style.animation = "";
     }
+    if (!props.open) setEntered(false);
   }, [props.open]);
   useEffect(() => {
     const panel = panelRef.current;
@@ -303,12 +326,14 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
       const dy = t.clientY - startY;
       if (state === "pending") {
         if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || panel.scrollTop > 0) {
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || (scrollRef.current?.scrollTop ?? 0) > 0) {
           state = "idle";
           return;
         }
         state = "drag";
         panel.style.transition = "none";
+        // Ett drag som börjar medan arket ännu glider upp: animationen får inte hålla fast panelen.
+        panel.style.animation = "none";
       }
       e.preventDefault();
       vy = (t.clientY - lastY) / Math.max(1, e.timeStamp - lastT);
@@ -362,19 +387,26 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
         aria-modal="true"
         aria-label={props.title}
         aria-hidden={!props.open}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setEntered(true);
+        }}
         className={cn(
           props.tall ? "h-[92%]" : "max-h-[92%]",
-          "absolute inset-x-0 bottom-0 z-[51] overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
-          "transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
-          props.open ? "translate-y-0" : "pointer-events-none translate-y-[101%]"
+          "absolute inset-x-0 bottom-0 z-[51] flex flex-col rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] pt-2.5 text-ink",
+          "will-change-transform",
+          props.open
+            ? !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"
+            : "pointer-events-none translate-y-[101%] transition-transform duration-300 ease-in"
         )}
       >
-        <button type="button" aria-label={props.closeLabel} tabIndex={props.open ? 0 : -1} onClick={props.onClose} className="mx-auto mb-1 flex h-7 w-[120px] items-center justify-center">
+        <button type="button" aria-label={props.closeLabel} tabIndex={props.open ? 0 : -1} onClick={props.onClose} className="mx-auto mb-1 flex h-7 w-[120px] shrink-0 touch-none items-center justify-center">
           <span className="h-[5px] w-[38px] rounded-full bg-white/[0.28]" />
         </button>
-        {props.kicker && <div className="text-[13px] text-ink-muted">{props.kicker}</div>}
-        {!props.hideTitle && <div className="text-[22px] font-bold tracking-tight">{props.title}</div>}
-        <div className={props.hideTitle ? "mt-1" : "mt-3"}>{props.children}</div>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] [scrollbar-width:none]">
+          {props.kicker && <div className="text-[13px] text-ink-muted">{props.kicker}</div>}
+          {!props.hideTitle && <div className="text-[22px] font-bold tracking-tight">{props.title}</div>}
+          <div className={props.hideTitle ? "mt-1" : "mt-3"}>{props.children}</div>
+        </div>
       </div>
     </>
   );
