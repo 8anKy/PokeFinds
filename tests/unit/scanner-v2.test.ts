@@ -158,5 +158,9 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain("if (!video || !canvas || document.hidden || gestureRef.current) return next();");
     expect(page).toContain('el.dataset.swiping = "1";');
     expect(readFileSync("src/styles/globals.css", "utf8")).toContain("[data-swiping] *");
+    // Sidan under skannern är färdigritad från början — inte utlagd och ritad i samma ögonblick som svepet börjar.
+    expect(page).toContain('underlay.style.display = "block";');
+    expect(page).toContain('underlay.style.willChange = "transform";');
+    expect(page).toContain("const hideUnderlay = () => undefined;");
   });
 });
