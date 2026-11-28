@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { LinkButton } from "@/components/ui/button";
@@ -78,6 +78,20 @@ export function PaywallSheetHost({
     return onOverlayElevationChange(setElevated);
   }, []);
 
+  // STÄNGNINGEN GLIDER (2026-11-28): arket försvann tvärt. Nu glider det ned (BottomSheet `closing`) och
+  // avmonteras när rörelsen är klar. Ett nytt öppnande under tiden avbryter stängningen.
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const close = useCallback(() => {
+    setClosing(true);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, 280);
+  }, []);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
   useEffect(() => {
     let alive = true;
     registerPaywallOpen((opts) => {
@@ -85,6 +99,8 @@ export function PaywallSheetHost({
       setVariant(forced ?? (hasAuthHint() ? "pro" : "signup"));
       setPreview(opts?.preview ?? null);
       setSource(opts?.source ?? null);
+      window.clearTimeout(closeTimer.current);
+      setClosing(false);
       setOpen(true);
       if (forced) return;
       void getSharedSession().then((session) => {
@@ -98,10 +114,11 @@ export function PaywallSheetHost({
   }, []);
 
   if (!open) return null;
-  if (variant === "signup") return <SignupSheet onClose={() => setOpen(false)} elevated={elevated} />;
+  if (variant === "signup") return <SignupSheet onClose={close} elevated={elevated} closing={closing} />;
   return (
     <PaywallSheet
-      onClose={() => setOpen(false)}
+      onClose={close}
+      closing={closing}
       webCheckout={webCheckout}
       webYearPlan={webYearPlan}
       elevated={elevated}
@@ -124,7 +141,7 @@ export function PaywallSheetHost({
  * fel (se värden ovan), och då måste det finnas en väg vidare som inte är att
  * skapa ett andra konto.
  */
-function SignupSheet({ onClose, elevated }: { onClose: () => void; elevated: boolean }) {
+function SignupSheet({ onClose, elevated, closing }: { onClose: () => void; elevated: boolean; closing: boolean }) {
   const t = useTranslations("Paywall");
   const pathname = usePathname();
   // Tillbaka till exakt den produkt man stod på — annars är kontot skapat och
@@ -138,6 +155,7 @@ function SignupSheet({ onClose, elevated }: { onClose: () => void; elevated: boo
       onClose={onClose}
       closeLabel={t("close")}
       elevated={elevated}
+      closing={closing}
       panelClassName="sm:mx-auto sm:mb-6 sm:w-full sm:max-w-md sm:rounded-[20px]"
       footer={
         <>
@@ -196,7 +214,9 @@ function PaywallSheet({
   elevated,
   preview,
   source,
+  closing,
 }: {
+  closing: boolean;
   onClose: () => void;
   webCheckout: boolean;
   webYearPlan: boolean;
@@ -222,6 +242,7 @@ function PaywallSheet({
       onClose={onClose}
       closeLabel={t("close")}
       elevated={elevated}
+      closing={closing}
       // Desktop: ett ark som spänner hela fönsterbredden läser som en banner, inte
       // som en dialog. Centrerat och kortsmalt från sm: — mobilen är orörd.
       panelClassName="sm:mx-auto sm:mb-6 sm:w-full sm:max-w-md sm:rounded-[20px]"

@@ -66,6 +66,11 @@ export interface BottomSheetProps {
    * inte ska spänna hela fönsterbredden på desktop. Mobilens form är alltid densamma.
    */
   panelClassName?: string;
+  /**
+   * Arket håller på att stängas: panelen glider NED och överlagringen tonar ut. Ägaren av `open` sätter den
+   * och avmonterar ~280 ms senare (paywall-arket, 2026-11-28: arket försvann tvärt medan nya skannerns ark gled).
+   */
+  closing?: boolean;
 }
 
 export function BottomSheet({
@@ -81,6 +86,7 @@ export function BottomSheet({
   footer,
   elevated = false,
   panelClassName,
+  closing = false,
 }: BottomSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   // onClose är typiskt en inline-arrow hos anroparen (ny identitet varje
@@ -340,8 +346,11 @@ export function BottomSheet({
       // landar ovanpå det, och max-h räknas mot den mindre ytan så innehållet
       // scrollar i stället för att tryckas utanför skärmen.
       className={cn(
-        "fixed inset-x-0 top-0 flex flex-col justify-end bg-black/55 backdrop-blur-[3px]",
-        elevated || hostElevated ? "z-[70]" : "z-50"
+        "fixed inset-x-0 top-0 flex flex-col justify-end bg-black/55 transition-opacity duration-300",
+        // ⛔ INGEN OSKÄRPA ÖVER EN HELSKÄRMSVÄRD (skannern): att sudda en levande kamerabild varje bildruta medan
+        // arket glider är det som hackade (ägaren 2026-11-28). Mörkningen räcker där.
+        elevated || hostElevated ? "z-[70]" : "z-50 backdrop-blur-[3px]",
+        closing && "pointer-events-none opacity-0"
       )}
       style={{ bottom: kbHeight }}
       role="dialog"
@@ -365,7 +374,9 @@ export function BottomSheet({
         // annars preventDefault:ar den vårt nedåtdrag och gesten dör mitt i.
         data-drag-surface=""
         className={cn(
-          "relative flex max-h-[84%] flex-col rounded-t-[20px] bg-surface pt-2 shadow-[0_-1px_0_0_rgba(255,255,255,0.06)] animate-slide-up",
+          "relative flex max-h-[84%] flex-col rounded-t-[20px] bg-surface pt-2 shadow-[0_-1px_0_0_rgba(255,255,255,0.06)] will-change-transform",
+          // Uppglidningens animation pinnar transform (fill-mode both) — vid stängning byts den mot en övergång.
+          closing ? "translate-y-[105%] transition-transform duration-300 ease-in" : "animate-slide-up",
           background != null && "overflow-hidden",
           panelClassName
         )}
