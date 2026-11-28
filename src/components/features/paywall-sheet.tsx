@@ -89,7 +89,7 @@ export function PaywallSheetHost({
     closeTimer.current = window.setTimeout(() => {
       setOpen(false);
       setClosing(false);
-    }, 280);
+    }, 320);
   }, []);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
