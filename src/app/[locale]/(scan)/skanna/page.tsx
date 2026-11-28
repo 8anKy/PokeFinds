@@ -44,6 +44,7 @@ import { mapPool } from "@/lib/concurrency";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { ScanSearchV2 } from "@/components/features/scanner-v2-search";
+import { ScanTipsV2 } from "@/components/features/scanner-v2-tips";
 import { scanValueOre } from "@/lib/scan-value";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
@@ -3496,13 +3497,15 @@ function Scanner() {
         </>
       )}
 
-      {guideMode && (
+      {guideMode && !v2On && (
         <ScanPreparationSheet
           open
           initialMode={guideMode}
           onClose={() => setGuideMode(null)}
         />
       )}
+      {/* NYA SKANNERN: bildtipsen som en visning som spelar av sig själv (ägarens val B-D). */}
+      {v2On && <ScanTipsV2 open={guideMode !== null} initialMode={guideMode ?? "single"} onClose={() => setGuideMode(null)} />}
 
       {/* NYA SKANNERN: sökningen är sitt eget ark i nya utseendet (inte det gamla detaljarkets sökläge). */}
       {v2On && (

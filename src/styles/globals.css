@@ -845,3 +845,36 @@ html[data-auth] .header-auth-placeholder {
   from { transform: none; opacity: 1; }
   to { transform: translateY(240px) scale(0.4); opacity: 0; }
 }
+/* Bildtipsen i nya skannern (B-D, visningen ett steg i taget) — components/features/scanner-v2-tips.tsx. */
+@keyframes scanv2-tip-enter {
+  from { transform: translate(-78px, 34px) rotate(-13deg); }
+  to { transform: none; }
+}
+@keyframes scanv2-tip-corner {
+  from { border-color: rgba(255, 255, 255, 0.45); }
+  to { border-color: #2dd4bf; }
+}
+@keyframes scanv2-tip-wobble {
+  0% { transform: translate(0, 0); filter: blur(2.5px); }
+  15% { transform: translate(5px, -3px); filter: blur(2.5px); }
+  30% { transform: translate(-4px, 3px); filter: blur(2.5px); }
+  45% { transform: translate(3px, 2px); filter: blur(2px); }
+  60% { transform: translate(-2px, -1px); filter: blur(1px); }
+  75%, 100% { transform: none; filter: blur(0); }
+}
+@keyframes scanv2-tip-glare {
+  0%, 35% { transform: translateX(0) rotate(22deg); opacity: 0.85; }
+  100% { transform: translateX(240px) rotate(22deg); opacity: 0; }
+}
+@keyframes scanv2-tip-stripes {
+  0%, 30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes scanv2-tip-spread {
+  from, 30% { transform: translate(var(--ox), var(--oy)) rotate(var(--or)); }
+  to { transform: none; }
+}
+@keyframes scanv2-tip-flat {
+  0%, 30% { transform: perspective(520px) rotateX(46deg) scale(0.86); }
+  100% { transform: perspective(520px) rotateX(0deg) scale(1); }
+}

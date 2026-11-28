@@ -1,7 +1,7 @@
 /**
  * Skannerns nya utseende (components/features/scanner-v2.tsx): vad panelen får visa och hur priset skrivs.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fitCard } from "@/components/features/scanner-v2-bulk";
 import { scanValueOre } from "@/lib/scan-value";
 import { describe, expect, it } from "vitest";
@@ -183,5 +183,23 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('window.localStorage.getItem(SCANNER_V2_LAST_KEY) !== "0"');
     // Ingen yta väljer vy direkt på kvotsvaret längre (det är null i första rutan).
     expect(page).not.toMatch(/quota\?\.v2 [!=]==/);
+  });
+
+  it("bildtipsen i nya skannern är visningen (B-D), med samma råd på båda språken och utklippen på plats", () => {
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("{guideMode && !v2On && (");
+    expect(page).toContain("<ScanTipsV2 open={guideMode !== null}");
+    const tips = readFileSync("src/components/features/scanner-v2-tips.tsx", "utf8");
+    // Arket är alltid monterat: scenen måste börja om när det öppnas, annars har bocken redan spelat klart.
+    expect(tips).toContain('key={`${open ? "open" : "closed"}-${mode}-${reduce ? "still" : step}`}');
+    const sv = JSON.parse(readFileSync("messages/sv.json", "utf8")).Scanner;
+    const en = JSON.parse(readFileSync("messages/en.json", "utf8")).Scanner;
+    for (const k of ["v2TipSingle1", "v2TipSingle2", "v2TipSingle3", "v2TipBulk1", "v2TipBulk2", "v2TipBulk3"]) {
+      for (const key of [k, `${k}Body`]) {
+        expect(sv[key], key).toBeTruthy();
+        expect(en[key], key).toBeTruthy();
+      }
+    }
+    for (const f of ["demo-card", "demo-mini-1", "demo-mini-6"]) expect(existsSync(`public/scan-guide/${f}.webp`), f).toBe(true);
   });
 });
