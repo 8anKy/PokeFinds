@@ -13,9 +13,10 @@
  * "it looks like you have morphed the old design with the new design".
  * ⛔ Ramen mäts av skannersidans captureFrame (getBoundingClientRect) — måtten här är fria att ändra.
  */
-import { type ReactNode, type RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { shouldCloseSheet } from "@/lib/sheet-drag";
 import { ScanModeWords, ScanSessionPanel, ScanStatusLine, type V2Scan } from "@/components/features/scanner-v2";
 
 const GLASS = "border border-white/[0.14] bg-[rgba(20,20,23,0.6)] backdrop-blur-[16px]";
@@ -262,8 +263,89 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
  * kurva (cubic-bezier(.22,1,.36,1)), mörk yta #121214, 28 px rundning, handtag, rubrik 22 px.
  * ⛔ Alltid monterat: det är det som gör att arket också GLIDER NED när det stängs (ägaren 2026-11-28:
  * "actions that slide up and down aren't in the same pace that the prototypes have").
+ * DRAS NED FÖR ATT STÄNGAS (ägaren 2026-11-28: kortarket gick bara att lämna med "Klar"): alla ark här, från
+ * var som helst i arket när innehållet står högst upp. Ett drag i sidled (svepraden med liknande kort) rörs inte.
+ * Egna lyssnare, inte Reacts — draget måste kunna stoppa webbläsarens egen studs.
  */
 export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean; /** Arket ritar sitt eget huvud (kortarket): rubriken bara för skärmläsare. */ hideTitle?: boolean }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
+  // Öppnas arket igen ska inget från ett tidigare drag ligga kvar.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (props.open && panel) {
+      panel.style.transition = "";
+      panel.style.transform = "";
+    }
+  }, [props.open]);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let vy = 0;
+    let state: "idle" | "pending" | "drag" = "idle";
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = lastY = e.touches[0].clientY;
+      lastT = e.timeStamp;
+      vy = 0;
+      state = "pending";
+    };
+    const onMove = (e: TouchEvent) => {
+      if (state === "idle") return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (state === "pending") {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || panel.scrollTop > 0) {
+          state = "idle";
+          return;
+        }
+        state = "drag";
+        panel.style.transition = "none";
+      }
+      e.preventDefault();
+      vy = (t.clientY - lastY) / Math.max(1, e.timeStamp - lastT);
+      lastY = t.clientY;
+      lastT = e.timeStamp;
+      panel.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    };
+    const onEnd = () => {
+      if (state !== "drag") {
+        state = "idle";
+        return;
+      }
+      state = "idle";
+      panel.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+      if (shouldCloseSheet(Math.max(0, lastY - startY), vy)) {
+        panel.style.transform = "translateY(101%)";
+        closeRef.current();
+        // Klassen håller arket nere när det är stängt; det egna värdet släpps när glidningen är klar.
+        window.setTimeout(() => {
+          panel.style.transition = "";
+          panel.style.transform = "";
+        }, 320);
+      } else {
+        panel.style.transform = "";
+      }
+    };
+    panel.addEventListener("touchstart", onStart, { passive: true });
+    panel.addEventListener("touchmove", onMove, { passive: false });
+    panel.addEventListener("touchend", onEnd);
+    panel.addEventListener("touchcancel", onEnd);
+    return () => {
+      panel.removeEventListener("touchstart", onStart);
+      panel.removeEventListener("touchmove", onMove);
+      panel.removeEventListener("touchend", onEnd);
+      panel.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
   return (
     <>
       <button
@@ -274,13 +356,15 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
         className={cn("absolute inset-0 z-[50] h-full w-full bg-black/55 transition-opacity duration-300", props.open ? "opacity-100" : "pointer-events-none opacity-0")}
       />
       <div
+        ref={panelRef}
+        data-drag-surface
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
         aria-hidden={!props.open}
         className={cn(
           props.tall ? "h-[92%]" : "max-h-[92%]",
-          "absolute inset-x-0 bottom-0 z-[51] overflow-y-auto rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
+          "absolute inset-x-0 bottom-0 z-[51] overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
           "transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
           props.open ? "translate-y-0" : "pointer-events-none translate-y-[101%]"
         )}
