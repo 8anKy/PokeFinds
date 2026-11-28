@@ -2,6 +2,7 @@
  * Skannerns nya utseende (components/features/scanner-v2.tsx): vad panelen får visa och hur priset skrivs.
  */
 import { readFileSync } from "node:fs";
+import { fitCard } from "@/components/features/scanner-v2-bulk";
 import { describe, expect, it } from "vitest";
 import { SCAN_HIT_ORE, scanPrice, scanVisibleInPanel, type V2Scan } from "@/components/features/scanner-v2";
 import { previewAllowed } from "@/lib/feature-preview";
@@ -67,5 +68,27 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain('onOpen={() => setView("review")}');
     // Stillbilden ligger UNDER skannerns yta — annars göms panelen korten ska flyga ned i.
     expect(readFileSync("src/components/features/scanner-v2-bulk.tsx", "utf8")).toContain('pointer-events-none fixed inset-0 z-[1]');
+  });
+
+  it("bulk-kanten följer kortets fyra hörn, och faller tillbaka på lådan när hörnen är orimliga", () => {
+    const rect = { left: 100, top: 100, width: 120, height: 160 };
+    // Ett kort som lutar ~8°, mindre än lådan runt det.
+    const rad = (8 * Math.PI) / 180;
+    const [w, h, cx, cy] = [100, 140, 160, 180];
+    const corner = (dx: number, dy: number): [number, number] => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)];
+    const quad = [corner(-w / 2, -h / 2), corner(w / 2, -h / 2), corner(w / 2, h / 2), corner(-w / 2, h / 2)];
+    const fit = fitCard(rect, quad);
+    expect(fit.width).toBeCloseTo(100, 3);
+    expect(fit.height).toBeCloseTo(140, 3);
+    expect(fit.angle).toBeCloseTo(8, 3);
+    expect(fit.left + fit.width / 2).toBeCloseTo(160, 3);
+    // Inga hörn, liggande kort eller hörn utanför lådan ⇒ lådan som den är.
+    expect(fitCard(rect)).toEqual({ ...rect, angle: 0 });
+    expect(fitCard(rect, [[100, 100], [220, 100], [220, 180], [100, 180]])).toEqual({ ...rect, angle: 0 });
+    expect(fitCard(rect, quad.map(([x, y]) => [x + 400, y] as [number, number]))).toEqual({ ...rect, angle: 0 });
+    // Ett klart kort i rutnätet öppnar nya kortarket, aldrig det gamla detaljarket.
+    const review = readFileSync("src/components/features/scanner-v2-review.tsx", "utf8");
+    expect(review).toContain('s.status === "matched" ? () => setCardId(s.id)');
+    expect(review).not.toContain("onOpenDetails");
   });
 });

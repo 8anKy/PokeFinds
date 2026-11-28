@@ -38,8 +38,22 @@ export interface ReviewScan {
   /** Kort etikett under priset: "NM", "NM · 2 st", "PSA 10". */
   tags: string;
   errorMessage?: string;
-  /** Liknande kort att välja mellan (osäker träff). */
+  /** Liknande kort att välja mellan (osäker träff, eller "Fel kort?" på en träff). */
   options: ReviewCandidate[];
+  /** "#066 · Delta Reign" — kortarkets rad under namnet. */
+  meta?: string;
+  condition?: string;
+  gradingCompany?: string;
+  grade?: string;
+  /** Kortet har en produktsida ("Visa produkt"). */
+  hasProduct?: boolean;
+}
+
+export interface ReviewPatch {
+  condition?: string;
+  quantity?: number;
+  gradingCompany?: string;
+  grade?: string;
 }
 
 const GREY = "grayscale brightness-[0.55]";
@@ -53,7 +67,13 @@ export function ScanReviewV2(props: {
   /** Antal tillagda när sparandet är klart, annars null. */
   addedCount: number | null;
   onBack: () => void;
-  onOpenDetails: (id: string) => void;
+  /** Kortarket: skickens ordflikar, graderingsbolagen och betygen ett bolag sätter. */
+  conditions: Array<{ key: string; label: string }>;
+  issuers: readonly string[];
+  gradesFor: (company: string) => readonly string[];
+  onPatch: (id: string, patch: ReviewPatch) => void;
+  onRemove: (id: string) => void;
+  onProduct: (id: string) => void;
   onSearch: (id: string) => void;
   onChoose: (id: string, key: string) => void;
   onAddAll: () => void;
@@ -65,6 +85,8 @@ export function ScanReviewV2(props: {
   const { scans } = props;
   const [sort, setSort] = useState<"recent" | "value">("recent");
   const [pickId, setPickId] = useState<string | null>(null);
+  /** Kortarket (tryck på ett klart kort i rutnätet). */
+  const [cardId, setCardId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
@@ -161,7 +183,11 @@ export function ScanReviewV2(props: {
     return list;
   }, [scans, sort]);
 
-  const current = pickId ? scans.find((s) => s.id === pickId && s.status === "choose") ?? null : null;
+  const current = pickId ? scans.find((s) => s.id === pickId && s.options.length > 0 && (s.status === "choose" || s.status === "matched")) ?? null : null;
+  const card = cardId ? scans.find((s) => s.id === cardId && s.status === "matched" && s.match) ?? null : null;
+  const cardShownRef = useRef<ReviewScan | null>(null);
+  if (card) cardShownRef.current = card;
+  const cardShown = card ?? cardShownRef.current;
   // Arket visar det senast öppnade kortet även medan det glider ned.
   const shownRef = useRef<ReviewScan | null>(null);
   if (current) shownRef.current = current;
@@ -176,7 +202,8 @@ export function ScanReviewV2(props: {
     setPicked(key);
     // Bocken syns en kort stund på det valda kortet, sedan nästa osäkra kort — eller stäng efter det sista.
     window.setTimeout(() => {
-      const next = uncertain.find((s) => s.id !== scan.id) ?? null;
+      // Nästa osäkra kort direkt — men bara när det var ett osäkert kort man löste ("Fel kort?" stänger).
+      const next = scan.status === "choose" ? (uncertain.find((s) => s.id !== scan.id) ?? null) : null;
       props.onChoose(scan.id, key);
       setPicked(null);
       setPickId(next ? next.id : null);
@@ -257,7 +284,7 @@ export function ScanReviewV2(props: {
                   const grey = s.status !== "matched";
                   const value = s.match?.estimatedValue != null ? s.match.estimatedValue * s.quantity : null;
                   const onTap =
-                    s.status === "matched" ? () => props.onOpenDetails(s.id) : s.status === "choose" ? () => setPickId(s.id) : s.status === "identifying" ? undefined : () => props.onSearch(s.id);
+                    s.status === "matched" ? () => setCardId(s.id) : s.status === "choose" ? () => setPickId(s.id) : s.status === "identifying" ? undefined : () => props.onSearch(s.id);
                   return (
                     <button key={s.id} type="button" onClick={onTap} className="flex flex-col gap-[5px] text-left">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -299,7 +326,7 @@ export function ScanReviewV2(props: {
         title={t("whichCard")}
         closeLabel={t("close")}
         onClose={() => setPickId(null)}
-        kicker={uncertain.length > 1 ? t("v2UncertainLeft", { count: uncertain.length }) : t("v2UncertainShort")}
+        kicker={current?.status === "matched" ? undefined : uncertain.length > 1 ? t("v2UncertainLeft", { count: uncertain.length }) : t("v2UncertainShort")}
       >
         {shown && (
           <>
@@ -353,6 +380,144 @@ export function ScanReviewV2(props: {
           </>
         )}
       </V2Sheet>
+
+      {/* KORTARKET (prototypen): din bild · din träff · namn · pris, skick, antal, gradering, åtgärder. */}
+      <V2Sheet open={card != null} title={cardShown?.match?.name ?? ""} closeLabel={t("close")} onClose={() => setCardId(null)} hideTitle>
+        {cardShown && cardShown.match && (
+          <CardSheetBody
+            scan={cardShown}
+            conditions={props.conditions}
+            issuers={props.issuers}
+            gradesFor={props.gradesFor}
+            onPatch={(patch) => props.onPatch(cardShown.id, patch)}
+            onWrong={() => {
+              setCardId(null);
+              if (cardShown.options.length > 1) setPickId(cardShown.id);
+              else props.onSearch(cardShown.id);
+            }}
+            onProduct={() => props.onProduct(cardShown.id)}
+            onRemove={() => {
+              setCardId(null);
+              props.onRemove(cardShown.id);
+            }}
+            onDone={() => setCardId(null)}
+          />
+        )}
+      </V2Sheet>
+    </div>
+  );
+}
+
+function Words(props: { items: Array<{ key: string; label: string }>; value: string; onPick: (key: string) => void; spread?: boolean }) {
+  return (
+    <div className={cn("flex", props.spread ? "justify-between" : "flex-wrap gap-x-[18px]")}>
+      {props.items.map((it) => (
+        <button
+          key={it.key}
+          type="button"
+          aria-pressed={it.key === props.value}
+          onClick={() => props.onPick(it.key)}
+          className={cn("flex h-11 min-w-8 items-center justify-center text-[15px] font-semibold", it.key === props.value ? "text-ink" : "text-ink-muted")}
+        >
+          <span className={cn("border-b-2 pb-[5px]", it.key === props.value ? "border-holo-cyan" : "border-transparent")}>{it.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CardSheetBody(props: {
+  scan: ReviewScan;
+  conditions: Array<{ key: string; label: string }>;
+  issuers: readonly string[];
+  gradesFor: (company: string) => readonly string[];
+  onPatch: (patch: ReviewPatch) => void;
+  onWrong: () => void;
+  onProduct: () => void;
+  onRemove: () => void;
+  onDone: () => void;
+}) {
+  const t = useTranslations("Scanner");
+  const { scan } = props;
+  const m = scan.match;
+  if (!m) return null;
+  const company = scan.gradingCompany ?? "";
+  const value = m.estimatedValue != null ? m.estimatedValue * scan.quantity : null;
+  const round = "flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.08] disabled:opacity-40";
+  const soft = "h-[52px] flex-1 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.08] text-[15px] font-semibold disabled:opacity-40";
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-start gap-2.5">
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <span className="relative block h-[78px] w-14 overflow-hidden rounded-[5px] bg-[#2c2c30]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={scan.captured} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          </span>
+          <span className="text-[11px] text-ink-muted">{t("yourImage")}</span>
+        </div>
+        <div className="mr-1 flex shrink-0 flex-col items-center gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={m.imageUrl ?? scan.captured} alt="" className="block h-[78px] w-14 rounded-[5px] object-cover" />
+          <span className="text-[11px] text-ink-muted">{t("v2YourHit")}</span>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-[3px] pt-1.5">
+          <div className="truncate text-xl font-bold tracking-tight">{m.name}</div>
+          <div className="truncate text-[13px] text-ink-muted">{scan.meta}</div>
+        </div>
+        <div className="shrink-0 pt-1.5 text-xl font-bold tabular-nums">{value != null ? scanPrice(value) : "–"}</div>
+      </div>
+
+      <div className="mt-[18px] text-[13px] text-ink-muted">{t("condition")}</div>
+      <Words spread items={props.conditions} value={scan.condition ?? ""} onPick={(key) => props.onPatch({ condition: key })} />
+
+      <div className="mt-2 flex h-14 items-center justify-between border-t border-[#232327]">
+        <div className="text-base font-medium">{t("v2Qty")}</div>
+        <div className="flex items-center gap-1.5">
+          <button type="button" aria-label={t("v2QtyLess")} disabled={scan.quantity <= 1} onClick={() => props.onPatch({ quantity: Math.max(1, scan.quantity - 1) })} className={round}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+          <div className="min-w-[30px] text-center text-lg font-bold tabular-nums">{scan.quantity}</div>
+          <button type="button" aria-label={t("v2QtyMore")} disabled={scan.quantity >= 99} onClick={() => props.onPatch({ quantity: Math.min(99, scan.quantity + 1) })} className={round}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div className="border-t border-[#232327] pt-3">
+        <div className="text-[13px] text-ink-muted">{t("v2Grading")}</div>
+        <Words
+          items={[{ key: "", label: t("v2Ungraded") }, ...props.issuers.map((c) => ({ key: c, label: c }))]}
+          value={company}
+          onPick={(key) => props.onPatch({ gradingCompany: key })}
+        />
+        {company && (
+          <>
+            <Words items={props.gradesFor(company).map((g) => ({ key: g, label: g }))} value={scan.grade ?? ""} onPick={(key) => props.onPatch({ grade: key })} />
+            <p className="mt-0.5 text-[13px] leading-[1.4] text-ink-muted">{t("v2GradedNote")}</p>
+          </>
+        )}
+      </div>
+
+      <div className="mt-4 flex gap-2.5">
+        <button type="button" onClick={props.onWrong} className={soft}>
+          {t("v2WrongCard")}
+        </button>
+        <button type="button" onClick={props.onProduct} disabled={!scan.hasProduct} className={soft}>
+          {t("v2ShowProduct")}
+        </button>
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <button type="button" onClick={props.onRemove} className="h-12 text-[15px] font-medium text-[#d4d4d8]">
+          {t("v2RemoveScan")}
+        </button>
+        <button type="button" onClick={props.onDone} className="h-12 rounded-3xl bg-ink px-[26px] text-base font-semibold text-[#0a0a0b]">
+          {t("done")}
+        </button>
+      </div>
     </div>
   );
 }
