@@ -640,6 +640,11 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   övergång som startas en bildruta senare hackar just då), nedglidningen en övergång på 0,3 s, skalet rullar inte
   självt (innehållet rullar i en inre yta), och ryms innehållet utan att rulla sätts `touch-action: pan-x` så fingret
   äger arket från första pixeln. Ett ark som öppnas av en värd monteras ÖPPET — aldrig "stängt, öppna nästa bildruta".
+- ⛔ **LIVE-POLLEN PAUSAS ÄVEN FÖR PAYWALL-ARKET (11-28)**: arket ligger i rot-layouten, inte i skannern, så pollens
+  pausvillkor såg det inte — skannern läste en bildruta ~8 ggr/s på huvudtråden medan ägaren drog i arket ("like
+  30fps", rutnätet var mjukt för att pollen står still i granskningen). `lib/paywall.ts` bär läget
+  (`setPaywallOpen`/`paywallIsOpen`), värden sätter det, pollens villkor läser `paywallUp`. Mätt i e2e-free: 20 anrop
+  på 2,5 s utan ark, 0 med. ⛔ Hackar ett ark över kameran: räkna pollens anrop FÖRST, rörelsekoden sedan.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

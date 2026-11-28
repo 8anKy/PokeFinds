@@ -18,6 +18,7 @@ import {
   type ChangeEvent,
   type ReactNode,
   type RefObject,
+  useSyncExternalStore,
 } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -68,7 +69,7 @@ import { openProductOverlay, registerFullscreenHost } from "@/lib/product-overla
 import { hapticImpact } from "@/lib/haptics";
 import { pickAlternatives, pickSameArtRail } from "@/lib/scan-alternatives";
 import { useCameraControls } from "@/hooks/use-camera-controls";
-import { openPaywallOrNavigate } from "@/lib/paywall";
+import { onPaywallOpenChange, openPaywallOrNavigate, paywallIsOpen } from "@/lib/paywall";
 import { scanOutcome } from "@/lib/scan-outcome";
 import { COLLECTION_GRADING_ISSUERS, gradesForCollectionIssuer, gradingPayload } from "@/lib/graded-slab";
 import { previewSlabIfFree } from "@/lib/slab-preview";
@@ -1152,6 +1153,8 @@ function Scanner() {
   const [autoView, setAutoView] = useState({ covered: false, fresh: true, holding: false });
   const autoViewRef = useRef(autoView);
   const [binderOpen, setBinderOpen] = useState(false);
+  /** Ett paywall-ark ligger över kameran ⇒ live-pollen pausas (annars hackar arkets drag). */
+  const paywallUp = useSyncExternalStore(onPaywallOpenChange, paywallIsOpen, () => false);
   /** Byts när kameran återställs efter att appen legat i bakgrunden ⇒ ett helt nytt <video>-element. */
   const [videoKey, setVideoKey] = useState(0);
   const tCondition = useTranslations("Condition");
@@ -1791,6 +1794,7 @@ function Scanner() {
       detailsId !== null ||
       settingsOpen ||
       binderOpen ||
+      paywallUp ||
       guideMode !== null
     ) {
       setLiveHint(null);
@@ -1915,7 +1919,7 @@ function Scanner() {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [cameraState, view, mode, detailsId, settingsOpen, binderOpen, guideMode]);
+  }, [cameraState, view, mode, detailsId, settingsOpen, binderOpen, paywallUp, guideMode]);
 
 
   // Lås body-scroll + Escape-stäng medan skannern är öppen.

@@ -126,6 +126,28 @@ export function openPaywallOrNavigate(
 
 let lastSource: string | null = null;
 
+/**
+ * ÄR ETT PAYWALL-ARK UPPE? Värden (paywall-sheet.tsx) sätter läget; skannern läser det och PAUSAR sin analys av
+ * kamerabilden så länge arket ligger över den. Utan det läste skannern en bildruta ~8 gånger i sekunden medan
+ * användaren drog i arket, och draget hackade (ägaren 2026-11-28: "like 30fps" mot rutnätets mjuka panel).
+ */
+let paywallOpen = false;
+const paywallListeners = new Set<() => void>();
+export function setPaywallOpen(open: boolean): void {
+  if (paywallOpen === open) return;
+  paywallOpen = open;
+  for (const cb of paywallListeners) cb();
+}
+export function paywallIsOpen(): boolean {
+  return paywallOpen;
+}
+export function onPaywallOpenChange(cb: () => void): () => void {
+  paywallListeners.add(cb);
+  return () => {
+    paywallListeners.delete(cb);
+  };
+}
+
 /** Källan bakom den senast öppnade prompten — UpgradeButton stämplar sitt klick med den. */
 export function lastPaywallSource(): string | null {
   return lastSource;
