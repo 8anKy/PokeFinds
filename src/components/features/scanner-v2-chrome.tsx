@@ -13,12 +13,12 @@
  * "it looks like you have morphed the old design with the new design".
  * ⛔ Ramen mäts av skannersidans captureFrame (getBoundingClientRect) — måtten här är fria att ändra.
  */
-import { type RefObject } from "react";
+import { type ReactNode, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { ScanModeWords, ScanSessionPanel, ScanStatusLine, type V2Scan } from "@/components/features/scanner-v2";
 
-const GLASS = "border border-white/15 bg-[rgba(20,20,23,0.6)] backdrop-blur-xl";
+const GLASS = "border border-white/[0.14] bg-[rgba(20,20,23,0.6)] backdrop-blur-[16px]";
 const RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan";
 
 export function ScannerV2Chrome(props: {
@@ -60,6 +60,10 @@ export function ScannerV2Chrome(props: {
   const corner = cn("absolute h-7 w-7 transition-colors duration-200", props.frameOn ? "border-holo-cyan" : "border-white/50");
   return (
     <>
+      {/* Skuggor över kamerabilden: bara så mycket att text och knappar går att läsa mot ett ljust bord. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-36 bg-gradient-to-b from-[rgba(10,10,11,0.6)] to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[26rem] bg-gradient-to-t from-[rgba(10,10,11,0.82)] via-[rgba(10,10,11,0.5)] to-transparent" />
+
       {/* toppraden + kvotraden */}
       <div className="absolute inset-x-0 top-0 z-[40] flex flex-col gap-1.5 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-2.5">
@@ -70,7 +74,7 @@ export function ScannerV2Chrome(props: {
           </button>
           {props.binderName != null ? (
             <button type="button" onClick={props.onBinder} className={cn("flex h-11 min-w-0 items-center gap-1.5 rounded-full pl-4 pr-3 text-[15px] font-semibold text-ink", GLASS, RING)}>
-              <span className="font-medium text-ink-muted">{t("v2To")}</span>
+              <span className="font-medium text-[#d4d4d8]">{t("v2To")}</span>
               <span className="truncate">{props.binderName}</span>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
                 <path d="m6 9 6 6 6-6" />
@@ -97,12 +101,12 @@ export function ScannerV2Chrome(props: {
         </div>
         {props.quota &&
           (props.quota.isPremium ? (
-            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-ink-muted">
-              <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-black">{t("pro")}</span>
+            <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-[#d4d4d8]">
+              <span className="rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#0a0a0b]">{t("pro")}</span>
               {t("scansUnlimited")}
             </p>
           ) : (
-            <button type="button" onClick={props.onUpgrade} className="mx-auto flex h-6 items-center justify-center gap-1.5 text-xs font-medium text-ink-muted">
+            <button type="button" onClick={props.onUpgrade} className="mx-auto flex h-6 items-center justify-center gap-1.5 text-xs font-medium text-[#d4d4d8]">
               <span className="rounded-md bg-holo-cyan/20 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-holo-cyan">{t("free")}</span>
               {props.quota.remaining > 0 ? t("scansLeft", { count: props.quota.remaining }) : t("limitBadge")}
             </button>
@@ -216,7 +220,7 @@ export function ScanDefaultsBody(props: {
 }) {
   const t = useTranslations("Scanner");
   return (
-    <div className="flex flex-col px-5 pb-2">
+    <div className="flex flex-col">
       <p className="text-[13px] text-ink-muted">{t("condition")}</p>
       <WordTabs items={props.conditions} value={props.condition} onPick={props.onCondition} />
       <button type="button" onClick={props.onGuide} className="mt-2 flex h-[60px] items-center justify-between border-t border-white/10 text-left text-base font-medium text-ink">
@@ -233,7 +237,7 @@ export function ScanDefaultsBody(props: {
 export function ScanBinderBody(props: { binders: Array<{ id: string; name: string; count: number }>; value: string | null; onPick: (id: string) => void }) {
   const t = useTranslations("Scanner");
   return (
-    <div className="flex flex-col px-5 pb-2">
+    <div className="flex flex-col">
       {props.binders.map((b) => (
         <button key={b.id} type="button" onClick={() => props.onPick(b.id)} className="flex h-[60px] items-center justify-between gap-3 border-b border-white/10 text-left last:border-b-0">
           <span className="flex min-w-0 flex-col">
@@ -248,5 +252,42 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * ARKET I NYA SKANNERN — prototypens ark, i prototypens takt: glider upp och ned på 0,4 s med samma
+ * kurva (cubic-bezier(.22,1,.36,1)), mörk yta #121214, 28 px rundning, handtag, rubrik 22 px.
+ * ⛔ Alltid monterat: det är det som gör att arket också GLIDER NED när det stängs (ägaren 2026-11-28:
+ * "actions that slide up and down aren't in the same pace that the prototypes have").
+ */
+export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={props.closeLabel}
+        tabIndex={props.open ? 0 : -1}
+        onClick={props.onClose}
+        className={cn("absolute inset-0 z-[50] h-full w-full bg-black/55 transition-opacity duration-300", props.open ? "opacity-100" : "pointer-events-none opacity-0")}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+        aria-hidden={!props.open}
+        className={cn(
+          "absolute inset-x-0 bottom-0 z-[51] max-h-[92%] overflow-y-auto rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-2.5 text-ink [scrollbar-width:none]",
+          "transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          props.open ? "translate-y-0" : "pointer-events-none translate-y-[101%]"
+        )}
+      >
+        <button type="button" aria-label={props.closeLabel} tabIndex={props.open ? 0 : -1} onClick={props.onClose} className="mx-auto mb-1 flex h-7 w-[120px] items-center justify-center">
+          <span className="h-[5px] w-[38px] rounded-full bg-white/[0.28]" />
+        </button>
+        <div className="text-[22px] font-bold tracking-tight">{props.title}</div>
+        <div className="mt-3">{props.children}</div>
+      </div>
+    </>
   );
 }

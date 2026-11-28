@@ -77,6 +77,15 @@ paths:
   står bakom `!props.v2` — vaktat i `scanner-v2.test.ts`. `autoCaptureStep` returnerar `covered`/`fresh`/`still` för
   ytan (hörnfärg, ring, statusrad), sidan sätter `autoView` bara vid ändring. Guidens puls-bubbla finns inte i nya
   layouten (Bildtips ligger i Standardval) — avgör före publikt påslag.
+  **Steg 1d (samma dag, ägarens fem punkter)**: (1) arken i nya skannern är `V2Sheet` — prototypens ark och TAKT
+  (0,4 s, cubic-bezier(.22,1,.36,1), alltid monterat så det också glider NED), inte appens `BottomSheet` (0,28 s);
+  (2) prototypens färger står som exakta värden i v2-komponenterna (panelens glas rgba(20,20,23,.72), text #d4d4d8,
+  bockens #04201c) + egna mjukare skuggor över kamerabilden (de gamla ritas bara utan flaggan); (3) `ScanModeWords` =
+  LIKA BREDA spalter så mittordet står rakt över slutaren (Pro-märket hänger utanför ordet); (4) ⛔ **AUTO ÄR ALDRIG
+  FÖRVALT** — skannern öppnas alltid i "Ett kort", valet minns inte (lagringsnyckeln `foilio:scan-auto:v1` är borta,
+  gäller båda layouterna); (5) **kameran öppnas om när appen kommer tillbaka från bakgrunden**
+  (`visibilitychange`, bara i kameravyn): iOS avbryter kameran när telefonen låses, strömmen ser levande ut men videon
+  får fel mått ⇒ svarta fält över ~90 % av skärmen. `resumeCamera` räcker inte där (spåret är inte "ended").
   Lokalt prov utan kamera: en tillfällig sida som matar komponenterna med låtsasskanningar (`work/autoscan/v2-shots.mjs`
   tar bilderna) — checka aldrig in provsidan.
 
