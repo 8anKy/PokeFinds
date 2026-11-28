@@ -13,7 +13,7 @@
  * ⛔ Osäkra kort som inte valts läggs INTE till (knappen räknar bara de klara) — skannersidans addAll tar
  * redan bara träffar. ⛔ Ingen hjälptext i arket (ägaren: "too much text"): rubriken och korten bär det.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { shouldCloseSheet } from "@/lib/sheet-drag";
@@ -82,6 +82,8 @@ export function ScanReviewV2(props: {
   onSellAll: () => void;
   onScanMore: () => void;
   onClose: () => void;
+  /** "Visa samlingen" på klart-skärmen. */
+  onViewCollection: () => void;
 }) {
   const t = useTranslations("Scanner");
   const { scans } = props;
@@ -218,7 +220,97 @@ export function ScanReviewV2(props: {
     window.setTimeout(props.onBack, 300);
   };
 
-  const done = props.addedCount !== null;
+  /**
+   * LÄGG TILL I SAMLINGEN — "BUNTEN" (ägarens val på canvas 2026-11-28, L-A): korten i rutnätet flyger ihop till
+   * en bunt mitt i panelen, en turkos bock landar på den med summan som räknar upp ("+2 825 kr · till Min
+   * samling"), bunten faller undan och klart-skärmen tar över.
+   * ⛔ Animationen FÖLJER DET RIKTIGA SPARANDET: den startar när sparandet faktiskt börjat (`adding` — gästen
+   * får kontoarket i stället), bocken visas först när svaret kommit, och summan visas bara när ALLA kort sparades
+   * (annars antalet — sidan visar dessutom sitt felbesked). Sparades inget alls blir det ingen bock.
+   */
+  type AddPhase = "idle" | "gather" | "plate" | "out" | "done";
+  const [addPhase, setAddPhase] = useState<AddPhase>(props.addedCount !== null ? "done" : "idle");
+  const [fly, setFly] = useState<Record<string, { dx: number; dy: number; r: number; d: number; far: boolean }>>({});
+  const [plateTop, setPlateTop] = useState(196);
+  const [shownValue, setShownValue] = useState(0);
+  // `items` = antal POSTER som sparas (servern svarar per post), `count` = antal kort (en post kan vara 2 st).
+  const addSnap = useRef({ items: 0, count: 0, total: 0, at: 0 });
+  const gridRef = useRef<HTMLDivElement>(null);
+  const liveTotals = useRef({ items: 0, count: 0, total: 0 });
+  liveTotals.current = { items: matched.length, count, total };
+  const { adding, addedCount } = props;
+
+  // Sparandet har börjat ⇒ mät var korten ligger och låt dem flyga ihop.
+  useEffect(() => {
+    if (!adding || addPhase !== "idle") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const scroller = scrollRef.current;
+    const panel = panelRef.current;
+    const grid = gridRef.current;
+    if (!scroller || !panel || !grid) return;
+    const box = scroller.getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    const cy = box.top + Math.min(box.height * 0.42, 250);
+    const next: typeof fly = {};
+    let i = 0;
+    for (const el of Array.from(grid.querySelectorAll<HTMLElement>("[data-add-card]"))) {
+      const b = el.getBoundingClientRect();
+      const far = b.bottom < box.top - 40 || b.top > box.bottom + 40;
+      next[el.dataset.addCard ?? ""] = {
+        dx: Math.round(cx - (b.left + b.width / 2)),
+        dy: Math.round(cy - (b.top + b.height / 2)),
+        r: ((i % 9) - 4) * 3,
+        d: Math.min(i, 12) * 0.06,
+        far,
+      };
+      if (!far) i++;
+    }
+    addSnap.current = { ...liveTotals.current, at: Date.now() };
+    setFly(next);
+    setPlateTop(Math.round(cy - panel.getBoundingClientRect().top - 104));
+    setShownValue(0);
+    setAddPhase("gather");
+  }, [adding, addPhase]);
+
+  // Svaret har kommit ⇒ bocken (tidigast när bunten hunnit samlas). Inget sparat ⇒ ingen bock.
+  useEffect(() => {
+    if (addPhase !== "gather" || addedCount === null) return;
+    if (addedCount === 0) {
+      setAddPhase("done");
+      return;
+    }
+    const wait = Math.max(0, 1030 - (Date.now() - addSnap.current.at));
+    const id = window.setTimeout(() => setAddPhase("plate"), wait);
+    return () => window.clearTimeout(id);
+  }, [addPhase, addedCount]);
+
+  useEffect(() => {
+    if (addPhase === "plate") {
+      const target = addSnap.current.total;
+      const started = performance.now();
+      let raf = requestAnimationFrame(function step(now: number) {
+        const k = Math.min(1, (now - started) / 650);
+        setShownValue(Math.round(target * (1 - Math.pow(1 - k, 3))));
+        if (k < 1) raf = requestAnimationFrame(step);
+      });
+      const id = window.setTimeout(() => setAddPhase("out"), 1450);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(id);
+      };
+    }
+    if (addPhase === "out") {
+      const id = window.setTimeout(() => setAddPhase("done"), 480);
+      return () => window.clearTimeout(id);
+    }
+  }, [addPhase]);
+
+  const animating = addPhase === "gather" || addPhase === "plate" || addPhase === "out";
+  const allAdded = addedCount !== null && addedCount > 0 && addedCount === addSnap.current.items;
+  // Alla poster sparade ⇒ antalet KORT (med antal per post); annars det servern faktiskt sparade.
+  const addedCards = allAdded ? addSnap.current.count : (addedCount ?? 0);
+  const binder = props.binderName ?? t("v2Collection");
+  const done = addedCount !== null && !animating;
   const words = (key: "recent" | "value", label: string) => (
     <button type="button" aria-pressed={sort === key} onClick={() => setSort(key)} className={cn("flex h-11 items-center text-sm font-semibold", sort === key ? "text-ink" : "text-ink-muted")}>
       <span className={cn("border-b-2 pb-1", sort === key ? "border-holo-cyan" : "border-transparent")}>{label}</span>
@@ -249,19 +341,24 @@ export function ScanReviewV2(props: {
                 <path d="m5 12.5 4.5 4.5L19 7.5" />
               </svg>
             </span>
-            <p className="text-[22px] font-bold tracking-tight">{t("cardsAdded", { count: props.addedCount ?? 0 })}</p>
-            <div className="flex w-full flex-col gap-2.5">
-              <button type="button" onClick={props.onScanMore} className="h-[52px] rounded-full bg-ink text-base font-semibold text-[#0a0a0b]">
+            <div className="flex flex-col gap-1.5">
+              <p className="text-2xl font-bold tracking-tight">{t("v2AddedTitle", { count: addedCards })}</p>
+              {allAdded && addSnap.current.total > 0 && (
+                <p className="text-[15px] text-[#d4d4d8]">{t("v2AddedLine", { value: scanPrice(addSnap.current.total), binder })}</p>
+              )}
+            </div>
+            <div className="mt-2 flex w-full flex-col gap-2.5">
+              <button type="button" onClick={props.onScanMore} className="h-[54px] rounded-full bg-ink text-base font-semibold text-[#0a0a0b]">
                 {t("v2ScanMore")}
               </button>
-              <button type="button" onClick={props.onClose} className="h-[52px] rounded-full border border-white/[0.12] bg-[rgba(40,40,45,0.9)] text-[15px] font-semibold text-ink">
-                {t("done")}
+              <button type="button" onClick={props.onViewCollection} className="h-[52px] rounded-full border border-white/10 bg-white/[0.08] text-[15px] font-semibold text-ink">
+                {t("v2ViewCollection")}
               </button>
             </div>
           </div>
         ) : (
           <>
-            <div className="flex shrink-0 items-end justify-between gap-3 px-5 pt-0.5">
+            <div className={cn("flex shrink-0 items-end justify-between gap-3 px-5 pt-0.5 transition-opacity duration-200", animating && "pointer-events-none opacity-0")}>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <button type="button" onClick={props.onBinder} disabled={props.binderName == null} className="truncate text-left text-[13px] text-ink-muted">
                   {props.binderName != null ? t("v2ReviewKicker", { count, binder: props.binderName }) : t("v2Cards", { count })}
@@ -274,34 +371,50 @@ export function ScanReviewV2(props: {
               </div>
             </div>
 
-            <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-36 pt-1 [scrollbar-width:none]">
+            <div ref={scrollRef} className={cn("flex-1 overscroll-contain px-5 pb-36 pt-1 [scrollbar-width:none]", animating ? "pointer-events-none overflow-hidden" : "overflow-y-auto")}>
               {pending.length > 0 && (
-                <p className="mb-2.5 mt-2 flex items-center gap-2 text-sm text-[#d4d4d8]">
+                <p className={cn("mb-2.5 mt-2 flex items-center gap-2 text-sm text-[#d4d4d8] transition-opacity duration-200", animating && "opacity-0")}>
                   <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-holo-cyan" />
                   {t("v2ToCheck", { count: pending.length })}
                 </p>
               )}
-              <div className="mt-1.5 grid grid-cols-3 gap-x-2.5 gap-y-[18px]">
+              <div ref={gridRef} className="mt-1.5 grid grid-cols-3 gap-x-2.5 gap-y-[18px]">
                 {ordered.map((s) => {
                   const grey = s.status !== "matched";
+                  const f = animating && !grey ? fly[s.id] : undefined;
+                  const label = cn("transition-opacity duration-200", animating && "opacity-0");
                   const value = s.match?.estimatedValue != null ? s.match.estimatedValue * s.quantity : null;
                   const onTap =
                     s.status === "matched" ? () => setCardId(s.id) : s.status === "choose" ? () => setPickId(s.id) : s.status === "identifying" ? undefined : () => props.onSearch(s.id);
                   return (
-                    <button key={s.id} type="button" onClick={onTap} className="flex flex-col gap-[5px] text-left">
+                    <button key={s.id} type="button" onClick={onTap} className={cn("flex flex-col gap-[5px] text-left", animating && grey && "opacity-20 transition-opacity duration-200")}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={(s.status === "matched" ? s.match?.imageUrl : null) ?? s.captured}
                         alt=""
-                        className={cn("block aspect-[63/88] w-full rounded-md bg-[#1d1d21] object-cover", grey && GREY, s.status === "identifying" && "animate-pulse")}
+                        data-add-card={grey ? undefined : s.id}
+                        style={
+                          f && !f.far
+                            ? ({ "--dx": `${f.dx}px`, "--dy": `${f.dy}px`, "--r": `${f.r}deg`, animationDelay: addPhase === "out" ? "0s" : `${f.d}s` } as CSSProperties)
+                            : undefined
+                        }
+                        className={cn(
+                          "block aspect-[63/88] w-full rounded-md bg-[#1d1d21] object-cover",
+                          grey && GREY,
+                          s.status === "identifying" && "animate-pulse",
+                          f && !f.far && "relative z-[5] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.8)] transition-[filter] duration-300",
+                          f && !f.far && (addPhase === "out" ? "animate-[scanv2-stackout_0.45s_cubic-bezier(.5,0,.8,.5)_both]" : "animate-[scanv2-gather_0.5s_cubic-bezier(.3,1.2,.5,1)_both]"),
+                          f && !f.far && addPhase === "plate" && "brightness-[0.42]",
+                          f?.far && "opacity-0 transition-opacity duration-200"
+                        )}
                       />
-                      <span className="w-full truncate text-xs text-ink-muted">
+                      <span className={cn("w-full truncate text-xs text-ink-muted", label)}>
                         {s.status === "matched" ? s.match?.name : s.status === "choose" ? (s.options[0]?.name ?? t("whichCard")) : s.status === "identifying" ? t("identifying") : t("v2Unknown")}
                       </span>
-                      <span className={cn("-mt-0.5 text-[15px] font-semibold tabular-nums", s.status === "matched" && value != null && value >= SCAN_HIT_ORE ? "text-holo-cyan" : grey ? "text-[#d4d4d8]" : "text-ink")}>
+                      <span className={cn("-mt-0.5 text-[15px] font-semibold tabular-nums", label, s.status === "matched" && value != null && value >= SCAN_HIT_ORE ? "text-holo-cyan" : grey ? "text-[#d4d4d8]" : "text-ink")}>
                         {s.status === "matched" ? (value != null ? scanPrice(value) : "–") : s.status === "choose" ? t("v2Pick") : s.status === "identifying" ? " " : t("v2Search")}
                       </span>
-                      <span className="-mt-0.5 text-xs text-ink-muted">
+                      <span className={cn("-mt-0.5 text-xs text-ink-muted", label)}>
                         {s.status === "matched" ? s.tags : s.status === "choose" ? t("v2UncertainShort") : s.status === "identifying" ? " " : (s.errorMessage ?? t("noMatch"))}
                       </span>
                     </button>
@@ -310,7 +423,25 @@ export function ScanReviewV2(props: {
               </div>
             </div>
 
-            <div className="absolute inset-x-0 bottom-0 flex gap-2.5 bg-gradient-to-t from-[#0b0b0d] from-60% to-transparent px-4 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-7">
+            {(addPhase === "plate" || addPhase === "out") && (
+              <div
+                aria-hidden="true"
+                style={{ top: plateTop }}
+                className={cn("pointer-events-none absolute inset-x-0 z-30 flex flex-col items-center gap-3", addPhase === "out" && "animate-[scanv2-plateout_0.4s_ease-in_both]")}
+              >
+                <span className="flex h-24 w-24 animate-[scanv2-pop_0.3s_cubic-bezier(.3,1.3,.5,1)_both] items-center justify-center rounded-full bg-holo-cyan text-[#04201c] shadow-[0_14px_40px_-8px_rgba(45,212,191,0.6)]">
+                  <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m5 12.5 4.5 4.5L19 7.5" />
+                  </svg>
+                </span>
+                <span className="text-[34px] font-bold leading-none tracking-tight tabular-nums [text-shadow:0_2px_14px_rgba(0,0,0,0.9)]">
+                  {allAdded && addSnap.current.total > 0 ? `+${scanPrice(shownValue)}` : t("v2Cards", { count: addedCards })}
+                </span>
+                <span className="text-[15px] font-semibold [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">{t("v2AddedTo", { binder })}</span>
+              </div>
+            )}
+
+            <div className={cn("absolute inset-x-0 bottom-0 flex gap-2.5 bg-gradient-to-t from-[#0b0b0d] from-60% to-transparent px-4 pb-[max(2.125rem,env(safe-area-inset-bottom))] pt-7 transition-opacity duration-200", animating && "pointer-events-none opacity-0")}>
               <button type="button" onClick={props.onSellAll} disabled={count === 0} className="h-[52px] shrink-0 whitespace-nowrap rounded-full border border-white/[0.12] bg-[rgba(40,40,45,0.9)] px-[18px] text-[15px] font-semibold text-ink disabled:opacity-50">
                 {t("v2Sell")}
               </button>

@@ -831,3 +831,17 @@ html[data-auth] .header-auth-placeholder {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+/* Lägg till i samlingen (L-A, bunten): korten samlas i en bunt, bunten faller undan. */
+@keyframes scanv2-gather {
+  from { transform: none; }
+  to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(0.92); }
+}
+@keyframes scanv2-stackout {
+  from { transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(0.92); opacity: 1; }
+  75% { opacity: 1; }
+  to { transform: translate(var(--dx), calc(var(--dy) + 620px)) rotate(0deg) scale(0.25); opacity: 0; }
+}
+@keyframes scanv2-plateout {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(240px) scale(0.4); opacity: 0; }
+}
