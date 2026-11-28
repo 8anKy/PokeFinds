@@ -2,13 +2,17 @@
 
 /**
  * FLERA KORT I NYA SKANNERN — prototypens F-E (ägarens val 2026-11-28), på riktiga skanningar:
- *   1. korten i bilden tänds ett i taget (turkos kant) medan de identifieras
- *   2. när svaren kommit läggs kortets bild över varje kort och en PRISLAPP poppar upp på det
- *   3. det DYRASTE kortet lyfts fram och förstoras, med sin egen lapp; de andra tonas ned
+ *   1. bilden FRYSER (stillbilden av ögonblicket) och korten tänds ett i taget (turkos kant)
+ *   2. varje kort får sin bild och sin PRISLAPP i samma stund som det är identifierat
+ *   3. när alla är klara lyfts det DYRASTE kortet fram och förstoras, med sin egen lapp; de andra tonas ned
  *   4. korten landar ett i taget på högen i panelen (det dyraste sist) och panelens rad säger "Hittade N kort"
  *
- * Korten ritas där de LIGGER i kamerabilden: skannersidan räknar om varje korts ruta från bildens pixlar till
- * skärmen (samma object-cover-matte som captureFrame) och skickar in dem som `run`.
+ * ⛔ LAPPARNA KOMMER PER KORT, INTE I EN GEMENSAM FAS (2026-11-28): de flesta bulk-kort avgörs av ett ANDRA
+ * anrop (motorn), ett par sekunder efter det första svaret. Första bygget väntade på att alla var klara och
+ * stod med bara kanter i sex sekunder — ägaren: "doesn't do the animation". Nu händer något hela tiden.
+ * ⛔ Bilden fryser därför att korten ritas där de LÅG när bilden togs; mot en levande kamera glider de isär
+ * så fort handen rör sig. Skannersidan räknar om varje korts ruta från bildens pixlar till skärmen (samma
+ * object-cover-matte som videon) och skickar in dem som `run`.
  * ⛔ Den här komponenten äger landningen för sina kort (`onLanded`) — `ScanHitMoments` får samma id:n som
  * `skipIds` och rör dem inte, annars landar de innan animationen hunnit börja.
  * ⛔ Ingen ruta/skylt under det dyraste kortet (ägaren: "I don't like the box") — värdet står på kortets lapp.
@@ -17,12 +21,20 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SCAN_HIT_ORE, scanPrice, type V2Scan } from "@/components/features/scanner-v2";
 
+type Rect = { left: number; top: number; width: number; height: number };
+
 export interface BulkRun {
   key: number;
-  cards: Array<{ id: string; rect: { left: number; top: number; width: number; height: number } }>;
+  cards: Array<{ id: string; rect: Rect }>;
+  /** Stillbilden av ögonblicket och ytan den ska täcka (videons ruta). */
+  still?: string;
+  box?: Rect;
 }
 
-type Phase = "lit" | "tags" | "best" | "fly";
+type Phase = "scan" | "best" | "fly";
+
+/** Längsta väntan på att alla kort ska bli klara innan animationen går vidare med det som finns. */
+const SCAN_CAP_MS = 9000;
 
 export function ScanBulkMoment(props: {
   run: BulkRun | null;
@@ -33,7 +45,7 @@ export function ScanBulkMoment(props: {
   onDone: (key: number) => void;
 }) {
   const { run, scans } = props;
-  const [phase, setPhase] = useState<Phase>("lit");
+  const [phase, setPhase] = useState<Phase>("scan");
   const els = useRef(new Map<string, HTMLDivElement>());
   const cb = useRef(props);
   cb.current = props;
@@ -45,39 +57,36 @@ export function ScanBulkMoment(props: {
   let best: string | null = null;
   for (const c of cards) if (valueOf(c.scan) > 0 && (best == null || valueOf(c.scan) > valueOf(byId.get(best) ?? null))) best = c.id;
 
-  // Ny omgång ⇒ börja om.
   const runKey = run?.key ?? 0;
   useEffect(() => {
-    setPhase("lit");
+    setPhase("scan");
   }, [runKey]);
 
-  // Svaren har kommit (eller sex sekunder gått) ⇒ lappar → dyrast → flyg.
   const bestRef = useRef<string | null>(null);
   bestRef.current = best;
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
+
+  // Alla kort klara ⇒ en kort paus så sista lappen hinner synas, sedan det dyraste. Taket räknas från start.
+  const startedAt = useRef(0);
   useEffect(() => {
-    if (!run || phase !== "lit") return;
+    startedAt.current = Date.now();
+  }, [runKey]);
+  useEffect(() => {
+    if (!run || phase !== "scan") return;
     const n = run.cards.length;
-    const start = () => setPhase("tags");
-    // Tänd-raden ska hinna gå klart även om svaret kommer direkt.
-    const t = window.setTimeout(start, resolved ? Math.min(900, 250 + n * 100) : 6000);
+    const minShow = 450 + n * 100; // tänd-raden ska hinna gå klart
+    const since = Date.now() - startedAt.current;
+    const wait = resolved ? Math.max(700, minShow - since) : Math.max(0, SCAN_CAP_MS - since);
+    const t = window.setTimeout(() => setPhase("best"), wait);
     return () => window.clearTimeout(t);
   }, [run, runKey, phase, resolved]);
-
-  useEffect(() => {
-    if (!run || phase !== "tags") return;
-    const n = run.cards.length;
-    const t = window.setTimeout(() => setPhase("best"), 500 + n * 100);
-    return () => window.clearTimeout(t);
-  }, [run, runKey, phase]);
 
   useEffect(() => {
     if (!run || phase !== "best") return;
     const id = bestRef.current;
     const el = id ? els.current.get(id) : undefined;
     const card = id ? run.cards.find((c) => c.id === id) : undefined;
-    let anim: Animation | undefined;
     if (el && card && typeof el.animate === "function") {
       // Mitten av ytan över panelen; kortet blir ~176 px brett som i prototypen.
       const cx = window.innerWidth / 2;
@@ -86,13 +95,10 @@ export function ScanBulkMoment(props: {
       const dx = cx - (card.rect.left + card.rect.width / 2);
       const dy = cy - (card.rect.top + card.rect.height / 2);
       el.dataset.lift = `translate(${dx}px, ${dy}px) scale(${s})`;
-      anim = el.animate([{ transform: "none" }, { transform: el.dataset.lift }], { duration: 600, easing: "cubic-bezier(.3,1.25,.5,1)", fill: "forwards" });
+      el.animate([{ transform: "none" }, { transform: el.dataset.lift }], { duration: 600, easing: "cubic-bezier(.3,1.25,.5,1)", fill: "forwards" });
     }
-    const t = window.setTimeout(() => setPhase("fly"), id ? 2100 : 500);
-    return () => {
-      window.clearTimeout(t);
-      void anim;
-    };
+    const t = window.setTimeout(() => setPhase("fly"), id ? 1900 : 300);
+    return () => window.clearTimeout(t);
   }, [run, runKey, phase]);
 
   useEffect(() => {
@@ -129,15 +135,25 @@ export function ScanBulkMoment(props: {
   }, [run, runKey, phase]);
 
   if (!run) return null;
-  const showFaces = phase !== "lit";
+  const lifted = phase !== "scan";
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[35]">
+      {run.still && run.box && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={run.still}
+          alt=""
+          className={cn("absolute object-cover transition-opacity duration-500", phase === "fly" ? "opacity-0 delay-300" : "opacity-100")}
+          style={{ left: run.box.left, top: run.box.top, width: run.box.width, height: run.box.height }}
+        />
+      )}
       {cards.map((c, i) => {
         const s = c.scan;
         const value = valueOf(s);
-        const isBest = c.id === best;
-        const face = showFaces && s?.status === "matched" ? s.match?.imageUrl : null;
-        const dim = (phase === "best" || phase === "fly") && best != null && !isBest;
+        const isBest = lifted && c.id === best;
+        const waiting = !s || s.status === "identifying";
+        const face = s?.status === "matched" ? s.match?.imageUrl : null;
+        const dim = lifted && best != null && !isBest;
         return (
           <div
             key={c.id}
@@ -145,23 +161,21 @@ export function ScanBulkMoment(props: {
               if (el) els.current.set(c.id, el);
               else els.current.delete(c.id);
             }}
-            className={cn("absolute rounded-md", isBest && phase !== "lit" && phase !== "tags" ? "z-[2]" : "z-[1]")}
+            className={cn("absolute rounded-md", isBest ? "z-[2]" : "z-[1]")}
             style={{ left: c.rect.left, top: c.rect.top, width: c.rect.width, height: c.rect.height }}
           >
             <span
               className={cn("absolute inset-0 rounded-md animate-[scanv2-lit_0.45s_ease-out_both] transition-[filter] duration-300", dim && "brightness-[0.42]")}
               style={{ animationDelay: `${250 + i * 100}ms` }}
             >
+              {waiting && <span className="absolute inset-0 animate-pulse rounded-md bg-holo-cyan/15" />}
               {face && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={face} alt="" className="h-full w-full animate-[scanv2-face_0.25s_ease-out_both] rounded-md object-cover" style={{ animationDelay: `${i * 100}ms` }} />
+                <img src={face} alt="" className="h-full w-full animate-[scanv2-face_0.25s_ease-out_both] rounded-md object-cover" />
               )}
             </span>
-            {showFaces && s && s.status !== "identifying" && (
-              <span
-                className={cn("absolute inset-x-0 bottom-1 flex animate-[scanv2-chip_0.35s_ease-out_both] justify-center transition-opacity duration-200", dim && "opacity-60")}
-                style={{ animationDelay: `${150 + i * 100}ms` }}
-              >
+            {!waiting && s && s.status !== "nomatch" && s.status !== "error" && (
+              <span className={cn("absolute inset-x-0 bottom-1 flex animate-[scanv2-chip_0.35s_ease-out_both] justify-center transition-opacity duration-200", dim && "opacity-60")}>
                 <span
                   className={cn(
                     "whitespace-nowrap rounded-full px-2 py-0.5 text-[13px] font-bold tabular-nums shadow-[0_6px_16px_-4px_rgba(0,0,0,0.7)]",

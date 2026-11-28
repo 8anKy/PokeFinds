@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { shouldCloseSheet } from "@/lib/sheet-drag";
 import { SCAN_HIT_ORE, scanPrice } from "@/components/features/scanner-v2";
 import { V2Sheet } from "@/components/features/scanner-v2-chrome";
 
@@ -67,6 +68,80 @@ export function ScanReviewV2(props: {
   const [picked, setPicked] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  /** Uppglidningen är klar: animationsklassen tas bort, annars vinner den över dragets transform. */
+  const [entered, setEntered] = useState(false);
+  const backRef = useRef(props.onBack);
+  backRef.current = props.onBack;
+
+  // DRA NED FÖR ATT LÄMNA (ägaren 2026-11-28): från handtaget/rubriken alltid, från rutnätet när det står
+  // högst upp. Egna lyssnare (inte Reacts): draget måste kunna stoppa webbläsarens egen studs.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let vy = 0;
+    let state: "idle" | "pending" | "drag" = "idle";
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = lastY = e.touches[0].clientY;
+      lastT = e.timeStamp;
+      vy = 0;
+      state = "pending";
+    };
+    const onMove = (e: TouchEvent) => {
+      if (state === "idle") return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (state === "pending") {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+        const inScroller = scrollRef.current?.contains(e.target as Node) ?? false;
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || (inScroller && (scrollRef.current?.scrollTop ?? 0) > 0)) {
+          state = "idle";
+          return;
+        }
+        state = "drag";
+        panel.style.transition = "none";
+      }
+      e.preventDefault();
+      const dt = Math.max(1, e.timeStamp - lastT);
+      vy = (t.clientY - lastY) / dt;
+      lastY = t.clientY;
+      lastT = e.timeStamp;
+      panel.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    };
+    const onEnd = () => {
+      if (state !== "drag") {
+        state = "idle";
+        return;
+      }
+      state = "idle";
+      const dy = Math.max(0, lastY - startY);
+      panel.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+      if (shouldCloseSheet(dy, vy)) {
+        panel.style.transform = "translateY(101%)";
+        window.setTimeout(() => backRef.current(), 260);
+      } else {
+        panel.style.transform = "";
+      }
+    };
+    panel.addEventListener("touchstart", onStart, { passive: true });
+    panel.addEventListener("touchmove", onMove, { passive: false });
+    panel.addEventListener("touchend", onEnd);
+    panel.addEventListener("touchcancel", onEnd);
+    return () => {
+      panel.removeEventListener("touchstart", onStart);
+      panel.removeEventListener("touchmove", onMove);
+      panel.removeEventListener("touchend", onEnd);
+      panel.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
 
   const matched = scans.filter((s) => s.status === "matched" && s.match);
   const count = matched.reduce((n, s) => n + s.quantity, 0);
@@ -124,9 +199,14 @@ export function ScanReviewV2(props: {
   return (
     <div className="absolute inset-0 z-10 overflow-hidden bg-black/55">
       <div
+        ref={panelRef}
+        data-drag-surface
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setEntered(true);
+        }}
         className={cn(
           "absolute inset-x-0 bottom-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)] flex flex-col rounded-t-[28px] border-t border-white/[0.12] bg-[#0b0b0d] text-ink",
-          closing ? "translate-y-[101%] transition-transform duration-300 ease-in" : "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"
+          closing ? "translate-y-[101%] transition-transform duration-300 ease-in" : !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"
         )}
       >
         <button type="button" onClick={back} aria-label={t("backToCamera")} className="mx-auto flex h-7 w-[120px] shrink-0 items-center justify-center">
@@ -165,7 +245,7 @@ export function ScanReviewV2(props: {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 pb-36 pt-1 [scrollbar-width:none]">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-36 pt-1 [scrollbar-width:none]">
               {pending.length > 0 && (
                 <p className="mb-2.5 mt-2 flex items-center gap-2 text-sm text-[#d4d4d8]">
                   <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-holo-cyan" />

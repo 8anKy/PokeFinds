@@ -39,6 +39,7 @@ import {
 } from "@/lib/auto-capture";
 import { ScanHitMoments } from "@/components/features/scanner-v2";
 import { ScanBulkMoment, type BulkRun } from "@/components/features/scanner-v2-bulk";
+import { mapPool } from "@/lib/concurrency";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
@@ -1900,7 +1901,7 @@ function Scanner() {
         if (guideMode) setGuideMode(null);
         else if (detailsId) setDetailsId(null);
         else if (settingsOpen) setSettingsOpen(false);
-        else if (view === "review") setView("capture");
+        else if (view === "review") backToCapture();
         else closeScanner();
       }
     };
@@ -1926,7 +1927,51 @@ function Scanner() {
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
-  const backToCapture = useEventCallback(() => setView("capture"));
+  // TILLBAKA FRÅN GRANSKNINGEN (ägaren 2026-11-13 och 2026-11-28: kamerabilden som en liten ruta i en svart
+  // skärm efter Granska → tillbaka). Första starten har aldrig felet, och den skiljer sig på en sak: videon är
+  // DOLD tills kameran är "live". Gör därför likadant här utan att öppna om kameran: ett nytt <video>-element
+  // (`videoKey`), dolt ("starting") tills det har strömmen, spelar och har sina mått — först då visas det.
+  const [reattach, setReattach] = useState(0);
+  const backToCapture = useEventCallback(() => {
+    if (streamRef.current) {
+      setCameraState("starting");
+      setVideoKey((k) => k + 1);
+      setReattach((n) => n + 1);
+    }
+    setView("capture");
+  });
+  useEffect(() => {
+    if (reattach === 0) return;
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!video || !stream) return;
+    let done = false;
+    const show = () => {
+      if (done || !video.videoWidth) return;
+      done = true;
+      // En bildruta senare: måtten ska ha hunnit in i layouten innan elementet blir synligt.
+      requestAnimationFrame(() => {
+        setCameraState("live");
+        window.setTimeout(() => sendDiag("review-back"), 1200);
+      });
+    };
+    video.srcObject = stream;
+    video.addEventListener("loadedmetadata", show);
+    video.addEventListener("playing", show);
+    void video.play().then(show).catch(() => undefined);
+    // Skyddsnät: visa hellre en video utan bekräftade mått än en svart skärm.
+    const guard = window.setTimeout(() => {
+      if (done) return;
+      done = true;
+      setCameraState("live");
+    }, 1500);
+    return () => {
+      window.clearTimeout(guard);
+      video.removeEventListener("loadedmetadata", show);
+      video.removeEventListener("playing", show);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- körs bara på signalen
+  }, [reattach]);
   useEffect(() => {
     const el = rootRef.current;
     const underlay = underlayRef.current;
@@ -2331,6 +2376,19 @@ function Scanner() {
     if (!frame) return;
     const shot = captureBulkCells(frame, canvas);
     if (!shot) return;
+    // NYA SKANNERN: en stillbild av ögonblicket — animationen ritas på den, inte på den levande kameran
+    // (korten ritas där de LÅG; mot en kamera som rör sig glider de isär).
+    let still: string | undefined;
+    if (v2Ref.current) {
+      const sctx = canvas.getContext("2d");
+      const m = Math.min(1, 1280 / Math.max(frame.w, frame.h));
+      if (sctx) {
+        canvas.width = Math.max(1, Math.round(frame.w * m));
+        canvas.height = Math.max(1, Math.round(frame.h * m));
+        sctx.drawImage(frame.el, 0, 0, canvas.width, canvas.height);
+        still = canvas.toDataURL("image/jpeg", 0.8);
+      }
+    }
     const { cells, debugImage, video: videoSize, busySurface } = shot;
     // Admin: detekteringsbilden + funna regioner sparas server-sida så en
     // dålig bordsfångst går att felsöka mot VERKLIGHETEN (scripts/bulk-debug.ts)
@@ -2406,7 +2464,7 @@ function Scanner() {
         const oy = box.top + (box.height - r.vH * k) / 2;
         return [{ id, rect: { left: ox + r.x * k, top: oy + r.y * k, width: r.w * k, height: r.h * k } }];
       });
-      setBulkRun({ key: Date.now(), cards });
+      setBulkRun({ key: Date.now(), cards, still, box: { left: box.left, top: box.top, width: box.width, height: box.height } });
     }
 
     // Lokal patch-hjälpare (setScans är stabil) — undviker beroende på
@@ -2457,9 +2515,10 @@ function Scanner() {
           }
           return;
         }
-        // Osäkra celler samlas och körs SEKVENTIELLT genom /identify — en burst
-        // på upp till 9 vision-anrop hade slagit i rate-limiten och kostat i
-        // onödan när användaren ändå granskar resultaten ett i taget.
+        // Osäkra celler samlas och körs TRE I TAGET genom /identify (2026-11-28). De gick förut ett i
+        // taget för att nio vision-anrop kostade och slog i rate-limiten — men vision är av sedan 10-14
+        // (motorn avgör) och gränsen är 120/min. Mätt 11-28: tio celler i rad tog ~10 s, och nya skannerns
+        // prislappar väntar på just de svaren.
         const uncertain: Array<{ id: string; cell: BulkCell }> = [];
         for (const result of data.cells) {
           const sent = sendable[result.cell];
@@ -2487,16 +2546,9 @@ function Scanner() {
             patch(id, { status: "nomatch", candidates: [] });
           }
         }
-        for (const u of uncertain) {
-          // eslint-disable-next-line no-await-in-loop -- sekventiellt med flit, se ovan
-          await identifyInto(
-            u.id,
-            u.cell.dataUrl,
-            u.cell.stripDataUrl,
-            [u.cell.fingerprints],
-            [u.cell.structFingerprints]
-          );
-        }
+        await mapPool(uncertain, 3, (u) =>
+          identifyInto(u.id, u.cell.dataUrl, u.cell.stripDataUrl, [u.cell.fingerprints], [u.cell.structFingerprints])
+        );
       } catch {
         for (const id of idByCell.values()) {
           patch(id, { status: "error", errorMessage: t("genericError") });
@@ -2832,7 +2884,7 @@ function Scanner() {
         type="button"
         onClick={
           view === "review"
-            ? () => (streamRef.current ? setView("capture") : closeScanner())
+            ? () => (streamRef.current ? backToCapture() : closeScanner())
             : closeScanner
         }
         aria-label={view === "review" ? t("backToCamera") : t("closeScanner")}
@@ -2913,7 +2965,11 @@ function Scanner() {
 
       <div
         aria-hidden={view === "review" || undefined}
-        className={cn(view === "review" && "pointer-events-none absolute inset-0 z-0 isolate overflow-hidden")}
+        className={cn(
+          quota?.v2 === true
+            ? cn("absolute inset-0 z-0 isolate overflow-hidden", view === "review" && "pointer-events-none")
+            : view === "review" && "pointer-events-none absolute inset-0 z-0 isolate overflow-hidden"
+        )}
       >
         <CaptureView
           videoRef={videoRef}
@@ -2969,7 +3025,7 @@ function Scanner() {
                 landedIds={landedIds}
                 pileRef={pileRef}
                 bulkFound={bulkRun ? bulkRun.cards.length : null}
-                onOpen={openDetails}
+                onOpen={() => setView("review")}
                 onReview={() => setView("review")}
                 modes={[
                   { key: "auto", label: t("v2ModeAuto"), active: mode === "single" && autoOn },
@@ -3073,7 +3129,7 @@ function Scanner() {
           onBinder={() => setBinderOpen(true)}
           adding={addingAll}
           addedCount={addedCount}
-          onBack={() => (streamRef.current ? setView("capture") : closeScanner())}
+          onBack={() => (streamRef.current ? backToCapture() : closeScanner())}
           onOpenDetails={openDetails}
           onSearch={(id) => {
             setDetailsSearch(true);
@@ -3090,7 +3146,7 @@ function Scanner() {
             setScans([]);
             setAddedCount(null);
             addedRef.current = false;
-            setView("capture");
+            backToCapture();
           }}
           onClose={closeScanner}
         />
@@ -3125,7 +3181,7 @@ function Scanner() {
             setAddedCount(null);
             // Ny bricka ⇒ raderingar är återigen ett underkännande, inte städning.
             addedRef.current = false;
-            setView("capture");
+            backToCapture();
           }}
             onClose={closeScanner}
           />

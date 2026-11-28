@@ -301,7 +301,7 @@ export function ScanSessionPanel(props: {
       {props.header}
       <button
         type="button"
-        onClick={() => (last && !waiting ? props.onOpen(last.id) : undefined)}
+        onClick={() => (scans.length > 0 ? props.onOpen(last?.id ?? scans[scans.length - 1].id) : undefined)}
         className="flex h-[68px] w-full items-center gap-3 px-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan"
       >
         <span ref={props.pileRef} className={cn("relative block h-14 shrink-0", pile.length === 0 && scans.length === 0 ? "w-0" : "w-[60px]")}>
