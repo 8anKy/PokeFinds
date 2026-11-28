@@ -2801,7 +2801,9 @@ function Scanner() {
    *  säljögonblicket: kortet är hittat och användaren vill spara det. */
   function guestBounced(): boolean {
     if (!quota?.guest) return false;
-    router.push("/registrera?callbackUrl=/skanna");
+    // Nya skannern: kontoarket glider upp över granskningen (korten syns i högen) i stället för ett sidbyte.
+    if (quota.v2 === true) scannerPaywall("save");
+    else router.push("/registrera?callbackUrl=/skanna");
     return true;
   }
 
@@ -2905,6 +2907,38 @@ function Scanner() {
   }
 
   const detailsItem = detailsId ? scans.find((s) => s.id === detailsId) ?? null : null;
+  // SKANNERNS BETALVÄGG. Gamla utseendet: det vanliga paywall-arket. Nya: Pro-arket med högen av skannade kort
+  // (eller kontoarket för gästen) — components/features/scanner-v2-pro-sheet.tsx.
+  const scannerPaywall = useEventCallback((context: "quota" | "bulk" | "save") => {
+    const source = context === "bulk" ? "scanner-bulk" : context === "save" ? "scanner-save" : "scanner-quota";
+    if (quota?.v2 !== true) {
+      openPaywallOrNavigate(router, { source, mode: promptMode() });
+      return;
+    }
+    const done = scans.filter((sc) => sc.status === "matched" && sc.match);
+    openPaywallOrNavigate(router, {
+      source,
+      mode: quota.guest ? "signup" : "pro",
+      preview: {
+        kind: "scanner",
+        context,
+        images: done.flatMap((sc) => (sc.match?.imageUrl ? [sc.match.imageUrl] : [])).slice(-3),
+        limit: quota.limit,
+        remaining: quota.remaining,
+        waiting: done.reduce((n, sc) => n + sc.quantity, 0),
+        // Brickan parkeras (samma som inför graderingen) så korten finns kvar när skannern öppnas igen.
+        onLeave: () => {
+          parkedTray = { scans: scans.filter((sc) => sc.status !== "identifying"), view, detailsId: null, at: Date.now() };
+        },
+      },
+    });
+  });
+  // Nya skannern har inget eget "kvoten är slut"-ark: samma Pro-ark öppnas.
+  useEffect(() => {
+    if (!limitOpen || quota?.v2 !== true) return;
+    setLimitOpen(false);
+    scannerPaywall("quota");
+  }, [limitOpen, quota?.v2, scannerPaywall]);
   // NYA SKANNERN: värdet visas i kortets SKICK (lib/scan-value.ts) — panelen, träffögonblicket, bulk-lapparna
   // och granskningen läser samma lista, så talen stämmer med varandra. `scans` själv bär alltid NM-priset.
   const v2Scans = useMemo(
@@ -3038,7 +3072,7 @@ function Scanner() {
                 onBinder={() => setBinderOpen(true)}
                 torch={{ supported: camera.torchSupported, on: camera.torchOn, toggle: () => void camera.toggleTorch() }}
                 quota={quota}
-                onUpgrade={() => openPaywallOrNavigate(router, { source: "scanner-quota", mode: promptMode() })}
+                onUpgrade={() => scannerPaywall("quota")}
                 frameRef={frameRef}
                 showFrame={cameraState === "live" && mode === "single"}
                 frameOn={!autoOn || (autoView.covered && autoView.fresh)}
@@ -3077,9 +3111,7 @@ function Scanner() {
                   ...(canScanBarcodes ? [{ key: "barcode", label: t("v2ModeBarcode"), active: mode === "barcode" }] : []),
                 ]}
                 onPickMode={(key) =>
-                  key === "bulk" && quota != null && !quota.isPremium
-                    ? openPaywallOrNavigate(router, { source: "scanner-bulk", mode: promptMode() })
-                    : pickMode(key)
+                  key === "bulk" && quota != null && !quota.isPremium ? scannerPaywall("bulk") : pickMode(key)
                 }
                 onGallery={() => fileInputRef.current?.click()}
                 onCapture={
@@ -3289,7 +3321,7 @@ function Scanner() {
           ⛔ `limit` är GRÄNSEN, inte hur många kort användaren skannat — de
           sammanfaller bara för den som står exakt på taket. Copyn säger därför
           "gratisplanen ger N", aldrig "du har skannat N". */}
-      {limitOpen && (
+      {limitOpen && quota?.v2 !== true && (
         <ScanLimitSheet
           limit={quota?.limit ?? 30}
           guest={quota?.guest === true}

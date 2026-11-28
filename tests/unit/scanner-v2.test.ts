@@ -117,4 +117,24 @@ describe("förhandsvisningen SCANNER_V2", () => {
     const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
     expect(page).toContain("setQuota(scannerV2Local() ? { ...(d as ScanQuota), v2: true } : (d as ScanQuota));");
   });
+
+  it("nya skannerns Pro-ark är samma köp som överallt: samma knapp, samma planer, villkorsraden vid knappen", () => {
+    const sheet = readFileSync("src/components/features/scanner-v2-pro-sheet.tsx", "utf8");
+    // Inte en andra paywall: knappen, priserna och villkorsraden kommer ur de delade delarna.
+    expect(sheet).toContain("<UpgradeButton webCheckout={webCheckout} compact plan={effective} label={cta} tone=\"light\" />");
+    expect(sheet).toContain("useProPlans(webCheckout && webYearPlan)");
+    expect(sheet).toContain("usePlanCopy(plans, effective)");
+    expect(sheet).toContain('{note ?? tp("subRenewNote")}');
+    expect(sheet).toContain('href="/villkor"');
+    expect(sheet).toContain('href="/integritetspolicy"');
+    // Restock-ledet följer pausflaggan, och kontoarket har ingen köpknapp.
+    expect(sheet).toContain('restockAlertsPausedClient() ? t("v2Included") : t("v2IncludedRestock")');
+    const signup = sheet.slice(sheet.indexOf("function SignupBody"));
+    expect(signup).not.toContain("UpgradeButton");
+    // Värden väljer arket på förhandsvisningens sort — bara skannern i nya utseendet skickar den.
+    expect(readFileSync("src/components/features/paywall-sheet.tsx", "utf8")).toContain('if (preview?.kind === "scanner") {');
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain('if (quota.v2 === true) scannerPaywall("save");');
+    expect(page).toContain("{limitOpen && quota?.v2 !== true && (");
+  });
 });

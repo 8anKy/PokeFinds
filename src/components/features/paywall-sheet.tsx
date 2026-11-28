@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ProHoloCard } from "@/components/features/pro-holo-card";
 import { UpgradeButton } from "@/components/features/upgrade-button";
+import { ScannerProSheet } from "@/components/features/scanner-v2-pro-sheet";
 import {
   registerPaywallOpen,
   type PaywallCardPreview,
@@ -114,6 +115,10 @@ export function PaywallSheetHost({
   }, []);
 
   if (!open) return null;
+  // Nya skannern har sina egna ark (ägarens val 2026-11-28) — samma köpknapp och villkor, annan form.
+  if (preview?.kind === "scanner") {
+    return <ScannerProSheet variant={variant} preview={preview} webCheckout={webCheckout} webYearPlan={webYearPlan} closing={closing} onClose={close} />;
+  }
   if (variant === "signup") return <SignupSheet onClose={close} elevated={elevated} closing={closing} />;
   return (
     <PaywallSheet

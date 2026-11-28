@@ -40,7 +40,26 @@ export interface PaywallOpenOptions {
   preview?: PaywallPreview;
 }
 
-export type PaywallPreview = PaywallSlabPreview | PaywallCardPreview;
+export type PaywallPreview = PaywallSlabPreview | PaywallCardPreview | PaywallScannerPreview;
+
+/**
+ * Nya skannerns ark (components/features/scanner-v2-pro-sheet.tsx): Pro-arket med högen av skannade kort överst,
+ * eller kontoarket för den som inte är inloggad. Öppnas bara av skannern i nya utseendet.
+ */
+export interface PaywallScannerPreview {
+  kind: "scanner";
+  /** Varför arket öppnas: kvoten (raden/slutaren), låset på "Flera kort", eller gästens "Lägg till". */
+  context: "quota" | "bulk" | "save";
+  /** De senast skannade kortens bilder (högst tre) — högen överst i arket. */
+  images: string[];
+  /** Gratisplanens gräns och hur mycket som är kvar (serverns tal). */
+  limit: number;
+  remaining: number;
+  /** Klara kort i sessionen som väntar på att sparas (kontoarket). */
+  waiting: number;
+  /** Körs innan arket lämnar skannern (till registreringen): parkerar brickan. */
+  onLeave?: () => void;
+}
 
 export interface PaywallSlabPreview {
   kind: "slab";
