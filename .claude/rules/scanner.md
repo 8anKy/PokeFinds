@@ -626,7 +626,8 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   paywall, kvoten slut → turkos slutare → paywall, gästens "Lägg till" → /registrera). Gästens kvotsvar bär nu `v2`
   (saknades ⇒ gäster hade aldrig fått nya vyn). **Släpp = `FEATURE_SCANNER_V2_PUBLIC=1` i Railway** (står i
   `.railway/railway.ts` som `preserve()`); ett enskilt konto släpps in via `FEATURE_PREVIEW_EMAILS`. Gäster kan bara
-  se nya vyn när den är släppt för alla.
+  se nya vyn när den är släppt för alla — ELLER på en enskild enhet med länken `/skanna?v2=1` (`scannerV2Local`,
+  sparas lokalt, `?v2=0` slår av; styr bara utseendet).
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

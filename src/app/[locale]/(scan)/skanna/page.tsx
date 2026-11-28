@@ -354,6 +354,24 @@ const CONDITIONS = [
   { value: "POOR", label: "Poor" },
 ] as const;
 
+/**
+ * NYA SKANNERN PÅ DEN HÄR ENHETEN, UTAN KONTO (ägaren 2026-11-28: "how will I be testing the no account?").
+ * Förhandsvisningen släpps annars in per konto (roll / FEATURE_PREVIEW_EMAILS), och en gäst har inget konto.
+ * Länken `/skanna?v2=1` slår på nya vyn för enheten (sparas lokalt), `/skanna?v2=0` slår av den igen.
+ * Ofarligt att den går att gissa: flaggan styr bara UTSEENDET — kvot, Pro-lås och allt annat avgörs av servern.
+ */
+const SCANNER_V2_LOCAL_KEY = "foilio:scanner-v2-local:v1";
+function scannerV2Local(): boolean {
+  try {
+    const param = new URLSearchParams(window.location.search).get("v2");
+    if (param === "1") window.localStorage.setItem(SCANNER_V2_LOCAL_KEY, "1");
+    if (param === "0") window.localStorage.removeItem(SCANNER_V2_LOCAL_KEY);
+    return window.localStorage.getItem(SCANNER_V2_LOCAL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Skickens kortformer i nya skannern (ordflikar och rutnätets etikett). */
 const V2_COND_SHORT: Record<string, string> = { MINT: "M", NEAR_MINT: "NM", EXCELLENT: "EX", GOOD: "GD", LIGHT_PLAYED: "LP", PLAYED: "PL", POOR: "PO" };
 
@@ -1228,7 +1246,9 @@ function Scanner() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (active && d && typeof d.remaining === "number") {
-          setQuota(d as ScanQuota);
+          // Nya skannern kan slås på för EN enhet med länken /skanna?v2=1 (se scannerV2Local) — så går den att
+          // prova utan konto innan den släpps för alla.
+          setQuota(scannerV2Local() ? { ...(d as ScanQuota), v2: true } : (d as ScanQuota));
           if (!(d as ScanQuota).guest) {
             loadPortfolios()
               .then((p) => {
