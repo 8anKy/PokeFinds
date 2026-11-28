@@ -25,13 +25,35 @@ type Rect = { left: number; top: number; width: number; height: number };
 
 export interface BulkRun {
   key: number;
-  cards: Array<{ id: string; rect: Rect }>;
+  /** `rect` = upptäcktens ruta; `quad` = kortets fyra hörn (TL, TR, BR, BL) på skärmen när de hittades. */
+  cards: Array<{ id: string; rect: Rect; quad?: [number, number][] }>;
   /** Stillbilden av ögonblicket och ytan den ska täcka (videons ruta). */
   still?: string;
   box?: Rect;
 }
 
 type Phase = "scan" | "best" | "fly";
+
+/**
+ * KANTEN SKA SITTA TÄTT RUNT KORTET (ägaren 2026-11-28). Upptäcktens ruta är en rak låda runt en fläck — ett
+ * kort som ligger lite snett får luft i hörnen. Kortets fyra hörn finns redan (kvadraten som rätar upp kortet
+ * för avtrycket); ur dem tas kortets mitt, bredd, höjd och lutning. Orimliga hörn ⇒ lådan som förut.
+ */
+export function fitCard(rect: Rect, quad?: [number, number][]): Rect & { angle: number } {
+  const plain = { ...rect, angle: 0 };
+  if (!quad || quad.length !== 4) return plain;
+  const [tl, tr, br, bl] = quad;
+  const d = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const width = (d(tl, tr) + d(bl, br)) / 2;
+  const height = (d(tl, bl) + d(tr, br)) / 2;
+  const cx = (tl[0] + tr[0] + br[0] + bl[0]) / 4;
+  const cy = (tl[1] + tr[1] + br[1] + bl[1]) / 4;
+  const angle = (Math.atan2(tr[1] - tl[1] + br[1] - bl[1], tr[0] - tl[0] + br[0] - bl[0]) * 180) / Math.PI;
+  const area = (width * height) / Math.max(1, rect.width * rect.height);
+  const inside = cx > rect.left && cx < rect.left + rect.width && cy > rect.top && cy < rect.top + rect.height;
+  if (!(width > 8 && height > width && area > 0.45 && area < 1.2 && inside && Math.abs(angle) < 40)) return plain;
+  return { left: cx - width / 2, top: cy - height / 2, width, height, angle };
+}
 
 /** Längsta väntan på att alla kort ska bli klara innan animationen går vidare med det som finns. */
 const SCAN_CAP_MS = 9000;
@@ -51,7 +73,7 @@ export function ScanBulkMoment(props: {
   cb.current = props;
 
   const byId = new Map(scans.map((s) => [s.id, s]));
-  const cards = run ? run.cards.map((c) => ({ ...c, scan: byId.get(c.id) ?? null })) : [];
+  const cards = run ? run.cards.map((c) => ({ id: c.id, rect: fitCard(c.rect, c.quad), scan: byId.get(c.id) ?? null })) : [];
   const resolved = run != null && cards.every((c) => !c.scan || c.scan.status !== "identifying");
   const valueOf = (s: V2Scan | null) => (s && s.status === "matched" ? (s.match?.estimatedValue ?? 0) : -1);
   let best: string | null = null;
@@ -86,7 +108,7 @@ export function ScanBulkMoment(props: {
     if (!run || phase !== "best") return;
     const id = bestRef.current;
     const el = id ? els.current.get(id) : undefined;
-    const card = id ? run.cards.find((c) => c.id === id) : undefined;
+    const card = id ? cardsRef.current.find((c) => c.id === id) : undefined;
     if (el && card && typeof el.animate === "function") {
       // Mitten av ytan över panelen; kortet blir ~176 px brett som i prototypen.
       const cx = window.innerWidth / 2;
@@ -106,10 +128,11 @@ export function ScanBulkMoment(props: {
     const pile = cb.current.pileRef.current?.getBoundingClientRect();
     const timers: number[] = [];
     const bestId = bestRef.current;
-    const order = [...run.cards.filter((c) => c.id !== bestId), ...run.cards.filter((c) => c.id === bestId)];
+    const all = cardsRef.current;
+    const order = [...all.filter((c) => c.id !== bestId), ...all.filter((c) => c.id === bestId)];
     let k = 0;
     for (const c of order) {
-      const scan = cardsRef.current.find((x) => x.id === c.id)?.scan ?? null;
+      const scan = c.scan;
       const lands = scan != null && (scan.status === "matched" || scan.status === "choose");
       const el = els.current.get(c.id);
       const delay = c.id === bestId ? k * 80 + 180 : k * 80;
@@ -169,6 +192,8 @@ export function ScanBulkMoment(props: {
             className={cn("absolute rounded-md", isBest ? "z-[2]" : "z-[1]")}
             style={{ left: c.rect.left, top: c.rect.top, width: c.rect.width, height: c.rect.height }}
           >
+            {/* Kortets lutning. Det dyraste rätas upp när det lyfts (som i prototypen). */}
+            <div className="absolute inset-0 transition-transform duration-500" style={{ transform: `rotate(${isBest ? 0 : c.rect.angle}deg)` }}>
             <span
               className={cn("absolute inset-0 rounded-md animate-[scanv2-lit_0.45s_ease-out_both] transition-[filter] duration-300", dim && "brightness-[0.42]")}
               style={{ animationDelay: `${250 + i * 100}ms` }}
@@ -192,6 +217,7 @@ export function ScanBulkMoment(props: {
                 </span>
               </span>
             )}
+            </div>
           </div>
         );
       })}

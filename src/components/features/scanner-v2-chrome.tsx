@@ -263,7 +263,7 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
  * ⛔ Alltid monterat: det är det som gör att arket också GLIDER NED när det stängs (ägaren 2026-11-28:
  * "actions that slide up and down aren't in the same pace that the prototypes have").
  */
-export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean }) {
+export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean; /** Arket ritar sitt eget huvud (kortarket): rubriken bara för skärmläsare. */ hideTitle?: boolean }) {
   return (
     <>
       <button
@@ -289,8 +289,8 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
           <span className="h-[5px] w-[38px] rounded-full bg-white/[0.28]" />
         </button>
         {props.kicker && <div className="text-[13px] text-ink-muted">{props.kicker}</div>}
-        <div className="text-[22px] font-bold tracking-tight">{props.title}</div>
-        <div className="mt-3">{props.children}</div>
+        {!props.hideTitle && <div className="text-[22px] font-bold tracking-tight">{props.title}</div>}
+        <div className={props.hideTitle ? "mt-1" : "mt-3"}>{props.children}</div>
       </div>
     </>
   );

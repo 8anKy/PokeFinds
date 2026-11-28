@@ -353,6 +353,9 @@ const CONDITIONS = [
   { value: "POOR", label: "Poor" },
 ] as const;
 
+/** Skickens kortformer i nya skannern (ordflikar och rutnätets etikett). */
+const V2_COND_SHORT: Record<string, string> = { MINT: "M", NEAR_MINT: "NM", EXCELLENT: "EX", GOOD: "GD", LIGHT_PLAYED: "LP", PLAYED: "PL", POOR: "PO" };
+
 const CONDITION_LABEL: Record<string, string> = Object.fromEntries(
   CONDITIONS.map((c) => [c.value, c.label])
 );
@@ -740,6 +743,8 @@ interface BulkCell {
   structFingerprints: string[];
   /** Kortets ruta i bildens pixlar — nya skannern ritar animationen där kortet ligger. */
   region: { x: number; y: number; w: number; h: number; vW: number; vH: number };
+  /** Kortets fyra hörn (TL, TR, BR, BL) i bildens pixlar när kvadraten hittades — kanten ritas tätt efter dem. */
+  quad?: [number, number][];
 }
 
 /**
@@ -867,6 +872,8 @@ function captureBulkCells(
       ctx.drawImage(video, px, py, pw, ph, 0, 0, pW, pH);
       const padPixels = ctx.getImageData(0, 0, pW, pH).data;
       const quad = detectCardQuad(padPixels, pW, pH, 4);
+      // Hörnen i HELA bildens pixlar (kvadraten är mätt i den nedskalade cellen med marginal).
+      const quadVideo = quad ? quad.corners.map(([cx, cy]) => [px + cx / pScale, py + cy / pScale] as [number, number]) : undefined;
       if (quad) {
         const warped = warpPerspective(padPixels, pW, pH, 4, quad.corners);
         if (warped) {
@@ -897,7 +904,7 @@ function captureBulkCells(
       ctx.drawImage(video, px, stripSy, pw, stripSh, 0, 0, stripW, stripH);
       const stripDataUrl = canvas.toDataURL("image/jpeg", 0.85);
 
-      cells.push({ dataUrl, stripDataUrl, fingerprints, structFingerprints, region: { x: fx, y: fy, w: fw, h: fh, vW, vH } });
+      cells.push({ dataUrl, stripDataUrl, fingerprints, structFingerprints, region: { x: fx, y: fy, w: fw, h: fh, vW, vH }, quad: quadVideo });
     }
   }
   return { cells, debugImage, video: videoSize, busySurface };
@@ -2465,7 +2472,8 @@ function Scanner() {
         const k = Math.max(box.width / r.vW, box.height / r.vH);
         const ox = box.left + (box.width - r.vW * k) / 2;
         const oy = box.top + (box.height - r.vH * k) / 2;
-        return [{ id, rect: { left: ox + r.x * k, top: oy + r.y * k, width: r.w * k, height: r.h * k } }];
+        const quad = cell.quad?.map(([qx, qy]) => [ox + qx * k, oy + qy * k] as [number, number]);
+        return [{ id, rect: { left: ox + r.x * k, top: oy + r.y * k, width: r.w * k, height: r.h * k }, quad }];
       });
       setBulkRun({ key: Date.now(), cards, still, box: { left: box.left, top: box.top, width: box.width, height: box.height } });
     }
@@ -3106,9 +3114,8 @@ function Scanner() {
       {view === "review" && quota?.v2 === true && (
         <ScanReviewV2
           scans={scans.map((sc) => {
-            const short: Record<string, string> = { MINT: "M", NEAR_MINT: "NM", EXCELLENT: "EX", GOOD: "GD", LIGHT_PLAYED: "LP", PLAYED: "PL", POOR: "PO", SEALED: "" };
             const tags = [
-              sc.gradingCompany && sc.grade ? `${sc.gradingCompany} ${sc.grade}` : (short[sc.condition] ?? ""),
+              sc.gradingCompany && sc.grade ? `${sc.gradingCompany} ${sc.grade}` : (V2_COND_SHORT[sc.condition] ?? ""),
               sc.quantity > 1 ? `${sc.quantity} st` : "",
             ].filter(Boolean);
             return {
@@ -3118,6 +3125,11 @@ function Scanner() {
               match: sc.match,
               quantity: sc.quantity,
               tags: tags.join(" · "),
+              meta: sc.match ? `#${sc.match.number} · ${sc.match.setName}${sc.match.variantLabel ? ` · ${sc.match.variantLabel}` : ""}` : "",
+              condition: sc.condition,
+              gradingCompany: sc.gradingCompany ?? "",
+              grade: sc.grade ?? "",
+              hasProduct: !!sc.match?.slug,
               errorMessage: sc.errorMessage,
               options: chooseOptions(sc.candidates).map((c) => ({
                 key: c.cardId,
@@ -3133,7 +3145,24 @@ function Scanner() {
           adding={addingAll}
           addedCount={addedCount}
           onBack={() => (streamRef.current ? backToCapture() : closeScanner())}
-          onOpenDetails={openDetails}
+          conditions={CONDITIONS.map((c) => ({ key: c.value, label: V2_COND_SHORT[c.value] ?? c.label }))}
+          issuers={COLLECTION_GRADING_ISSUERS}
+          gradesFor={gradesForCollectionIssuer}
+          onPatch={(id, patch) => {
+            const sc = scans.find((x) => x.id === id);
+            if (!sc) return;
+            if (patch.gradingCompany !== undefined) {
+              const company = patch.gradingCompany;
+              patchScan(id, { gradingCompany: company, grade: company && gradesForCollectionIssuer(company).includes(sc.grade ?? "") ? sc.grade : "" });
+            } else {
+              patchScan(id, patch as Partial<ScanItem>);
+            }
+          }}
+          onRemove={removeScan}
+          onProduct={(id) => {
+            const slug = scans.find((x) => x.id === id)?.match?.slug;
+            if (slug && !openProductOverlay(slug)) router.push(`/produkter/${slug}`);
+          }}
           onSearch={(id) => {
             const sc = scans.find((x) => x.id === id);
             if (sc) reportScanFeedback(sc.jobId, sc.match?.cardId ?? null, "searched", { via: "pick" });

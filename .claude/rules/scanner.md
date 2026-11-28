@@ -614,6 +614,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   ⛔ **PROVA NYA SKANNERN MED `work/autoscan/e2e-bulk.mjs`** (riktiga sidan, Chromes låtsaskamera med ett riktigt
   bulk-foto, lokal testadmin via `local-test-user.ts`, mockade identifieringssvar) — fyra rundor gick åt till fel
   som en lös provsida inte kunde se, för felen satt i skannersidans egen kod.
+- **Runda 5 (11-28)**: bulk-kanten följer kortets FYRA HÖRN (`BulkCell.quad` = kvadraten som redan rätar upp
+  kortet, `fitCard` i scanner-v2-bulk.tsx: mitt, bredd, höjd, lutning; orimliga hörn ⇒ upptäcktens låda). Ett klart
+  kort i rutnätet öppnar KORTARKET i nya utseendet (`CardSheetBody` i scanner-v2-review.tsx: din bild · din träff,
+  skick som ord, antal, gradering, "Fel kort?" → sveprad/sök, "Visa produkt", "Ta bort skanning", "Klar").
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
