@@ -107,4 +107,11 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain("scans={quota?.v2 === true ? v2Scans : scans}");
     expect(page).toContain("scans={v2Scans.map((sc) => {");
   });
+
+  it("gästen får nya skannern när den är släppt, och släppspaken står i Railway-filen", () => {
+    // Gästens kvotsvar saknade flaggan helt — en släppt skanner hade ändå visat gamla vyn för ej inloggade.
+    expect(readFileSync("src/app/api/scanner/quota/route.ts", "utf8")).toContain('v2: previewAllowedFor("SCANNER_V2", null)');
+    // En variabel som sätts i Railway utan att stå i filen raderas vid nästa apply.
+    expect(readFileSync(".railway/railway.ts", "utf8")).toContain("FEATURE_SCANNER_V2_PUBLIC: preserve()");
+  });
 });
