@@ -43,7 +43,7 @@ describe("förhandsvisningen SCANNER_V2", () => {
 
   it("skannersidan ritar nya panelen BARA bakom flaggan, och kvoten bär den", () => {
     const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
-    expect(page).toContain("v2={quota?.v2 === true}");
+    expect(page).toContain("v2={v2On}");
     // Nya layouten ritas HELT av ScannerV2Chrome; den gamla layoutens delar bara utan flaggan — aldrig blandat
     // (ägaren 2026-11-28: "it looks like you have morphed the old design with the new design").
     expect(page).toContain("{props.v2 && props.chrome}");
@@ -51,7 +51,7 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(page).toContain("{!props.v2 && (");
     expect(page).toContain('props.mode === "single" && !props.v2 && (');
     expect(page).toContain("{flash && !props.v2 && (");
-    expect(page).toContain('{view === "capture" && quota?.v2 !== true && topbar}');
+    expect(page).toContain('{view === "capture" && !v2On && topbar}');
     expect(readFileSync("src/app/api/scanner/quota/route.ts", "utf8")).toContain('v2: previewAllowedFor("SCANNER_V2", user)');
   });
 
@@ -63,8 +63,8 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(ids).toBeGreaterThan(0);
     expect(page.indexOf("setBulkRun({ key: Date.now(), cards")).toBeGreaterThan(ids);
     // Nya skannern öppnar aldrig det gamla detaljarkets sökläge eller den gamla granskningen.
-    expect(page).toContain("{detailsItem && !(quota?.v2 === true && detailsSearch) && (");
-    expect(page).toContain('{view === "review" && quota?.v2 !== true && (');
+    expect(page).toContain("{detailsItem && !(v2On && detailsSearch) && (");
+    expect(page).toContain('{view === "review" && !v2On && (');
     // Raden över "Granska" öppnar granskningen, inte kortarket.
     expect(page).toContain('onOpen={() => setView("review")}');
     // Stillbilden ligger UNDER skannerns yta — annars göms panelen korten ska flyga ned i.
@@ -104,7 +104,7 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(scanValueOre(20000, "POOR", true)).toEqual({ ore: 20000, estimated: false });
     expect(scanValueOre(null, "POOR", false)).toEqual({ ore: null, estimated: false });
     const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
-    expect(page).toContain("scans={quota?.v2 === true ? v2Scans : scans}");
+    expect(page).toContain("scans={v2On ? v2Scans : scans}");
     expect(page).toContain("scans={v2Scans.map((sc) => {");
   });
 
@@ -134,8 +134,8 @@ describe("förhandsvisningen SCANNER_V2", () => {
     // Värden väljer arket på förhandsvisningens sort — bara skannern i nya utseendet skickar den.
     expect(readFileSync("src/components/features/paywall-sheet.tsx", "utf8")).toContain('if (preview?.kind === "scanner") {');
     const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
-    expect(page).toContain('if (quota.v2 === true) scannerPaywall("save");');
-    expect(page).toContain("{limitOpen && quota?.v2 !== true && (");
+    expect(page).toContain('if (v2On) scannerPaywall("save");');
+    expect(page).toContain("{limitOpen && !v2On && (");
   });
 
   it("kameraanalysen pausas medan ett paywall-ark ligger över kameran", () => {
@@ -175,5 +175,13 @@ describe("förhandsvisningen SCANNER_V2", () => {
     expect(review).toContain("addedCount === addSnap.current.items");
     expect(review).toContain("liveTotals.current = { items: matched.length, count, total };");
     expect(readFileSync("src/styles/globals.css", "utf8")).toContain("@keyframes scanv2-gather");
+  });
+
+  it("skannern börjar i den vy som gällde senast — gamla vyn blinkar inte förbi innan kvotsvaret kommit", () => {
+    const page = readFileSync("src/app/[locale]/(scan)/skanna/page.tsx", "utf8");
+    expect(page).toContain("const [v2On, setV2On] = useState(() => scannerV2Last());");
+    expect(page).toContain('window.localStorage.getItem(SCANNER_V2_LAST_KEY) !== "0"');
+    // Ingen yta väljer vy direkt på kvotsvaret längre (det är null i första rutan).
+    expect(page).not.toMatch(/quota\?\.v2 [!=]==/);
   });
 });

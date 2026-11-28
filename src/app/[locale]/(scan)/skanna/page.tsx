@@ -373,6 +373,16 @@ function scannerV2Local(): boolean {
   }
 }
 
+/** Senast kända vy på enheten ("1" nya, "0" gamla). Inget sparat ⇒ nya (släppt för alla 2026-11-28). */
+const SCANNER_V2_LAST_KEY = "foilio:scanner-v2-last:v1";
+function scannerV2Last(): boolean {
+  try {
+    return scannerV2Local() || window.localStorage.getItem(SCANNER_V2_LAST_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 /** Skickens kortformer i nya skannern (ordflikar och rutnätets etikett). */
 const V2_COND_SHORT: Record<string, string> = { MINT: "M", NEAR_MINT: "NM", EXCELLENT: "EX", GOOD: "GD", LIGHT_PLAYED: "LP", PLAYED: "PL", POOR: "PO" };
 
@@ -1230,7 +1240,22 @@ function Scanner() {
    */
   const collectionIds = useRef<Map<string, string>>(new Map());
   const [quota, setQuota] = useState<ScanQuota | null>(null);
-  v2Ref.current = quota?.v2 === true;
+  // VILKEN VY, KÄND FRÅN FÖRSTA RUTAN (ägaren 2026-11-28: gamla skannern blinkade förbi i en bråkdels sekund innan
+  // den nya kom). Vyn avgjordes av kvotsvaret, och tills det kommit ritades den gamla. Nu börjar skannern i den vy
+  // som gällde SENAST på enheten (nya, om inget är sparat — den är släppt), och kvotsvaret rättar bara om det
+  // skulle säga något annat.
+  const [v2On, setV2On] = useState(() => scannerV2Last());
+  useEffect(() => {
+    if (!quota) return;
+    const on = quota.v2 === true;
+    setV2On(on);
+    try {
+      window.localStorage.setItem(SCANNER_V2_LAST_KEY, on ? "1" : "0");
+    } catch {
+      /* privat läge: vyn avgörs av kvotsvaret som förut */
+    }
+  }, [quota]);
+  v2Ref.current = v2On;
   /**
    * PÄRMEN KORTEN SPARAS I (2026-09-21). Laddas när kvoten säger "konto" (en
    * gäst har ingen samling) och förvals till senast valda på enheten — den
@@ -2895,7 +2920,7 @@ function Scanner() {
   function guestBounced(): boolean {
     if (!quota?.guest) return false;
     // Nya skannern: kontoarket glider upp över granskningen (korten syns i högen) i stället för ett sidbyte.
-    if (quota.v2 === true) scannerPaywall("save");
+    if (v2On) scannerPaywall("save");
     else router.push("/registrera?callbackUrl=/skanna");
     return true;
   }
@@ -3004,7 +3029,7 @@ function Scanner() {
   // (eller kontoarket för gästen) — components/features/scanner-v2-pro-sheet.tsx.
   const scannerPaywall = useEventCallback((context: "quota" | "bulk" | "save") => {
     const source = context === "bulk" ? "scanner-bulk" : context === "save" ? "scanner-save" : "scanner-quota";
-    if (quota?.v2 !== true) {
+    if (!v2On || !quota) {
       openPaywallOrNavigate(router, { source, mode: promptMode() });
       return;
     }
@@ -3028,10 +3053,10 @@ function Scanner() {
   });
   // Nya skannern har inget eget "kvoten är slut"-ark: samma Pro-ark öppnas.
   useEffect(() => {
-    if (!limitOpen || quota?.v2 !== true) return;
+    if (!limitOpen || !v2On) return;
     setLimitOpen(false);
     scannerPaywall("quota");
-  }, [limitOpen, quota?.v2, scannerPaywall]);
+  }, [limitOpen, v2On, scannerPaywall]);
   // NYA SKANNERN: värdet visas i kortets SKICK (lib/scan-value.ts) — panelen, träffögonblicket, bulk-lapparna
   // och granskningen läser samma lista, så talen stämmer med varandra. `scans` själv bär alltid NM-priset.
   const v2Scans = useMemo(
@@ -3131,12 +3156,12 @@ function Scanner() {
       aria-label={t("dialogAria")}
       className="fixed inset-0 z-[60] flex flex-col bg-black text-ink"
     >
-      {view === "capture" && quota?.v2 !== true && topbar}
+      {view === "capture" && !v2On && topbar}
 
       <div
         aria-hidden={view === "review" || undefined}
         className={cn(
-          quota?.v2 === true
+          v2On
             ? cn("absolute inset-0 z-0 isolate overflow-hidden", view === "review" && "pointer-events-none")
             : view === "review" && "pointer-events-none absolute inset-0 z-0 isolate overflow-hidden"
         )}
@@ -3149,16 +3174,16 @@ function Scanner() {
           cameraState={cameraState}
           cameraError={cameraError}
           flash={flash}
-          scans={quota?.v2 === true ? v2Scans : scans}
+          scans={v2On ? v2Scans : scans}
           total={total}
           matchedCount={matched.length}
           isMock={isMock}
           shutterCooling={shutterCooling}
           quota={quota}
-          v2={quota?.v2 === true}
+          v2={v2On}
           videoKey={videoKey}
           chrome={
-            quota?.v2 === true ? (
+            v2On ? (
               <ScannerV2Chrome
                 onClose={closeScanner}
                 binderName={portfolios.length > 0 ? (portfolios.find((b) => b.id === portfolioId) ?? portfolios[0]).name : null}
@@ -3268,7 +3293,7 @@ function Scanner() {
       </div>
 
       {/* NYA GRANSKNINGEN (förhandsvisning SCANNER_V2): rutnät, gråa kort, sveprad — components/features/scanner-v2-review.tsx. */}
-      {view === "review" && quota?.v2 === true && (
+      {view === "review" && v2On && (
         <ScanReviewV2
           scans={v2Scans.map((sc) => {
             const tags = [
@@ -3347,7 +3372,7 @@ function Scanner() {
           }}
         />
       )}
-      {view === "review" && quota?.v2 !== true && (
+      {view === "review" && !v2On && (
         <div data-review-panel className="absolute inset-0 z-10 flex flex-col bg-surface">
           {topbar}
           <ReviewView
@@ -3418,7 +3443,7 @@ function Scanner() {
           ⛔ `limit` är GRÄNSEN, inte hur många kort användaren skannat — de
           sammanfaller bara för den som står exakt på taket. Copyn säger därför
           "gratisplanen ger N", aldrig "du har skannat N". */}
-      {limitOpen && quota?.v2 !== true && (
+      {limitOpen && !v2On && (
         <ScanLimitSheet
           limit={quota?.limit ?? 30}
           guest={quota?.guest === true}
@@ -3437,7 +3462,7 @@ function Scanner() {
       )}
 
       {/* Settings-sheet */}
-      {settingsOpen && quota?.v2 !== true && (
+      {settingsOpen && !v2On && (
         <SettingsSheet
           condition={defaultCondition}
           onCondition={setDefaultCondition}
@@ -3445,7 +3470,7 @@ function Scanner() {
         />
       )}
       {/* NYA LAYOUTEN: standardvalen och pärmväljaren som appens vanliga bottenark. */}
-      {quota?.v2 === true && (
+      {v2On && (
         <>
           <V2Sheet open={settingsOpen} title={t("v2DefaultsTitle")} onClose={() => setSettingsOpen(false)} closeLabel={t("close")}>
             <ScanDefaultsBody
@@ -3480,7 +3505,7 @@ function Scanner() {
       )}
 
       {/* NYA SKANNERN: sökningen är sitt eget ark i nya utseendet (inte det gamla detaljarkets sökläge). */}
-      {quota?.v2 === true && (
+      {v2On && (
         <ScanSearchV2<Candidate>
           open={detailsSearch && detailsItem != null}
           initialQuery={detailsItem?.match?.name ?? detailsItem?.candidates[0]?.name ?? ""}
@@ -3498,7 +3523,7 @@ function Scanner() {
       )}
 
       {/* Scan-details-sheet */}
-      {detailsItem && !(quota?.v2 === true && detailsSearch) && (
+      {detailsItem && !(v2On && detailsSearch) && (
         <ScanDetailsSheet
           key={detailsItem.id}
           item={detailsItem}
