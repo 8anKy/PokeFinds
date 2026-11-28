@@ -137,16 +137,21 @@ export function ScanBulkMoment(props: {
   if (!run) return null;
   const lifted = phase !== "scan";
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[35]">
+    <>
+      {/* Stillbilden ligger precis över videon och UNDER skannerns yta (panelen, lägena, slutaren) — korten
+          flyger ned i en panel som syns. Första bygget lade den överst och gömde hela ytan (provat 11-28). */}
       {run.still && run.box && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={run.still}
-          alt=""
-          className={cn("absolute object-cover transition-opacity duration-500", phase === "fly" ? "opacity-0 delay-300" : "opacity-100")}
-          style={{ left: run.box.left, top: run.box.top, width: run.box.width, height: run.box.height }}
-        />
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={run.still}
+            alt=""
+            className={cn("absolute object-cover transition-opacity duration-500", phase === "fly" ? "opacity-0 delay-300" : "opacity-100")}
+            style={{ left: run.box.left, top: run.box.top, width: run.box.width, height: run.box.height }}
+          />
+        </div>
       )}
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[35]">
       {cards.map((c, i) => {
         const s = c.scan;
         const value = valueOf(s);
@@ -191,5 +196,6 @@ export function ScanBulkMoment(props: {
         );
       })}
     </div>
+    </>
   );
 }

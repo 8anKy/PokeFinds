@@ -42,6 +42,7 @@ import { ScanBulkMoment, type BulkRun } from "@/components/features/scanner-v2-b
 import { mapPool } from "@/lib/concurrency";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
+import { ScanSearchV2 } from "@/components/features/scanner-v2-search";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -2429,12 +2430,14 @@ function Scanner() {
       .filter(({ cell }) => cell.fingerprints.length > 0);
     if (sendable.length === 0) return;
 
+    // ⛔ ID:N SKAPAS HÄR, INTE I setScans-UPPDATERAREN: React kör uppdateraren SENARE (vid renderingen), så
+    // kartan var tom när bulk-animationen byggde sina kort ur den — bara stillbilden syntes (2026-11-28).
     const idByCell = new Map<number, string>();
+    for (const { index } of sendable) idByCell.set(index, nextId());
     setScans((prev) => {
       const next = [...prev];
       for (const { cell, index } of sendable) {
-        const id = nextId();
-        idByCell.set(index, id);
+        const id = idByCell.get(index) ?? nextId();
         next.push({
           id,
           status: "identifying",
@@ -3132,6 +3135,8 @@ function Scanner() {
           onBack={() => (streamRef.current ? backToCapture() : closeScanner())}
           onOpenDetails={openDetails}
           onSearch={(id) => {
+            const sc = scans.find((x) => x.id === id);
+            if (sc) reportScanFeedback(sc.jobId, sc.match?.cardId ?? null, "searched", { via: "pick" });
             setDetailsSearch(true);
             setDetailsId(id);
           }}
@@ -3283,8 +3288,26 @@ function Scanner() {
         />
       )}
 
+      {/* NYA SKANNERN: sökningen är sitt eget ark i nya utseendet (inte det gamla detaljarkets sökläge). */}
+      {quota?.v2 === true && (
+        <ScanSearchV2<Candidate>
+          open={detailsSearch && detailsItem != null}
+          initialQuery={detailsItem?.match?.name ?? detailsItem?.candidates[0]?.name ?? ""}
+          fetcher={scanFetch}
+          onPick={(c) => {
+            if (detailsItem) chooseCandidate(detailsItem.id, c);
+            setDetailsId(null);
+            setDetailsSearch(false);
+          }}
+          onClose={() => {
+            setDetailsId(null);
+            setDetailsSearch(false);
+          }}
+        />
+      )}
+
       {/* Scan-details-sheet */}
-      {detailsItem && (
+      {detailsItem && !(quota?.v2 === true && detailsSearch) && (
         <ScanDetailsSheet
           key={detailsItem.id}
           item={detailsItem}

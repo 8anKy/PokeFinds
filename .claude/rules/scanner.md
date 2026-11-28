@@ -608,6 +608,12 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   vinner den över dragets transform). **Svarta fält efter Granska → tillbaka**: `backToCapture` = nytt `<video>`
   dolt tills strömmen spelar och har mått (som första starten), och nya layoutens kameraomslag byter aldrig
   lager-klasser mellan vyerna. ⚠️ Overifierat på telefon; `[scan-diag] r=review-back` loggas.
+- **Runda 4 (11-28)**: bulk visade bara stillbilden — id:n skapades i `setScans`-UPPDATERAREN, som React kör
+  senare, så animationens kortlista var tom. ⛔ Läs aldrig något ur en state-uppdaterare på raden efter. Sökningen i
+  nya skannern = `scanner-v2-search.tsx` (`ScanSearchV2`, högt `V2Sheet`), aldrig det gamla detaljarkets sökläge.
+  ⛔ **PROVA NYA SKANNERN MED `work/autoscan/e2e-bulk.mjs`** (riktiga sidan, Chromes låtsaskamera med ett riktigt
+  bulk-foto, lokal testadmin via `local-test-user.ts`, mockade identifieringssvar) — fyra rundor gick åt till fel
+  som en lös provsida inte kunde se, för felen satt i skannersidans egen kod.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
