@@ -349,7 +349,8 @@ export function BottomSheet({
         "fixed inset-x-0 top-0 flex flex-col justify-end bg-black/55 transition-opacity duration-300",
         // ⛔ INGEN OSKÄRPA ÖVER EN HELSKÄRMSVÄRD (skannern): att sudda en levande kamerabild varje bildruta medan
         // arket glider är det som hackade (ägaren 2026-11-28). Mörkningen räcker där.
-        elevated || hostElevated ? "z-[70]" : "z-50 backdrop-blur-[3px]",
+        elevated || hostElevated ? "z-[70]" : "z-50",
+        !(elevated || hostElevated) && "backdrop-blur-[3px]",
         closing && "pointer-events-none opacity-0"
       )}
       style={{ bottom: kbHeight }}
