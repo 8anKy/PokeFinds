@@ -38,8 +38,7 @@ import {
   newAutoCaptureState,
 } from "@/lib/auto-capture";
 import { ScanHitMoments } from "@/components/features/scanner-v2";
-import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome } from "@/components/features/scanner-v2-chrome";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -921,8 +920,6 @@ async function scanFetch(url: string, init?: RequestInit): Promise<Response> {
  * Sedan 2026-11-28 hänger auto-fångsten inte längre på nätpollen alls: mätt i drift gick pollen
  * var ~210:e ms med 48 ms serversvar, men dess "säker" uppfylldes på 13 % av riktiga rutor.
  */
-/** Autoskannerns av/på per enhet ("1"/"0"). Internt id behåller foilio-prefixet (se CLAUDE.md). */
-const AUTO_SCAN_KEY = "foilio:scan-auto:v1";
 /** Minsta avstånd mellan foliesonderna i historiken (admindiagnostik) — pollens takt före 2026-11-28. */
 const PROBE_GAP_MS = 350;
 
@@ -1136,17 +1133,9 @@ function Scanner() {
   const quotaRef = useRef<ScanQuota | null>(null);
   const [flash, setFlash] = useState(false);
   const [shutterCooling, setShutterCooling] = useState(false);
-  // AUTOSKANNERN ÄR ETT VAL (ägarbeslut 2026-11-28: en knapp som bulk-lägets). Av som standard —
-  // slutaren går inte av sig själv förrän användaren bett om det — och valet minns på enheten.
-  // Läses i en effekt så SSR och första klientrenderingen är lika.
+  // AUTOSKANNERN ÄR ETT VAL, ALDRIG FÖRVALT (ägaren 2026-11-28: "I don't like that it's on by default on the
+  // auto mode"). Skannern öppnas alltid i "Ett kort"; valet minns inte mellan gångerna.
   const [autoOn, setAutoOn] = useState(false);
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(AUTO_SCAN_KEY) === "1") setAutoOn(true);
-    } catch {
-      /* privat läge utan lagring — läget gäller då bara sessionen */
-    }
-  }, []);
   const autoOnRef = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideMode, setGuideMode] = useState<ScanGuideMode | null>(null);
@@ -1587,6 +1576,27 @@ function Scanner() {
 
   // Stoppa kameran när komponenten lämnas helt.
   useEffect(() => () => stopCamera(), [stopCamera]);
+
+  // APPEN KOM TILLBAKA FRÅN BAKGRUNDEN (ägaren 2026-11-28: skannern öppen, telefonen låst, appen öppnad igen ⇒
+  // svarta fält runt kamerabilden, ~90 % av skärmen svart). iOS avbryter kameran när appen lämnar förgrunden;
+  // strömmen ser levande ut efteråt men videon har fel mått. `resumeCamera` räcker inte (spåret är inte
+  // "ended") — öppna om kameran, det är den enda vägen som alltid ger en riktig bild.
+  useEffect(() => {
+    if (view !== "capture") return;
+    let wasHidden = false;
+    const onVisibility = () => {
+      if (document.hidden) {
+        wasHidden = true;
+        return;
+      }
+      if (!wasHidden) return;
+      wasHidden = false;
+      stopCamera();
+      void startCamera();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [view, startCamera, stopCamera]);
 
   // Öppna kameran när capture-vyn visas OCH återanslut strömmen om videon
   // monterats om (review→capture monterar ett nytt <video> → annars svart bild).
@@ -2408,11 +2418,6 @@ function Scanner() {
     const next = mode === "single" ? !autoOn : true;
     if (mode !== "single") setMode("single");
     setAutoOn(next);
-    try {
-      window.localStorage.setItem(AUTO_SCAN_KEY, next ? "1" : "0");
-    } catch {
-      /* se ovan */
-    }
   });
 
   /** Ordlägena i nya layouten: Auto och Ett kort är samma kameraläge med autoskannern på/av. */
@@ -2421,11 +2426,6 @@ function Scanner() {
       const next = key === "auto";
       setMode("single");
       setAutoOn(next);
-      try {
-        window.localStorage.setItem(AUTO_SCAN_KEY, next ? "1" : "0");
-      } catch {
-        /* privat läge utan lagring */
-      }
     } else if (key === "bulk" || key === "barcode") {
       setMode(key);
     }
@@ -3029,7 +3029,7 @@ function Scanner() {
       {/* NYA LAYOUTEN: standardvalen och pärmväljaren som appens vanliga bottenark. */}
       {quota?.v2 === true && (
         <>
-          <BottomSheet open={settingsOpen} title={t("v2DefaultsTitle")} onClose={() => setSettingsOpen(false)} closeLabel={t("close")} elevated>
+          <V2Sheet open={settingsOpen} title={t("v2DefaultsTitle")} onClose={() => setSettingsOpen(false)} closeLabel={t("close")}>
             <ScanDefaultsBody
               conditions={CONDITIONS.map((c) => ({ key: c.value, label: tCondition(c.value) }))}
               condition={defaultCondition}
@@ -3039,8 +3039,8 @@ function Scanner() {
                 openGuide();
               }}
             />
-          </BottomSheet>
-          <BottomSheet open={binderOpen} title={t("v2BinderTitle")} onClose={() => setBinderOpen(false)} closeLabel={t("close")} elevated>
+          </V2Sheet>
+          <V2Sheet open={binderOpen} title={t("v2BinderTitle")} onClose={() => setBinderOpen(false)} closeLabel={t("close")}>
             <ScanBinderBody
               binders={portfolios.map((b) => ({ id: b.id, name: b.name, count: b.itemCount }))}
               value={portfolioId ?? portfolios[0]?.id ?? null}
@@ -3049,7 +3049,7 @@ function Scanner() {
                 setBinderOpen(false);
               }}
             />
-          </BottomSheet>
+          </V2Sheet>
         </>
       )}
 
@@ -3385,14 +3385,18 @@ function CaptureView(props: {
         <canvas ref={canvasRef} className="hidden" />
 
         {/* Vinjett upptill/nedtill för läsbarhet */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/70 to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/85 to-transparent"
-        />
+        {!props.v2 && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/70 to-transparent"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/85 to-transparent"
+            />
+          </>
+        )}
 
         {cameraState !== "live" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center">

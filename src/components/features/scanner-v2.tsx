@@ -188,7 +188,7 @@ function HitMoment({ moment, pileRef, onDone }: { moment: Moment; pileRef: RefOb
             flying ? "opacity-0" : "opacity-100"
           )}
         >
-          <span className="flex h-24 w-24 animate-[scanv2-pop_0.3s_cubic-bezier(.3,1.3,.5,1)_both] items-center justify-center rounded-full bg-holo-cyan text-black shadow-[0_14px_40px_-8px_rgba(45,212,191,0.7)]">
+          <span className="flex h-24 w-24 animate-[scanv2-pop_0.3s_cubic-bezier(.3,1.3,.5,1)_both] items-center justify-center rounded-full bg-holo-cyan text-[#04201c] shadow-[0_14px_40px_-8px_rgba(45,212,191,0.7)]">
             <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
             </svg>
@@ -276,7 +276,7 @@ export function ScanSessionPanel(props: {
   }
 
   return (
-    <div data-no-swipe className="overflow-hidden rounded-3xl border border-white/15 bg-black/60 backdrop-blur-xl">
+    <div data-no-swipe className="overflow-hidden rounded-3xl border border-white/[0.14] bg-[rgba(20,20,23,0.72)] backdrop-blur-[20px] backdrop-saturate-[1.4]">
       {props.header}
       <button
         type="button"
@@ -296,8 +296,8 @@ export function ScanSessionPanel(props: {
           ))}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn("truncate font-semibold", scans.length === 0 ? "text-[15px] font-normal text-ink-muted" : "text-base text-ink")}>{name}</span>
-          {meta && <span className="truncate text-[13px] text-ink-muted">{meta}</span>}
+          <span className={cn("truncate font-semibold", scans.length === 0 ? "text-[15px] font-normal text-[#d4d4d8]" : "text-base text-ink")}>{name}</span>
+          {meta && <span className="truncate text-[13px] text-[#d4d4d8]">{meta}</span>}
         </span>
         {price && <span className="shrink-0 text-base font-bold tabular-nums">{price}</span>}
       </button>
@@ -314,7 +314,7 @@ export function ScanSessionPanel(props: {
           disabled={count === 0}
           className={cn(
             "flex h-11 shrink-0 items-center gap-0.5 pl-3 text-[15px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan",
-            count > 0 ? "text-ink" : "text-ink-faint"
+            count > 0 ? "text-ink" : "text-ink-muted"
           )}
         >
           {t("v2Review")}
@@ -330,7 +330,7 @@ export function ScanSessionPanel(props: {
 /** Statusraden under kortramen: en punkt och en kort text som säger vad kameran väntar på. */
 export function ScanStatusLine(props: { text: string; on?: boolean; pulse?: boolean }) {
   return (
-    <p className="flex items-center justify-center gap-2 px-4 text-center text-[13px] font-semibold text-ink-muted">
+    <p className="flex items-center justify-center gap-2 px-4 text-center text-[13px] font-medium text-[#d4d4d8]">
       <span
         aria-hidden="true"
         className={cn("h-2 w-2 shrink-0 rounded-full", props.on ? "bg-holo-cyan" : "bg-white/40", props.pulse && "animate-pulse")}
@@ -340,14 +340,22 @@ export function ScanStatusLine(props: { text: string; on?: boolean; pulse?: bool
   );
 }
 
-/** Lägena som ord med en tunn turkos linje under det valda (samma form som flikarna i resten av appen). */
+/**
+ * Lägena som ord med en tunn turkos linje under det valda (samma form som flikarna i resten av appen).
+ * ⛔ LIKA BREDA SPALTER, inte en rad med mellanrum: orden är olika långa, och i en vanlig rad hamnar
+ * mittordet snett mot slutaren under (ägaren 2026-11-28). Pro-märket hänger utanför ordet av samma skäl.
+ */
 export function ScanModeWords(props: {
   modes: Array<{ key: string; label: string; active: boolean; locked?: boolean }>;
   proLabel: string;
   onPick: (key: string) => void;
 }) {
   return (
-    <div role="group" className="flex items-center justify-center gap-5">
+    <div
+      role="group"
+      className="mx-auto grid max-w-full"
+      style={{ gridTemplateColumns: `repeat(${props.modes.length}, minmax(0, 1fr))`, width: props.modes.length * 104 }}
+    >
       {props.modes.map((m) => (
         <button
           key={m.key}
@@ -355,14 +363,18 @@ export function ScanModeWords(props: {
           aria-pressed={m.active}
           onClick={() => props.onPick(m.key)}
           className={cn(
-            "flex h-11 items-center gap-1.5 text-[15px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan",
+            "flex h-11 items-center justify-center whitespace-nowrap text-[15px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan",
             m.active ? "text-ink" : "text-ink-muted"
           )}
         >
-          <span className={cn("border-b-2 pb-1", m.active ? "border-holo-cyan" : "border-transparent")}>{m.label}</span>
-          {m.locked && (
-            <span className="rounded bg-holo-cyan/20 px-1.5 py-px text-[10px] font-bold tracking-wide text-holo-cyan">{props.proLabel}</span>
-          )}
+          <span className={cn("relative border-b-2 pb-1", m.active ? "border-holo-cyan" : "border-transparent")}>
+            {m.label}
+            {m.locked && (
+              <span className="absolute left-full top-0 ml-1 rounded bg-holo-cyan/20 px-1 text-[9px] font-bold leading-4 tracking-wide text-holo-cyan">
+                {props.proLabel}
+              </span>
+            )}
+          </span>
         </button>
       ))}
     </div>
