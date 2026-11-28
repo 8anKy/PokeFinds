@@ -209,6 +209,13 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
+- **NYA SKANNERN ÄR SLÄPPT FÖR ALLA SEDAN 2026-11-28 (ägarbeslut)**: `FEATURE_SCANNER_V2_PUBLIC=1` i Railway (står i
+  `.railway/railway.ts`; ta bort variabeln = gamla vyn tillbaka, ingen kodändring). Första delen av appens nya
+  utseende — resten (menyrad, Samling, Community, Mer) ritas på canvas först, ingen kod före ägarens godkännande.
+  Nya vyn = `scanner-v2*.tsx`: kameravy, Auto/Ett kort/Flera kort, granskningsrutnät, kortark, sökark, Pro-ark
+  ("P-B") + kontoark för ej inloggad; osparade kort ligger kvar när skannern stängs. Gamla vyns kod ligger kvar
+  bakom flaggan. ⛔ Prova ändringar med `work/autoscan/e2e-bulk.mjs` / `e2e-free.mjs` (riktiga sidan, låtsaskamera)
+  före "live". ⛔ Ark som hackar: pausa bakgrundsarbetet FÖRST (live-pollen). Regler: `.claude/rules/scanner.md`.
 - **PRIS PER SKICK = PROCENT AV CARDMARKETS NM (ägarbeslut 2026-10-26)**: Cardmarkets sju skick (nytt enum-värde
   `LIGHT_PLAYED`), två tabeller efter NM-pris (< 100 kr: 100/100/95/80/63/44/33, ≥ 100 kr: 100/100/92/75/57/38/25),
   alltid märkt "Uppskattat". Ingen officiell branschstandard finns — talen är MÄTTA på ~10 000 kort ur CardTraders
