@@ -43,6 +43,7 @@ import { mapPool } from "@/lib/concurrency";
 import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { ScanSearchV2 } from "@/components/features/scanner-v2-search";
+import { scanValueOre } from "@/lib/scan-value";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -2884,6 +2885,17 @@ function Scanner() {
   }
 
   const detailsItem = detailsId ? scans.find((s) => s.id === detailsId) ?? null : null;
+  // NYA SKANNERN: värdet visas i kortets SKICK (lib/scan-value.ts) — panelen, träffögonblicket, bulk-lapparna
+  // och granskningen läser samma lista, så talen stämmer med varandra. `scans` själv bär alltid NM-priset.
+  const v2Scans = useMemo(
+    () =>
+      scans.map((sc) => {
+        if (!sc.match) return sc;
+        const v = scanValueOre(sc.match.estimatedValue, sc.condition, !!(sc.gradingCompany && sc.grade));
+        return v.ore === sc.match.estimatedValue ? sc : { ...sc, match: { ...sc.match, estimatedValue: v.ore } };
+      }),
+    [scans]
+  );
 
   const topbar = (
     // ⛔ ÖVER KAMERANS HELHÖGA KONTROLLAGER. Zoomradens behållare sträcker sig
@@ -2990,7 +3002,7 @@ function Scanner() {
           cameraState={cameraState}
           cameraError={cameraError}
           flash={flash}
-          scans={scans}
+          scans={quota?.v2 === true ? v2Scans : scans}
           total={total}
           matchedCount={matched.length}
           isMock={isMock}
@@ -3032,7 +3044,7 @@ function Scanner() {
                               : { text: autoOn ? t("v2StatusAuto") : t("v2StatusSingle"), on: false, pulse: false }
                 }
                 notice={isMock ? t("demoMode") : null}
-                scans={scans}
+                scans={v2Scans}
                 landedIds={landedIds}
                 pileRef={pileRef}
                 bulkFound={bulkRun ? bulkRun.cards.length : null}
@@ -3113,7 +3125,7 @@ function Scanner() {
       {/* NYA GRANSKNINGEN (förhandsvisning SCANNER_V2): rutnät, gråa kort, sveprad — components/features/scanner-v2-review.tsx. */}
       {view === "review" && quota?.v2 === true && (
         <ScanReviewV2
-          scans={scans.map((sc) => {
+          scans={v2Scans.map((sc) => {
             const tags = [
               sc.gradingCompany && sc.grade ? `${sc.gradingCompany} ${sc.grade}` : (V2_COND_SHORT[sc.condition] ?? ""),
               sc.quantity > 1 ? `${sc.quantity} st` : "",
@@ -3130,6 +3142,7 @@ function Scanner() {
               gradingCompany: sc.gradingCompany ?? "",
               grade: sc.grade ?? "",
               hasProduct: !!sc.match?.slug,
+              estimated: sc.match != null && scanValueOre(scans.find((x) => x.id === sc.id)?.match?.estimatedValue ?? null, sc.condition, !!(sc.gradingCompany && sc.grade)).estimated,
               errorMessage: sc.errorMessage,
               options: chooseOptions(sc.candidates).map((c) => ({
                 key: c.cardId,

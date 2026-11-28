@@ -1728,6 +1728,7 @@
     "v2WrongCard": "Wrong card?",
     "v2ShowProduct": "View product",
     "v2RemoveScan": "Remove scan",
+    "v2Estimated": "Estimated",
     "v2Cards": "{count, plural, =1 {1 card} other {# cards}}",
     "v2Review": "Review",
     "v2Hit": "Hit",

@@ -47,6 +47,8 @@ export interface ReviewScan {
   grade?: string;
   /** Kortet har en produktsida ("Visa produkt"). */
   hasProduct?: boolean;
+  /** Värdet är räknat ur NM-priset för ett annat skick ⇒ märks "Uppskattat". */
+  estimated?: boolean;
 }
 
 export interface ReviewPatch {
@@ -464,7 +466,10 @@ function CardSheetBody(props: {
           <div className="truncate text-xl font-bold tracking-tight">{m.name}</div>
           <div className="truncate text-[13px] text-ink-muted">{scan.meta}</div>
         </div>
-        <div className="shrink-0 pt-1.5 text-xl font-bold tabular-nums">{value != null ? scanPrice(value) : "–"}</div>
+        <div className="flex shrink-0 flex-col items-end gap-[3px] pt-1.5">
+          <div className="text-xl font-bold tabular-nums">{value != null ? scanPrice(value) : "–"}</div>
+          {scan.estimated && <div className="text-[13px] text-ink-muted">{t("v2Estimated")}</div>}
+        </div>
       </div>
 
       <div className="mt-[18px] text-[13px] text-ink-muted">{t("condition")}</div>
