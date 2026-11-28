@@ -1001,12 +1001,17 @@ interface ParkedTray {
   view: View;
   detailsId: string | null;
   at: number;
+  /**
+   * Brickan lades undan när skannern STÄNGDES med osparade kort (nya skannern, ägarbeslut 2026-11-28: korten
+   * ska ligga kvar tills man lagt till dem eller stängt appen). Ingen tidsgräns — modulen dör med appen.
+   */
+  keep?: boolean;
 }
 let parkedTray: ParkedTray | null = null;
 const PARKED_TRAY_TTL_MS = 60 * 60 * 1000;
 
 function peekParkedTray(): ParkedTray | null {
-  return parkedTray && Date.now() - parkedTray.at < PARKED_TRAY_TTL_MS ? parkedTray : null;
+  return parkedTray && (parkedTray.keep || Date.now() - parkedTray.at < PARKED_TRAY_TTL_MS) ? parkedTray : null;
 }
 
 function Scanner() {
@@ -1602,7 +1607,8 @@ function Scanner() {
   // Returnerar false om stängningen avbröts (osparade träffar) → svep-gesten
   // fjädrar tillbaka i stället för att lämna skannern osynlig utanför skärmen.
   const closeScanner = useCallback((): boolean => {
-    if (scans.length > 0 && addedCount === null) {
+    // Nya skannern frågar inte: korten läggs undan och ligger kvar nästa gång skannern öppnas (se nedan).
+    if (scans.length > 0 && addedCount === null && !v2Ref.current) {
       const ok = window.confirm(t("unsavedConfirm", { count: scans.length }));
       // Återupptagningen ligger HÄR och inte hos den som sveper: dialogen kan
       // avbrytas från krysset, Escape och svep-gesten, och alla tre lämnade
@@ -1620,6 +1626,23 @@ function Scanner() {
 
   // Stoppa kameran när komponenten lämnas helt.
   useEffect(() => () => stopCamera(), [stopCamera]);
+
+  // KORTEN LIGGER KVAR NÄR SKANNERN STÄNGS (nya skannern, ägarbeslut 2026-11-28). Förut frågade ✕ om korten
+  // skulle kastas, och ett svep ut eller telefonens bakåtknapp kastade dem. Nu läggs de osparade korten undan
+  // när skannern lämnas — på vilket sätt som helst — och plockas upp när den öppnas igen (samma parkering som
+  // inför graderingen). Borta först när de lagts till i samlingen, tagits bort, eller appen stängts.
+  const leaveRef = useRef({ scans, addedCount });
+  leaveRef.current = { scans, addedCount };
+  useEffect(
+    () => () => {
+      const left = leaveRef.current;
+      const keep = left.scans.filter((sc) => sc.status !== "identifying");
+      if (v2Ref.current && !parkedTray && left.addedCount === null && keep.length > 0) {
+        parkedTray = { scans: keep, view: "capture", detailsId: null, at: Date.now(), keep: true };
+      }
+    },
+    []
+  );
 
   // APPEN KOM TILLBAKA FRÅN BAKGRUNDEN (ägaren 2026-11-13 och 2026-11-28: skannern öppen, telefonen låst, appen
   // öppnad igen ⇒ kamerabilden som en liten ruta i en svart skärm). Att bara öppna om strömmen på samma
