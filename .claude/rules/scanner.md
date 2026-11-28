@@ -592,3 +592,14 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   `deleteUserScanPhotos` raderar prefixet (art. 7.3); admins rörs inte (reglaget visas inte för dem). Samtyckesläsningen
   i identify-rutten är fire-and-forget (fördröjer aldrig svaret). Policyn (s2Items + s3Items, art. 6.1 a) säger exakt
   detta — ⛔ använd ALDRIG bilderna till något annat än att mäta/förbättra bildmatchningen, och aldrig AI-träning.
+
+- **SCANNER_V2 steg 2 + 3 (2026-11-28, bara admin)**: `scanner-v2-bulk.tsx` (`ScanBulkMoment`) = Flera kort som
+  prototypens F-E: korten tänds DÄR DE LIGGER i bilden (`BulkCell.region` → skärmen med videons object-cover-matte),
+  prislapp på varje, det dyraste lyfts, sedan landar de ett i taget på högen; panelen säger "Hittade N kort".
+  ⛔ Omgångens kort ägs av `ScanBulkMoment` (`skipIds` till `ScanHitMoments`) tills `onDone` — annars landar de
+  innan animationen börjat. `scanner-v2-review.tsx` (`ScanReviewV2`) = granskningen: rutnät, gråa kort för det som
+  ska kollas, arket "Vilket kort är det?" med sveprad där man TRYCKER PÅ KORTET och får nästa osäkra direkt.
+  Träffögonblicket visar KATALOGBILDEN, inte fotot (fotot bär bordet med sig).
+- **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
+  350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
+  (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.

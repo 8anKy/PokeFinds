@@ -73,8 +73,12 @@ export function ScanHitMoments(props: {
   pileRef: RefObject<HTMLElement>;
   /** Kortet har landat (eller behövde ingen animation) — nu får panelen visa det. */
   onLanded: (id: string) => void;
+  /** Kort som bulk-animationen (ScanBulkMoment) äger just nu — de landas därifrån, inte här. */
+  skipIds?: ReadonlySet<string>;
 }) {
   const { scans, frameRef, pileRef, onLanded } = props;
+  const skipRef = useRef(props.skipIds);
+  skipRef.current = props.skipIds;
   const [moments, setMoments] = useState<Moment[]>([]);
   /** Senast sedda status per post. En post som FÖRSTA gången ses färdig (återställd bricka) animeras inte. */
   const seen = useRef(new Map<string, V2Scan["status"]>());
@@ -87,6 +91,12 @@ export function ScanHitMoments(props: {
     const started: Moment[] = [];
     for (const s of scans) {
       const before = seen.current.get(s.id);
+      // Bulk-omgångens kort: rör dem inte, och kom ihåg dem som "väntande" så de tas om hand här
+      // om omgången tar slut innan svaret kommit.
+      if (skipRef.current?.has(s.id)) {
+        seen.current.set(s.id, "identifying");
+        continue;
+      }
       seen.current.set(s.id, s.status);
       const resolved = s.status === "matched" || s.status === "choose";
       if (!resolved || before === s.status || before === "matched" || before === "choose") continue;
@@ -226,6 +236,8 @@ export function ScanSessionPanel(props: {
   header?: ReactNode;
   /** Räknarchip bredvid antalet (gratiskontot i förhandsvisningen). */
   countChip?: ReactNode;
+  /** Flera kort: antalet kort i den omgång som just animeras ⇒ raden säger "Hittade N kort". */
+  bulkFound?: number | null;
 }) {
   const t = useTranslations("Scanner");
   const { scans, landedIds } = props;
@@ -259,6 +271,8 @@ export function ScanSessionPanel(props: {
   let price: ReactNode = null;
   if (scans.length === 0) {
     name = t("v2Empty");
+  } else if (props.bulkFound) {
+    name = t("bulkFound", { count: props.bulkFound });
   } else if (waiting || !last) {
     name = t("identifying");
   } else if (last.status === "matched" && last.match) {

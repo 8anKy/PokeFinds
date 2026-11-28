@@ -28,6 +28,8 @@ export function ScannerV2Chrome(props: {
   onBinder: () => void;
   torch: { supported: boolean; on: boolean; toggle: () => void };
   quota: { isPremium: boolean; remaining: number } | null;
+  /** Flera kort: antal kort i omgången som animeras just nu. */
+  bulkFound?: number | null;
   onUpgrade: () => void;
   /** Kortramen. Ritas bara i enkelläget (Auto / Ett kort). */
   frameRef: RefObject<HTMLDivElement>;
@@ -150,7 +152,7 @@ export function ScannerV2Chrome(props: {
         <div className="mb-2 flex h-5 items-center justify-center">
           {props.status && <ScanStatusLine text={props.status.text} on={props.status.on} pulse={props.status.pulse} />}
         </div>
-        <ScanSessionPanel scans={props.scans} landedIds={props.landedIds} pileRef={props.pileRef} onOpen={props.onOpen} onReview={props.onReview} />
+        <ScanSessionPanel scans={props.scans} landedIds={props.landedIds} pileRef={props.pileRef} onOpen={props.onOpen} onReview={props.onReview} bulkFound={props.bulkFound} />
         <div className="mb-2 mt-1.5">
           <ScanModeWords modes={props.modes} proLabel={t("pro")} onPick={props.onPickMode} />
         </div>
