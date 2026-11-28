@@ -37,6 +37,8 @@ export interface V2Scan {
   /** Den fångade bilden (data-URL, bara i minnet). */
   captured: string;
   match: { name: string; number: string; setName: string; imageUrl: string | null; estimatedValue: number | null } | null;
+  /** Kandidaterna (osäker träff): den första kandidatens bild visas i träffögonblicket. */
+  candidates?: Array<{ imageUrl: string | null }>;
   quantity: number;
   errorMessage?: string;
 }
@@ -52,7 +54,10 @@ const CAPTURE_PAD = 0.06;
 
 interface Moment {
   id: string;
-  captured: string;
+  /** KORTETS bild (katalogen) när den finns — fotot bär bordet runt kortet med sig (ägaren 2026-11-28). */
+  image: string;
+  /** Bilden är fotot (ingen katalogbild fanns): då fylls ramen plus fotots marginal. */
+  photo: boolean;
   name: string;
   value: number | null;
   /** "choose" = osäker träff: ingen bock, kortet går bara ned på högen. */
@@ -92,11 +97,13 @@ export function ScanHitMoments(props: {
         landedRef.current(s.id);
         continue;
       }
-      const padX = frame.width * CAPTURE_PAD;
-      const padY = frame.height * CAPTURE_PAD;
+      const catalog = s.match?.imageUrl ?? s.candidates?.find((x) => x.imageUrl)?.imageUrl ?? null;
+      const padX = catalog ? 0 : frame.width * CAPTURE_PAD;
+      const padY = catalog ? 0 : frame.height * CAPTURE_PAD;
       started.push({
         id: s.id,
-        captured: s.captured,
+        image: catalog ?? s.captured,
+        photo: !catalog,
         name: s.match?.name ?? "",
         value: s.match?.estimatedValue ?? null,
         sure: s.status === "matched",
@@ -168,12 +175,12 @@ function HitMoment({ moment, pileRef, onDone }: { moment: Moment; pileRef: RefOb
   return (
     <div
       ref={boxRef}
-      className="absolute overflow-hidden rounded-2xl shadow-[0_24px_50px_-18px_rgba(0,0,0,0.85)]"
+      className="absolute overflow-hidden rounded-[11px] shadow-[0_24px_50px_-18px_rgba(0,0,0,0.85)]"
       style={{ left: r.left, top: r.top, width: r.width, height: r.height, transform: "scale(0.96)" }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={moment.captured}
+        src={moment.image}
         alt=""
         className="h-full w-full object-cover transition-[filter] duration-200"
         style={{ filter: flying ? "none" : moment.sure ? "brightness(0.42)" : "grayscale(1) brightness(0.6)" }}
