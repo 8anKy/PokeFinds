@@ -600,6 +600,14 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   innan animationen börjat. `scanner-v2-review.tsx` (`ScanReviewV2`) = granskningen: rutnät, gråa kort för det som
   ska kollas, arket "Vilket kort är det?" med sveprad där man TRYCKER PÅ KORTET och får nästa osäkra direkt.
   Träffögonblicket visar KATALOGBILDEN, inte fotot (fotot bär bordet med sig).
+- **Runda 3 samma kväll (ägarens test)**: bulkens prislappar kommer PER KORT när det är identifierat, på en FRYST
+  stillbild (`BulkRun.still`) — första bygget väntade på alla och stod med bara kanter i ~6 s, för de flesta
+  bulk-kort avgörs av ANDRA anropet. Det går nu tre i taget (`mapPool`, var sekventiellt för vision-kostnaden som
+  inte finns längre; gäller alla). Raden över "Granska" öppnar granskningen (inte kortarket). Granskningen dras ned
+  för att lämnas (egna touch-lyssnare, `data-drag-surface`; animationsklassen tas bort efter uppglidningen, annars
+  vinner den över dragets transform). **Svarta fält efter Granska → tillbaka**: `backToCapture` = nytt `<video>`
+  dolt tills strömmen spelar och har mått (som första starten), och nya layoutens kameraomslag byter aldrig
+  lager-klasser mellan vyerna. ⚠️ Overifierat på telefon; `[scan-diag] r=review-back` loggas.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
