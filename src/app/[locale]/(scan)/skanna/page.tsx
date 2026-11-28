@@ -1111,9 +1111,17 @@ function Scanner() {
     scroll.appendChild(snapshot.shell.cloneNode(true));
     underlay.appendChild(scroll);
     hasUnderlayRef.current = true;
+    // ⛔ FÄRDIGRITAD FRÅN BÖRJAN (ägaren 2026-11-28: svepet ut ur skannern var "still a bit laggy"). Kopian låg
+    // dold (display: none) tills svepet började — då skulle en hel sida med produktbilder läggas ut och ritas i
+    // samma ögonblick som fingret började dra. Nu ritas den EN gång när skannern öppnas, medan kameran startar,
+    // och ligger på eget lager under skannerns ogenomskinliga svarta yta: osynlig, men klar när svepet kommer.
+    underlay.style.display = "block";
+    underlay.style.willChange = "transform";
 
     return () => {
       hasUnderlayRef.current = false;
+      underlay.style.display = "none";
+      underlay.style.willChange = "";
       underlay.replaceChildren();
     };
   }, []);
@@ -1767,7 +1775,8 @@ function Scanner() {
     const video = videoRef.current;
     if (!video || view !== "capture") return;
     const onPause = () => {
-      if (!streamRef.current) return;
+      // Svepet ut ur skannern pausar bilden själv (se svep-effekten) — då ska den INTE startas om här.
+      if (!streamRef.current || gestureRef.current) return;
       void video.play().catch(() => undefined);
     };
     video.addEventListener("pause", onPause);
@@ -2047,14 +2056,21 @@ function Scanner() {
     /** Det som följer fingret: granskningspanelen (back) eller hela skannern (close). */
     let target: HTMLElement = el;
     // MJUKT SVEP (ägaren 2026-11-28: svepet ut ur skannern hackade "som Pro-arket gjorde"). Samma recept:
-    // medan fingret drar står kameraanalysen still (`gestureRef`, läses av live-pollens tick), glasytornas
+    // medan fingret drar står kameraanalysen still (`gestureRef`, läses av live-pollens tick) och glasytornas
     // oskärpa stängs av (`data-swiping` — att sudda om kamerabilden bakom varje ruta medan hela skannern
-    // flyttas är dyrt) och skannern ligger på eget lager. Allt släpps när rörelsen är klar.
+    // flyttas är dyrt). Allt släpps när rörelsen är klar. ⛔ Inget `will-change` slås på/av här: roten är redan
+    // ett eget lager (fixed), och ett lagerbyte mitt i gesten ritar om hela skannern just när fingret börjar dra.
     let releaseTimer: number | undefined;
+    let moveFrame = 0;
+    /** Kamerabilden är fryst under svepet (nya skannern). */
+    let frozen = false;
     const release = () => {
       gestureRef.current = false;
       delete el.dataset.swiping;
-      el.style.willChange = "";
+      // Kamerabilden går igen (den frystes när svepet tog fart). Ingen ström = skannern stängs, låt den vara.
+      const video = videoRef.current;
+      if (frozen && video && streamRef.current) void video.play().catch(() => undefined);
+      frozen = false;
     };
     const beginGesture = () => {
       window.clearTimeout(releaseTimer);
@@ -2070,9 +2086,8 @@ function Scanner() {
     const revealUnderlay = () => {
       if (hasUnderlayRef.current && underlay) underlay.style.display = "block";
     };
-    const hideUnderlay = () => {
-      if (underlay) underlay.style.display = "none";
-    };
+    // Kopian göms inte längre mellan svepen (se ovan) — den ligger färdigritad under skannern hela tiden.
+    const hideUnderlay = () => undefined;
 
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
@@ -2110,16 +2125,35 @@ function Scanner() {
         }
         axis = "x";
         el.dataset.swiping = "1";
-        el.style.willChange = "transform";
+        // KAMERABILDEN FRYSER MEDAN SKANNERN DRAS (nya skannern, 2026-11-28: svepet var "still a bit laggy" efter
+        // att analysen pausats). En levande 4K-bild ritas om ~30 gånger i sekunden; flyttas den samtidigt måste
+        // telefonen sätta ihop bilden på nytt för varje ruta. En stillastående bild är bara en yta att flytta.
+        // ⚠️ Overifierat på iOS härifrån (går inte att mäta i datorns webbläsare) — därför bara i nya vyn tills
+        // ägaren provat: visar pausen svart bild i stället för sista rutan ska raden bort igen.
+        if (v2Ref.current && gesture === "close") {
+          const video = videoRef.current;
+          if (video && !video.paused) {
+            frozen = true;
+            video.pause();
+          }
+        }
         if (gesture === "close") revealUnderlay();
       }
       e.preventDefault();
       dx = Math.max(0, mx);
-      target.style.transform = `translateX(${dx}px)`;
+      // En skrivning per bildruta: flera touchmove i samma ruta ger annars flera stilomräkningar i onödan.
+      if (!moveFrame) {
+        moveFrame = requestAnimationFrame(() => {
+          moveFrame = 0;
+          if (dragging) target.style.transform = `translateX(${dx}px)`;
+        });
+      }
     };
     const onEnd = (e: TouchEvent) => {
       if (!dragging) return;
       dragging = false;
+      cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
       if (axis !== "x") {
         target.style.transform = "";
         if (gesture === "close") hideUnderlay();

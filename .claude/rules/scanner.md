@@ -653,6 +653,13 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   tick över sin bildruta (`gestureRef`), glasytornas `backdrop-filter` är av (`data-swiping` på skannerns rot,
   regeln i globals.css) och roten har `will-change: transform`. Släpps 0,6 s efter att fingret lyfts; skyddsnät 4 s.
   Mätt i e2e-free: 0 pollanrop medan fingret håller, 16 på 2 s efter släpp.
+- **Svepet ut, runda 2 (11-28, "still a bit laggy")**: (1) sidan under skannern (DOM-kopian) är färdigritad från
+  att skannern öppnas — den låg `display:none` och lades ut i samma ögonblick som svepet började; (2) inget
+  `will-change` slås på/av mitt i gesten; (3) en transform-skrivning per bildruta; (4) BARA NYA VYN: kamerabilden
+  fryser (`video.pause()`) medan skannern dras och går igen vid släpp — pausvakten (`onPause`) hoppar över när
+  `gestureRef` är satt. ⚠️ (4) är OVERIFIERAD på iOS: visar pausen svart i stället för sista rutan ska den bort.
+  Mätt på dator (4× strypt): efter första rutan är svepet jämnt i alla varianter — det som återstår syns bara på
+  telefonen. ⛔ En mätning i datorns webbläsare kan inte visa telefonens kostnad för att flytta en levande 4K-bild.
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
