@@ -51,3 +51,46 @@ export function underlayShiftPercent(progress: number): number {
 export function underlayDimOpacity(progress: number): number {
   return Math.round(PAGE_UNDERLAY_DIM * (1 - clampProgress(progress)) * 1000) / 1000;
 }
+
+/**
+ * Ritar SIDAN UNDER: underlägget (en fixed, klippt, viewport-stor yta med en frånkopplad
+ * kopia av förra vyn) och nedtoningen över det. Delas av ui/swipe-back, produktvyn och
+ * skannern så att alla tre rör sig likadant. `durationMs: null` = följ fingret, ingen övergång.
+ */
+export function paintUnderlay(
+  underlay: HTMLElement | null,
+  dim: HTMLElement | null,
+  progress: number,
+  durationMs: number | null
+) {
+  if (underlay) {
+    underlay.style.transition = durationMs == null ? "none" : pageMotionTransition("transform", durationMs);
+    underlay.style.transform = `translate3d(${underlayShiftPercent(progress)}%, 0, 0)`;
+  }
+  if (dim) {
+    dim.style.transition = durationMs == null ? "none" : pageMotionTransition("opacity", durationMs);
+    dim.style.opacity = String(underlayDimOpacity(progress));
+  }
+}
+
+export function showUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null) {
+  if (underlay) {
+    underlay.style.display = "block";
+    underlay.style.willChange = "transform";
+  }
+  if (dim) dim.style.display = "block";
+}
+
+export function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | null) {
+  if (underlay) {
+    underlay.style.display = "none";
+    underlay.style.transition = "none";
+    underlay.style.transform = "";
+    underlay.style.willChange = "";
+  }
+  if (dim) {
+    dim.style.display = "none";
+    dim.style.transition = "none";
+    dim.style.opacity = "0";
+  }
+}

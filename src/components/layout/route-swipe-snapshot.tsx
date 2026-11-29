@@ -25,21 +25,23 @@ function swipeDestination(target: EventTarget | null): string | null {
   return isSwipeBackDestination(pathname) ? pathname : null;
 }
 
-/** Sparar nuvarande skal inför en programmatisk navigering till detaljvyn. */
-export function captureRouteSwipeSnapshot(destination: string) {
-  const normalizedDestination = normalizeSwipePathname(destination);
+/**
+ * En frånkopplad kopia av det synliga skalet + var det låg på skärmen. Används av
+ * SwipeBack-rutterna (via `captureRouteSwipeSnapshot`) och av produktvyn, som inte är
+ * en rutt men också glider in över sidan man stod på.
+ *
+ * ⛔ Kopian är BARA en visuell bakgrund. Den kopplas loss från React och gör därför
+ * inga nya API-/DB-anrop, startar inga effekter och får aldrig vara interaktiv. En
+ * iframe eller dold andra render hade dubblat sidans läsningar och kunnat väcka Neon.
+ */
+export function cloneSwipeShell(): { shell: HTMLElement; top: number } | null {
   const shell = document.querySelector<HTMLElement>("[data-route-swipe-shell]");
-  if (!isSwipeBackDestination(normalizedDestination) || !shell) return;
-
-  // ⛔ Klonen är BARA en visuell bakgrund för bakåtgesten. Den kopplas loss från
-  // React och gör därför inga nya API-/DB-anrop, startar inga effekter och får
-  // aldrig vara interaktiv. En iframe eller dold andra render hade dubblat
-  // sidans läsningar och kunnat väcka Neon igen.
+  if (!shell) return null;
   const clone = shell.cloneNode(true) as HTMLElement;
   clone.setAttribute("aria-hidden", "true");
   clone.setAttribute("data-route-swipe-snapshot", "");
-  // Kopian får aldrig ärva en tillfällig inline-transform från skalet: SwipeBack
-  // flyttar själv underlägget (parallax), och ett ärvt läge hade lagts ovanpå det.
+  // Kopian får aldrig ärva en tillfällig inline-transform från skalet: underlägget
+  // flyttas självt (parallax), och ett ärvt läge hade lagts ovanpå det.
   clone.style.transform = "";
   clone.style.transition = "";
   clone.style.willChange = "";
@@ -47,13 +49,22 @@ export function captureRouteSwipeSnapshot(destination: string) {
   // En kedja som grupp → tråd eller tråd → profil får inte bädda in den förra
   // bakgrunden igen. Det hade vuxit DOM-kopian för varje navigeringsled.
   clone.querySelectorAll("[data-swipe-back-underlay]").forEach((node) => node.remove());
+  // ⛔ Mät positionen, inte bara window.scrollY. AppShell, marketing och body:s
+  // safe-area-padding börjar på olika höjd; ett eget scroll-avdrag gjorde att den
+  // klonade vyn hoppade ned eller lämnade en svart toppremsa.
+  return { shell: clone, top: shell.getBoundingClientRect().top };
+}
+
+/** Sparar nuvarande skal inför en programmatisk navigering till detaljvyn. */
+export function captureRouteSwipeSnapshot(destination: string) {
+  const normalizedDestination = normalizeSwipePathname(destination);
+  if (!isSwipeBackDestination(normalizedDestination)) return;
+  const copy = cloneSwipeShell();
+  if (!copy) return;
   (window as SwipeWindow)[SNAPSHOT_KEY] = {
     destination: normalizedDestination,
-    shell: clone,
-    // ⛔ Mät positionen, inte bara window.scrollY. AppShell, marketing och
-    // body:s safe-area-padding börjar på olika höjd; ett eget scroll-avdrag
-    // gjorde att den klonade vyn hoppade ned eller lämnade en svart toppremsa.
-    top: shell.getBoundingClientRect().top,
+    shell: copy.shell,
+    top: copy.top,
     scrollY: window.scrollY,
   };
 }

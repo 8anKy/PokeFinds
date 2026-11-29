@@ -11,10 +11,11 @@ import {
 } from "@/components/layout/route-swipe-snapshot";
 import {
   PAGE_ENTER_DURATION_MS,
+  hideUnderlayLayers,
   pageMotionTransition,
+  paintUnderlay,
+  showUnderlay,
   swipeSettleDuration,
-  underlayDimOpacity,
-  underlayShiftPercent,
 } from "@/lib/page-motion";
 
 /**
@@ -25,60 +26,8 @@ import {
  *
  * ⛔ Flytta BARA underlägget (viewport-stort), aldrig en hel sida — två tidigare
  * försök flyttade långa ytor och gav en tung start i WebView. `will-change` sätts
- * bara medan underlägget syns. Av/på: `PAGE_UNDERLAY_SHIFT` i lib/page-motion.
- */
-function paintUnderlay(
-  underlay: HTMLElement | null,
-  dim: HTMLElement | null,
-  progress: number,
-  durationMs: number | null
-) {
-  if (underlay) {
-    underlay.style.transition = durationMs == null ? "none" : pageMotionTransition("transform", durationMs);
-    underlay.style.transform = `translate3d(${underlayShiftPercent(progress)}%, 0, 0)`;
-  }
-  if (dim) {
-    dim.style.transition = durationMs == null ? "none" : pageMotionTransition("opacity", durationMs);
-    dim.style.opacity = String(underlayDimOpacity(progress));
-  }
-}
-
-function showUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null) {
-  if (underlay) {
-    underlay.style.display = "block";
-    underlay.style.willChange = "transform";
-  }
-  if (dim) dim.style.display = "block";
-}
-
-function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | null) {
-  if (underlay) {
-    underlay.style.display = "none";
-    underlay.style.transition = "none";
-    underlay.style.transform = "";
-    underlay.style.willChange = "";
-  }
-  if (dim) {
-    dim.style.display = "none";
-    dim.style.transition = "none";
-    dim.style.opacity = "0";
-  }
-}
-
-/**
- * Kant-svep tillbaka för RIKTIGA rutter som ligger "ovanpå" en föregående vy:
- * tråd, grupp, profil, sparade och setdetalj. Samma känsla som produkt-overlayns stäng-svep — sidan
- * följer fingret från vänsterkanten och glider ut när svepet passerar tröskeln
- * (lib/swipe-gesture). Bakåt = webbläsarhistoriken (router.back), utan historik
- * (djuplänk) landar vi på `fallback` — samma regel som BackCircle (ui/back-circle).
- *
- * Bara svep som BÖRJAR i kantzonen (EDGE_ZONE_PX) räknas; övriga vågräta drag
- * tillhör det som ligger under (SwipeTabs, chips-rader, grafer). Ytor som äger
- * kanten själva markeras `data-swipe-ignore`.
- *
- * Touch-events + preventDefault på vågrätt touchmove: i WKWebView tar annars
- * systemets kant-gest svepet (produkt-overlayn lärde oss det). Appen har inte
- * `allowsBackForwardNavigationGestures` på, så det här är den enda bakåt-gesten.
+ * bara medan underlägget syns. Av/på: `PAGE_UNDERLAY_SHIFT` i lib/page-motion,
+ * där också `paintUnderlay` bor (delas med produktvyn och skannern).
  */
 export function SwipeBack({
   fallback,
