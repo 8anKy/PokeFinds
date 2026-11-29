@@ -7,6 +7,8 @@
  * Körs schemalagt (GitHub Actions) — bara HTTP + små DB-skrivningar.
  */
 import { prisma } from "@/lib/db";
+import { splitSaleAmount } from "@/lib/tradera-group";
+import { getCardValues, getProductValues } from "@/services/products";
 
 const stripQuotes = (v: string) => v.trim().replace(/^["']|["']$/g, "");
 const APP_ID = stripQuotes(process.env.TRADERA_APP_ID ?? "");
@@ -80,6 +82,8 @@ export async function syncSoldCollectionItems(
       quantity: true,
       traderaItemId: true,
       traderaQuantity: true,
+      cardId: true,
+      productId: true,
       condition: true,
       language: true,
       purchasePrice: true,
@@ -121,6 +125,48 @@ export async function syncSoldCollectionItems(
     // hade gett en påhittad vinst.
     const allCosted = rows.every((r) => r.purchasePrice != null);
 
+    // EN ANNONS MED OLIKA KORT (2026-11-29): en Sale PER kort, och beloppet delas efter
+    // marknadsvärdet (ägarbeslut). Ett enda belopp på "3 × första kortets namn" hade
+    // gett två kort utan försäljning och ett med hela summan. Se lib/tradera-group.ts.
+    const thingKey = (r: (typeof rows)[number]) => r.cardId ?? r.productId ?? `post:${r.id}`;
+    const things = new Map<string, (typeof rows)>();
+    for (const r of rows) things.set(thingKey(r), [...(things.get(thingKey(r)) ?? []), r]);
+    if (things.size > 1) {
+      const groups = [...things.values()];
+      const [cardValues, productValues] = await Promise.all([
+        getCardValues(groups.map((g) => g[0].cardId).filter((id): id is string => !!id)),
+        getProductValues(groups.map((g) => g[0].productId).filter((id): id is string => !!id)),
+      ]);
+      const parts = groups.map((g) => ({
+        valueOre:
+          (g[0].cardId ? cardValues.get(g[0].cardId) : g[0].productId ? productValues.get(g[0].productId) : null) ?? null,
+        count: g.reduce((n, r) => n + copiesOf(r), 0),
+      }));
+      const shares = splitSaleAmount(sale.salePriceOre, parts);
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i];
+        const head = g[0];
+        const n = parts[i].count;
+        const name = head.card?.name ?? head.product?.title ?? head.notes ?? "Okänt objekt";
+        await prisma.sale.create({
+          data: {
+            userId,
+            name: n > 1 ? `${n} × ${name}` : name,
+            setName: head.card?.set?.name ?? null,
+            imageUrl: head.imageUrl ?? head.card?.imageUrl ?? head.product?.imageUrl ?? null,
+            condition: head.condition,
+            language: head.language,
+            purchasePriceOre: g.every((r) => r.purchasePrice != null)
+              ? g.reduce((sum, r) => sum + r.purchasePrice! * copiesOf(r), 0)
+              : null,
+            salePriceOre: shares[i],
+            soldAt: sale.soldAt,
+            traderaItemId,
+          },
+        });
+      }
+    } else {
+
     // Ögonblicksbild av det sålda objektet (överlever att kortet tas ur samlingen).
     await prisma.sale.create({
       data: {
@@ -138,6 +184,7 @@ export async function syncSoldCollectionItems(
         traderaItemId,
       },
     });
+    }
 
     for (const it of rows) {
       const sold = copiesOf(it);
