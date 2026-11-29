@@ -143,5 +143,10 @@ paths:
   (Nytt inlägg). ⛔ En helsidesyta är ett eget lager (z-30): en inbäddad `fixed`-dialog hamnar UNDER flikraden.
   ⛔ `restLayer={false}` på alla nya sidor: ett vilande `will-change` gör sidan till behållare för `fixed`-barn.
   Alltid: rutten i `lib/swipe-back-routes.ts` (utan den sparas ingen kopia ⇒ ingen inglidning, svart under svepet) och
-  en skärmbild före/efter (`work/autoscan/page-shots.mjs`). Alla undersidor har sidbytet sedan 2026-11-29 (bde803eb →);
-  kvar: produktvyn och skannern (egna rörelser, stilla sida under).
+  en skärmbild före/efter (`work/autoscan/page-shots.mjs`). Alla undersidor har sidbytet sedan 2026-11-29 (bde803eb →).
+  **Produktvyn och skannern har samma parallax sedan 2026-11-29**: de har egna gester men delar `paintUnderlay`/
+  `showUnderlay`/`hideUnderlayLayers` ur `lib/page-motion.ts`. Produktvyn tar en kopia av skalet när den öppnas
+  (`cloneSwipeShell` i `route-swipe-snapshot.tsx`; ⛔ inte ovanpå en helskärmsvärd) och flyttar KOPIAN — aldrig den
+  riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
+  under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
+  `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "@/i18n/navigation";
 import type { ProductDetailData } from "@/services/products";
 import { ProductDetailView } from "@/components/features/product-detail-view";
@@ -11,7 +11,15 @@ import {
   overlayIsElevated,
 } from "@/lib/product-overlay-open";
 import { resolveBackSwipe } from "@/lib/swipe-gesture";
-import { pageMotionTransition, swipeSettleDuration } from "@/lib/page-motion";
+import {
+  PAGE_ENTER_DURATION_MS,
+  hideUnderlayLayers,
+  pageMotionTransition,
+  paintUnderlay,
+  showUnderlay,
+  swipeSettleDuration,
+} from "@/lib/page-motion";
+import { cloneSwipeShell } from "@/components/layout/route-swipe-snapshot";
 
 /**
  * Produkt-overlay: öppnar produktdetaljer OVANPÅ den fortfarande monterade
@@ -51,6 +59,13 @@ export function ProductOverlayHost() {
   // Annars lämnas en svart remsa kvar vid överkanten medan innehållet sveps ut.
   const motionRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // SIDAN UNDER (ägarbeslut 2026-11-29, parallax): en frånkopplad kopia av sidan man
+  // stod på, tagen när produkten öppnas. Den flyttas och tonas — ALDRIG den riktiga
+  // listan under (det var den som hackade förr: två långa ytor att sätta ihop).
+  const underlayRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
+  const shellCopyRef = useRef<{ shell: HTMLElement; top: number } | null>(null);
+  const hasUnderlayRef = useRef(false);
   const pathname = usePathname();
   // Läses vid montering OCH via prenumeration: skannern kan ha anmält sig före
   // oss, och då räcker inte enbart en framtida händelse.
@@ -75,6 +90,9 @@ export function ProductOverlayHost() {
       if (!wasOpen) {
         panelEnteringRef.current = true;
         setPanelEntering(true);
+        // Ta kopian NU, innan något ändras under. ⛔ Inte ovanpå en helskärmsvärd
+        // (skannern): där är det skannern som ligger under, inte den här sidan.
+        shellCopyRef.current = overlayIsElevated() ? null : cloneSwipeShell();
       }
       slugRef.current = s;
       setSlug(s);
@@ -100,6 +118,8 @@ export function ProductOverlayHost() {
 
   // Mjuk stängning (state only) — historiken hanteras av anroparen.
   const softClose = useCallback(() => {
+    shellCopyRef.current = null;
+    hasUnderlayRef.current = false;
     slugRef.current = null;
     panelEnteringRef.current = false;
     setPanelEntering(false);
@@ -184,6 +204,46 @@ export function ProductOverlayHost() {
     };
   }, [open, fetchDetail, softClose]);
 
+  // Sidan under glider en fjärdedel åt vänster och tonas ned medan produkten glider in.
+  const isOpen = slug !== null;
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const underlay = underlayRef.current;
+    const dim = dimRef.current;
+    const copy = shellCopyRef.current;
+    if (!underlay || !copy) return;
+    const scroll = document.createElement("div");
+    scroll.style.transform = `translateY(${copy.top}px)`;
+    // Strict Mode (bara `next dev`) kör effekten två gånger: kopiera där, flytta i produktion.
+    scroll.appendChild(process.env.NODE_ENV === "production" ? copy.shell : copy.shell.cloneNode(true));
+    underlay.appendChild(scroll);
+    hasUnderlayRef.current = true;
+
+    let firstFrame = 0;
+    let secondFrame = 0;
+    let finishTimer = 0;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (!reduceMotion) {
+      showUnderlay(underlay, dim);
+      paintUnderlay(underlay, dim, 1, null);
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(() => {
+          paintUnderlay(underlay, dim, 0, PAGE_ENTER_DURATION_MS);
+          // Klar: göm kopian igen. Produkten täcker allt, och ett vilande lager kostar minne.
+          finishTimer = window.setTimeout(() => hideUnderlayLayers(underlay, dim), PAGE_ENTER_DURATION_MS + 20);
+        });
+      });
+    }
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      window.clearTimeout(finishTimer);
+      hideUnderlayLayers(underlay, dim);
+      underlay.replaceChildren();
+      hasUnderlayRef.current = false;
+    };
+  }, [isOpen]);
+
   // Body-scroll-lås + Escape medan overlay öppen.
   useEffect(() => {
     if (!slug) return;
@@ -221,9 +281,25 @@ export function ProductOverlayHost() {
     // Explore-vyn att konkurrera om samma frame. Sampla i stället senaste
     // fingerläget en gång per animation-frame; fingret äger fortfarande
     // beslutet/preventDefault synkront nedan.
+    let width = 1;
+    let revealed = false;
+    const underlay = underlayRef.current;
+    const dim = dimRef.current;
+    const revealUnderlay = () => {
+      if (revealed || !hasUnderlayRef.current) return;
+      revealed = true;
+      showUnderlay(underlay, dim);
+      paintUnderlay(underlay, dim, 0, null);
+    };
+    const hideUnderlay = () => {
+      if (!revealed) return;
+      revealed = false;
+      hideUnderlayLayers(underlay, dim);
+    };
     const paintDrag = () => {
       frame = 0;
       el.style.transform = `translate3d(${dx}px, 0, 0)`;
+      if (revealed) paintUnderlay(underlay, dim, dx / width, null);
     };
 
     const flushDrag = () => {
@@ -275,6 +351,10 @@ export function ProductOverlayHost() {
         el.style.animation = "none";
       }
       el.style.transition = "none";
+      // Kopian av sidan under förbereds redan nu, bakom den täckande produkten,
+      // så inget tungt sker i samma bildruta som fingret börjar dra.
+      width = el.offsetWidth || 1;
+      if (!reduceMotion) revealUnderlay();
     };
     const onMove = (e: TouchEvent) => {
       if (!dragging) return;
@@ -286,6 +366,7 @@ export function ProductOverlayHost() {
         axis = mx > Math.abs(my) ? "x" : "y";
         if (axis !== "x") {
           dragging = false; // vertikalt → låt native scroll ta över
+          hideUnderlay();
           return;
         }
         roundLeadingEdge();
@@ -295,17 +376,23 @@ export function ProductOverlayHost() {
       if (!frame) frame = window.requestAnimationFrame(paintDrag);
     };
     const settle = (completing: boolean) => {
-      const width = el.offsetWidth || 1;
       const progress = Math.min(1, dx / width);
       const duration = reduceMotion ? 0 : swipeSettleDuration(progress, completing);
       const panelTransition = pageMotionTransition("transform", duration);
       el.style.transition = reduceMotion ? "none" : panelTransition;
       if (completing) {
         el.style.transform = `translate3d(${width}px, 0, 0)`;
+        // Sidan under glider tillbaka på plats och ljusnar: när produkten är borta
+        // står kopian exakt där den riktiga sidan står.
+        if (revealed) paintUnderlay(underlay, dim, 1, reduceMotion ? null : duration);
         window.setTimeout(finishSwipeClose, duration);
       } else {
         el.style.transform = "translate3d(0px, 0, 0)";
-        window.setTimeout(resetLeadingEdge, duration);
+        if (revealed) paintUnderlay(underlay, dim, 0, reduceMotion ? null : duration);
+        window.setTimeout(() => {
+          resetLeadingEdge();
+          hideUnderlay();
+        }, duration);
       }
     };
 
@@ -315,9 +402,9 @@ export function ProductOverlayHost() {
       dragging = false;
       if (axis !== "x") {
         el.style.transform = "";
+        hideUnderlay();
         return;
       }
-      const width = el.offsetWidth || 1;
       flushDrag();
       const dt = Math.max(1, e.timeStamp - startT);
       settle(resolveBackSwipe({ dx, width, velocityPxPerMs: dx / dt }));
@@ -333,6 +420,7 @@ export function ProductOverlayHost() {
         el.style.transition = "none";
         el.style.transform = "";
         resetLeadingEdge();
+        hideUnderlay();
       }
     };
 
@@ -356,6 +444,21 @@ export function ProductOverlayHost() {
     // (också z-40 men SENARE i DOM, se layout.tsx) målas ovanpå → syns/klickbara.
     // UNDANTAG: en anmäld helskärmsvärd (skannern, z-[60]) skulle annars måla
     // över oss — se registerFullscreenHost i lib/product-overlay-open.ts.
+    <>
+    {/* Sidan under (kopia) + nedtoningen: samma lager som produkten men FÖRE den i
+        DOM, alltså under den och över sidan. Dolda tills de behövs. */}
+    <div
+      ref={underlayRef}
+      data-swipe-back-underlay
+      aria-hidden="true"
+      className={`pointer-events-none fixed inset-0 hidden overflow-hidden bg-surface ${elevated ? "z-[70]" : "z-40"}`}
+    />
+    <div
+      ref={dimRef}
+      aria-hidden="true"
+      className={`pointer-events-none fixed inset-0 hidden bg-black ${elevated ? "z-[70]" : "z-40"}`}
+      style={{ opacity: 0 }}
+    />
     <div
       ref={motionRef}
       // bg-surface tätar en subpixel-skarv mellan safe-area-remsan och den
@@ -391,6 +494,7 @@ export function ProductOverlayHost() {
         {data ? <ProductDetailView data={data} context="overlay" /> : <DetailSkeleton />}
       </div>
     </div>
+    </>
   );
 }
 

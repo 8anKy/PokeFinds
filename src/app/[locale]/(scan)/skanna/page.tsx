@@ -84,7 +84,7 @@ import {
 } from "@/lib/portfolios-client";
 import { getRouteSwipeSnapshot } from "@/components/layout/route-swipe-snapshot";
 import { EDGE_ZONE_PX, resolveBackSwipe } from "@/lib/swipe-gesture";
-import { pageMotionTransition, swipeSettleDuration } from "@/lib/page-motion";
+import { pageMotionTransition, paintUnderlay, swipeSettleDuration } from "@/lib/page-motion";
 import { SellSheet, type SellItem } from "@/components/features/sell-sheet";
 import { ShareCardPanel } from "@/components/features/share-card-panel";
 import { CardSearch } from "@/components/features/card-search";
@@ -1039,6 +1039,8 @@ function Scanner() {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const underlayRef = useRef<HTMLDivElement>(null);
+  /** Nedtoningen över sidan under (parallax, se lib/page-motion). */
+  const underlayDimRef = useRef<HTMLDivElement>(null);
   const hasUnderlayRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1128,11 +1130,18 @@ function Scanner() {
     // och ligger på eget lager under skannerns ogenomskinliga svarta yta: osynlig, men klar när svepet kommer.
     underlay.style.display = "block";
     underlay.style.willChange = "transform";
+    // PARALLAX (ägarbeslut 2026-11-29): medan skannern ligger ovanpå står sidan under en
+    // fjärdedel åt vänster och nedtonad, och följer med tillbaka när skannern sveps bort.
+    const dim = underlayDimRef.current;
+    if (dim) dim.style.display = "block";
+    paintUnderlay(underlay, dim, 0, null);
 
     return () => {
       hasUnderlayRef.current = false;
       underlay.style.display = "none";
       underlay.style.willChange = "";
+      underlay.style.transform = "";
+      if (dim) dim.style.display = "none";
       underlay.replaceChildren();
     };
   }, []);
@@ -2069,8 +2078,11 @@ function Scanner() {
   useEffect(() => {
     const el = rootRef.current;
     const underlay = underlayRef.current;
+    const underlayDim = underlayDimRef.current;
     if (!el) return;
     if (!window.matchMedia("(pointer: coarse)").matches) return;
+    /** Bredden som svepet mäts mot (sätts när svepet tar fart). */
+    let swipeWidth = 1;
     let startX = 0;
     let startY = 0;
     let startT = 0;
@@ -2164,6 +2176,7 @@ function Scanner() {
           }
         }
         if (gesture === "close") revealUnderlay();
+        swipeWidth = target.offsetWidth || 1;
       }
       e.preventDefault();
       dx = Math.max(0, mx);
@@ -2171,7 +2184,10 @@ function Scanner() {
       if (!moveFrame) {
         moveFrame = requestAnimationFrame(() => {
           moveFrame = 0;
-          if (dragging) target.style.transform = `translateX(${dx}px)`;
+          if (!dragging) return;
+          target.style.transform = `translateX(${dx}px)`;
+          // Sidan under följer med tillbaka när HELA skannern dras (inte granskningspanelen).
+          if (gesture === "close" && hasUnderlayRef.current) paintUnderlay(underlay, underlayDim, dx / swipeWidth, null);
         });
       }
     };
@@ -2198,6 +2214,7 @@ function Scanner() {
         const duration = swipeSettleDuration(dx / width, complete);
         target.style.transition = pageMotionTransition("transform", duration);
         target.style.transform = complete ? `translateX(${width}px)` : "translateX(0px)";
+        if (gesture === "close" && hasUnderlayRef.current) paintUnderlay(underlay, underlayDim, complete ? 1 : 0, duration);
         return duration;
       };
       if (gesture === "back") {
@@ -2218,6 +2235,8 @@ function Scanner() {
           // flera håll och alla ska sluta likadant.
           if (!closeSwipe()) {
             el.style.transform = "";
+            // Stängningen avbröts (osparade träffar): skannern ligger kvar, sidan under tillbaka i viloläget.
+            if (hasUnderlayRef.current) paintUnderlay(underlay, underlayDim, 0, null);
             hideUnderlay();
           }
         }, duration);
@@ -3149,6 +3168,12 @@ function Scanner() {
         ref={underlayRef}
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[59] hidden overflow-hidden bg-surface"
+      />
+      <div
+        ref={underlayDimRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[59] hidden bg-black"
+        style={{ opacity: 0 }}
       />
     <div
       ref={rootRef}
