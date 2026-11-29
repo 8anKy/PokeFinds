@@ -16,8 +16,10 @@ export function isSwipeBackDestination(pathname: string): boolean {
     normalized === "/nyheter" ||
     normalized === "/evenemang" ||
     /^\/(?:nyheter|evenemang)\/[^/]+$/.test(normalized) ||
+    normalized === "/meddelanden" ||
     /^\/meddelanden\/[^/]+$/.test(normalized) ||
     normalized === "/skanna" ||
-    /^\/mer\/bjud-in$/.test(normalized)
+    normalized === "/giveaway" ||
+    /^\/mer\/(?:bjud-in|utmarkelser)$/.test(normalized)
   );
 }
