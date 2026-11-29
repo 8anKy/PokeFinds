@@ -41,7 +41,7 @@ import {
 import { ScanHitMoments } from "@/components/features/scanner-v2";
 import { ScanBulkMoment, type BulkRun } from "@/components/features/scanner-v2-bulk";
 import { mapPool } from "@/lib/concurrency";
-import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet } from "@/components/features/scanner-v2-chrome";
+import { ScanBinderBody, ScanDefaultsBody, ScannerV2Chrome, V2Sheet, V2_VIDEO_TOP } from "@/components/features/scanner-v2-chrome";
 import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { ScanSearchV2 } from "@/components/features/scanner-v2-search";
 import { ScanTipsV2 } from "@/components/features/scanner-v2-tips";
@@ -3842,17 +3842,21 @@ function CaptureView(props: {
     <>
       {/* Kameralager (fyller bakom) */}
       <div className="absolute inset-0 z-0 bg-black">
-        <video
-          key={props.videoKey}
-          ref={videoRef}
-          playsInline
-          muted
-          aria-label={t("cameraFeed")}
-          className={cn(
-            "h-full w-full object-cover",
-            cameraState === "live" ? "block" : "hidden"
-          )}
-        />
+        {/* Nya vyn: bilden skjuts upp så att objektivets mitt hamnar i RAMENS mitt (ramen står över skärmens
+            mitt, se V2_VIDEO_TOP). Samma storlek och skala — captureFrame och bulk-rutorna mäter videons läge. */}
+        <div className="absolute inset-x-0 h-full" style={{ top: props.v2 ? V2_VIDEO_TOP : 0 }}>
+          <video
+            key={props.videoKey}
+            ref={videoRef}
+            playsInline
+            muted
+            aria-label={t("cameraFeed")}
+            className={cn(
+              "h-full w-full object-cover",
+              cameraState === "live" ? "block" : "hidden"
+            )}
+          />
+        </div>
         <canvas ref={canvasRef} className="hidden" />
 
         {/* Vinjett upptill/nedtill för läsbarhet */}

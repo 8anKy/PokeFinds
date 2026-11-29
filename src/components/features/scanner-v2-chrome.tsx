@@ -19,6 +19,21 @@ import { cn } from "@/lib/utils";
 import { shouldCloseSheet } from "@/lib/sheet-drag";
 import { ScanModeWords, ScanSessionPanel, ScanStatusLine, type V2Scan } from "@/components/features/scanner-v2";
 
+/**
+ * RAMENS YTA OCH KAMERABILDENS LÄGE HÖR IHOP (ägaren 2026-11-29: "our app isn't even aiming at the center").
+ * Ramen står mitt i ytan mellan toppraden och den mycket högre bottendelen, alltså en bra bit OVANFÖR skärmens
+ * mitt — men kamerabilden fyllde skärmen och hade objektivets mitt i skärmens mitt. Kortet som låg rakt under
+ * linsen hamnade under ramen. Bilden flyttas därför upp lika mycket som ramens mitt ligger över skärmens mitt
+ * (`V2_VIDEO_TOP`), i SAMMA skala som förut; remsan längst ned som då saknar bild ligger bakom slutarraden.
+ * ⛔ Ändras ramytans mått ändras de HÄR — bilden följer av dem. captureFrame mäter videons riktiga läge.
+ */
+const V2_FRAME_TOP = "(max(0.5rem, env(safe-area-inset-top)) + 5rem)";
+const V2_FRAME_BOTTOM = "(max(1rem, env(safe-area-inset-bottom)) + 21.25rem)";
+/** Hur långt ramens mitt ligger över skärmens mitt = remsan utan kamerabild längst ned. */
+export const V2_VIDEO_GAP = `calc((${V2_FRAME_BOTTOM} - ${V2_FRAME_TOP}) / 2)`;
+/** `top` för kamerabildens lager (negativt: bilden skjuts upp). */
+export const V2_VIDEO_TOP = `calc((${V2_FRAME_TOP} - ${V2_FRAME_BOTTOM}) / 2)`;
+
 const GLASS = "border border-white/[0.14] bg-[rgba(20,20,23,0.6)] backdrop-blur-[16px]";
 const RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan";
 
@@ -66,6 +81,8 @@ export function ScannerV2Chrome(props: {
       {/* Skuggor över kamerabilden: bara så mycket att text och knappar går att läsa mot ett ljust bord. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-36 bg-gradient-to-b from-[rgba(10,10,11,0.6)] to-transparent" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[26rem] bg-gradient-to-t from-[rgba(10,10,11,0.82)] via-[rgba(10,10,11,0.5)] to-transparent" />
+      {/* Kamerabildens underkant (bilden är uppskjuten, se V2_VIDEO_TOP) tonas ut i svart i stället för att sluta tvärt. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 h-24 bg-gradient-to-t from-black to-transparent" style={{ bottom: V2_VIDEO_GAP }} />
 
       {/* toppraden + kvotraden */}
       <div className="absolute inset-x-0 top-0 z-[40] flex flex-col gap-1.5 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
@@ -117,7 +134,10 @@ export function ScannerV2Chrome(props: {
       </div>
 
       {/* ramen + zoompillen: ytan mellan toppen och bottendelen */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+21.25rem)] top-[calc(max(0.5rem,env(safe-area-inset-top))+5rem)] z-30 flex items-center justify-center">
+      <div
+        className="pointer-events-none absolute inset-x-0 z-30 flex items-center justify-center"
+        style={{ top: `calc${V2_FRAME_TOP}`, bottom: `calc${V2_FRAME_BOTTOM}` }}
+      >
         {props.showFrame && (
           <div ref={props.frameRef} aria-hidden="true" className="relative aspect-[5/7] h-[min(100%,92.6vw,28rem)]">
             <span className={cn(corner, "left-0 top-0 rounded-tl-[18px] border-l-[3px] border-t-[3px]")} />
