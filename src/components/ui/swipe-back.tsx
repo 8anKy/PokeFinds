@@ -13,7 +13,57 @@ import {
   PAGE_ENTER_DURATION_MS,
   pageMotionTransition,
   swipeSettleDuration,
+  underlayDimOpacity,
+  underlayShiftPercent,
 } from "@/lib/page-motion";
+
+/**
+ * SIDAN UNDER (ägarbeslut 2026-11-29: parallax). Underlägget är en fixed, klippt,
+ * viewport-stor yta med en frånkopplad kopia av förra vyn. Den ligger en fjärdedel
+ * åt vänster och nedtonad medan vyn ovanpå vilar, och följer med tillbaka under
+ * svepet. `progress`: 0 = vyn ovanpå täcker allt, 1 = den är borta.
+ *
+ * ⛔ Flytta BARA underlägget (viewport-stort), aldrig en hel sida — två tidigare
+ * försök flyttade långa ytor och gav en tung start i WebView. `will-change` sätts
+ * bara medan underlägget syns. Av/på: `PAGE_UNDERLAY_SHIFT` i lib/page-motion.
+ */
+function paintUnderlay(
+  underlay: HTMLElement | null,
+  dim: HTMLElement | null,
+  progress: number,
+  durationMs: number | null
+) {
+  if (underlay) {
+    underlay.style.transition = durationMs == null ? "none" : pageMotionTransition("transform", durationMs);
+    underlay.style.transform = `translate3d(${underlayShiftPercent(progress)}%, 0, 0)`;
+  }
+  if (dim) {
+    dim.style.transition = durationMs == null ? "none" : pageMotionTransition("opacity", durationMs);
+    dim.style.opacity = String(underlayDimOpacity(progress));
+  }
+}
+
+function showUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null) {
+  if (underlay) {
+    underlay.style.display = "block";
+    underlay.style.willChange = "transform";
+  }
+  if (dim) dim.style.display = "block";
+}
+
+function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | null) {
+  if (underlay) {
+    underlay.style.display = "none";
+    underlay.style.transition = "none";
+    underlay.style.transform = "";
+    underlay.style.willChange = "";
+  }
+  if (dim) {
+    dim.style.display = "none";
+    dim.style.transition = "none";
+    dim.style.opacity = "0";
+  }
+}
 
 /**
  * Kant-svep tillbaka för RIKTIGA rutter som ligger "ovanpå" en föregående vy:
@@ -49,6 +99,7 @@ export function SwipeBack({
   const pathname = usePathname();
   const contentRef = useRef<HTMLDivElement>(null);
   const underlayRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const hasUnderlayRef = useRef(false);
   const finishEnterRef = useRef<() => void>(() => {});
   const goBackRef = useRef(() => {});
@@ -59,6 +110,7 @@ export function SwipeBack({
 
   useLayoutEffect(() => {
     const underlay = underlayRef.current;
+    const dim = dimRef.current;
     const content = contentRef.current;
     if (!underlay || !content) return;
     const snapshot = getRouteSwipeSnapshot(pathname);
@@ -87,7 +139,7 @@ export function SwipeBack({
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
       window.clearTimeout(finishTimer);
-      underlay.style.display = "none";
+      hideUnderlayLayers(underlay, dim);
       content.style.transition = "none";
       content.style.transform = "";
       content.style.position = "";
@@ -103,10 +155,10 @@ export function SwipeBack({
 
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     if (!reduceMotion) {
-      // Den sparade sidan står still. Att också flytta den under fingret gjorde
-      // att WebView behövde composita två hela sidor samtidigt och gav en tung
-      // start på exakt samma sätt som den äldre produktgesten gjorde.
-      underlay.style.display = "block";
+      // Den nya vyn glider in ÖVER den sparade, som samtidigt drar sig en
+      // fjärdedel åt vänster och tonas ned (se paintUnderlay överst i filen).
+      showUnderlay(underlay, dim);
+      paintUnderlay(underlay, dim, 1, null);
       content.style.transition = "none";
       content.style.transform = "translateX(100%)";
       content.style.position = coverViewport ? "fixed" : "relative";
@@ -117,6 +169,7 @@ export function SwipeBack({
           const transform = pageMotionTransition("transform", PAGE_ENTER_DURATION_MS);
           content.style.transition = transform;
           content.style.transform = "translateX(0px)";
+          paintUnderlay(underlay, dim, 0, PAGE_ENTER_DURATION_MS);
           finishTimer = window.setTimeout(finishEnter, PAGE_ENTER_DURATION_MS + 20);
         });
       });
@@ -136,18 +189,38 @@ export function SwipeBack({
   useEffect(() => {
     const el = contentRef.current;
     const underlay = underlayRef.current;
+    const dim = dimRef.current;
     if (!el) return;
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let startX = 0;
     let startY = 0;
     let startT = 0;
     let dx = 0;
+    let width = 1;
+    let frame = 0;
+    let revealed = false;
     let dragging = false;
     let axis: "x" | "y" | null = null;
 
+    // Touchmove kan komma tätare än skärmen ritar. Sampla fingret en gång per
+    // bildruta (samma regel som produkt-overlayn) — här flyttas två ytor.
+    const paintDrag = () => {
+      frame = 0;
+      el.style.transform = `translateX(${dx}px)`;
+      if (revealed) paintUnderlay(underlay, dim, dx / width, null);
+    };
+    const flushDrag = () => {
+      if (!frame) return;
+      window.cancelAnimationFrame(frame);
+      paintDrag();
+    };
+
     const revealUnderlay = () => {
-      if (!hasUnderlayRef.current || !underlay) return;
-      underlay.style.display = "block";
+      if (revealed || !hasUnderlayRef.current || !underlay) return;
+      revealed = true;
+      width = el.offsetWidth || 1;
+      showUnderlay(underlay, dim);
+      paintUnderlay(underlay, dim, 0, null);
       el.style.position = coverViewport ? "fixed" : "relative";
       el.style.zIndex = "1";
       // ⛔ Innehållssidorna har normalt transparent bakgrund eftersom marketing-
@@ -167,7 +240,8 @@ export function SwipeBack({
     };
 
     const hideUnderlay = () => {
-      if (underlay) underlay.style.display = "none";
+      revealed = false;
+      hideUnderlayLayers(underlay, dim);
       el.style.position = "";
       el.style.zIndex = "";
       el.style.minHeight = "";
@@ -191,7 +265,11 @@ export function SwipeBack({
       startX = t.clientX;
       startY = t.clientY;
       startT = e.timeStamp;
+      width = el.offsetWidth || 1;
       el.style.transition = "none";
+      // Förbered underlägget REDAN NU på helsidesvyer: ytan hinner bli klar bakom
+      // den täckande sidan innan fingret rört sig åtta pixlar, så starten inte hackar.
+      if (coverViewport && !reduceMotion) revealUnderlay();
     };
     const onMove = (e: TouchEvent) => {
       if (!dragging) return;
@@ -206,6 +284,7 @@ export function SwipeBack({
         // om de går att dra i sidled medan man försöker läsa vidare.
         if (axis === "y" || mx <= 0 || Math.abs(mx) <= Math.abs(my) * 1.35) {
           dragging = false;
+          if (revealed) hideUnderlay();
           return;
         }
         revealUnderlay();
@@ -213,14 +292,15 @@ export function SwipeBack({
       }
       e.preventDefault();
       dx = Math.max(0, mx);
-      el.style.transform = `translateX(${dx}px)`;
+      if (!frame) frame = window.requestAnimationFrame(paintDrag);
     };
 
     const springBack = () => {
-      const width = el.offsetWidth || 1;
+      flushDrag();
       const duration = reduceMotion ? 0 : swipeSettleDuration(dx / width, false);
       el.style.transition = reduceMotion ? "none" : pageMotionTransition("transform", duration);
       el.style.transform = "translateX(0px)";
+      if (revealed) paintUnderlay(underlay, dim, 0, reduceMotion ? null : duration);
       window.setTimeout(() => {
         el.style.transition = "none";
         el.style.transform = "";
@@ -236,7 +316,7 @@ export function SwipeBack({
         hideUnderlay();
         return;
       }
-      const width = el.offsetWidth || 1;
+      flushDrag();
       const dt = Math.max(1, e.timeStamp - startT);
       if (resolveBackSwipe({ dx, width, velocityPxPerMs: dx / dt })) {
         if (reduceMotion) {
@@ -246,6 +326,9 @@ export function SwipeBack({
         const duration = swipeSettleDuration(dx / width, true);
         el.style.transition = pageMotionTransition("transform", duration);
         el.style.transform = `translateX(${width}px)`;
+        // Sidan under glider tillbaka på plats och ljusnar: när den riktiga
+        // sidan sedan visas står kopian redan exakt där.
+        if (revealed) paintUnderlay(underlay, dim, 1, duration);
         window.setTimeout(() => goBackRef.current(), duration);
         return;
       }
@@ -270,6 +353,7 @@ export function SwipeBack({
     el.addEventListener("touchend", onEnd);
     el.addEventListener("touchcancel", onCancel);
     return () => {
+      if (frame) window.cancelAnimationFrame(frame);
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
@@ -284,6 +368,13 @@ export function SwipeBack({
         data-swipe-back-underlay
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden bg-surface"
+      />
+      {/* Nedtoningen över sidan under: en enfärgad yta, billig att tona. */}
+      <div
+        ref={dimRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 hidden bg-black"
+        style={{ opacity: 0 }}
       />
       <div
         ref={contentRef}
