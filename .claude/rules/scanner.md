@@ -687,3 +687,19 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   Prov: `work/autoscan/e2e-aim.mjs` (måltavla i låtsaskameran: 0 px mellan videons och ramens mitt, pricken 50/50 i
   utsnittet till identifieringen). ⚠️ Kvar jämfört med telefonens kameraapp: vår bild är ~1,6× större (fyller
   skärmens höjd i stället för en 4:3-ruta) — ett eget designval, inte ändrat. Gamla vyn är orörd.
+
+- **NYA SÄLJFLÖDET UR SKANNERN (förhandsvisning `SELL_FLOW`, byggt 2026-11-29 efter ägarens canvas M · M2 · M3 · M4 + F1–F3)**:
+  `components/features/scanner-v2-sell.tsx` (`ScanSellFlow`). "Sälj på Tradera" i granskningen tar med ALLA korten →
+  arket "Hur vill du sälja dem?" (Var för sig · Tillsammans · Blanda) → Blanda: "Vilka säljs ihop?", en rad per annons,
+  korten DRAS mellan raderna → listan (bocka av, pris, Köp nu/Auktion PER annons, skick + AI, gradering, bilder, text,
+  egen frakt per annons via prisarket, moms, kopia i Köp, sälj & byt) → "Lägg upp N annonser" lägger upp alla i tur och
+  ordning → "N annonser uppe". Bakåt = pilen eller kant-svep, ETT steg i taget. Ett enda kort går direkt till listan.
+  Öppet för: admin / `FEATURE_PREVIEW_EMAILS` / `FEATURE_SELL_FLOW_PUBLIC=1` (`quota.sellFlow`); annars gamla `SellSheet`.
+  ⛔ Den rena delen bor i `lib/sell-flow.ts` (annonsens id följer av VILKA kort den har ⇒ pris/typ/text ligger kvar när
+  man grupperar om), gruppannonsen i `lib/tradera-group.ts` + `/api/tradera/sell` (`group: true`), och sålt-synken delar
+  beloppet per kort efter marknadsvärde (ägarbeslut). ⛔ Ingenting läggs i samlingen förrän annonsen skapas. ⛔ Ett fel
+  på EN annons stoppar inte de andra: raden får felet, de uppe står kvar som "Uppe". Saknas Tradera-koppling stannar
+  allt och arket "Koppla ditt Tradera-konto" visas. Stilarna är canvasens egna strängar (`sx`).
+  Prov: `work/autoscan/e2e-sell.mjs` (riktiga sidan, Tradera mockat; skriver ut vad som skickades).
+  ⏭ KVAR: korten som fått annons försvinner ur granskningen (designen: ligger kvar märkta "Till salu"), rutnätet under
+  flyttas inte i parallax (bara nedtoning), och samma flöde från Samlingen (bild saknas + flera exemplar, tavlorna S1–S4).

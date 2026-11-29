@@ -43,6 +43,8 @@ export async function GET(req: Request) {
       counter: previewAllowedFor("SCAN_COUNTER", user),
       // Skannerns nya utseende — bara ägaren (admin) tills `FEATURE_SCANNER_V2_PUBLIC=1`.
       v2: previewAllowedFor("SCANNER_V2", user),
+      // Nya säljflödet — bara ägaren (admin) tills `FEATURE_SELL_FLOW_PUBLIC=1`. Skapar riktiga annonser.
+      sellFlow: previewAllowedFor("SELL_FLOW", user),
     });
   } catch (e) {
     return apiError(e);

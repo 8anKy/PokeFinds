@@ -86,6 +86,8 @@ import { getRouteSwipeSnapshot } from "@/components/layout/route-swipe-snapshot"
 import { EDGE_ZONE_PX, resolveBackSwipe } from "@/lib/swipe-gesture";
 import { pageMotionTransition, paintUnderlay, swipeSettleDuration } from "@/lib/page-motion";
 import { SellSheet, type SellItem } from "@/components/features/sell-sheet";
+import { ScanSellFlow } from "@/components/features/scanner-v2-sell";
+import { useCommunityV2 } from "@/lib/use-community-v2";
 import { ShareCardPanel } from "@/components/features/share-card-panel";
 import { CardSearch } from "@/components/features/card-search";
 import { renderShareCard } from "@/lib/share-card";
@@ -201,6 +203,8 @@ interface ScanQuota {
   counter?: boolean;
   /** Skannerns nya utseende (förhandsvisning SCANNER_V2, components/features/scanner-v2.tsx). */
   v2?: boolean;
+  /** Nya säljflödet (förhandsvisning SELL_FLOW, components/features/scanner-v2-sell.tsx). */
+  sellFlow?: boolean;
 }
 
 /**
@@ -1240,6 +1244,7 @@ function Scanner() {
   /** "Sälj" i granskningsfoten: hela brickan på väg till Tradera-arket. */
   const [sellItems, setSellItems] = useState<SellItem[]>([]);
   const [sellOpen, setSellOpen] = useState(false);
+  const communityV2 = useCommunityV2();
   /** Har brickan redan lagts till? Läses av `removeScan`, som har tomma
    *  beroenden — en state-läsning där hade varit inaktuell. */
   const addedRef = useRef(false);
@@ -3437,9 +3442,24 @@ function Scanner() {
 
       {/* Säljarket över skannern: `elevated` lyfter det ovanför helskärmsvärden
           (skannern ligger z-[60]), precis som produkt-overlayn. */}
+      {/* NYA SÄLJFLÖDET (förhandsvisning SELL_FLOW, ägarens design 2026-11-29): alla korten → frågan →
+          "Vilka säljs ihop?" → listan → alla läggs upp. Korten som fått en annons ligger nu i samlingen,
+          till salu, och lämnar därför skanningssessionen. */}
+      {quota?.sellFlow === true && v2On && (
+        <ScanSellFlow
+          items={sellItems}
+          open={sellOpen}
+          communityV2={communityV2}
+          onClose={() => setSellOpen(false)}
+          onListed={(keys) => {
+            const gone = new Set(keys);
+            setScans((prev) => prev.filter((scan) => !gone.has(scan.id)));
+          }}
+        />
+      )}
       <SellSheet
         items={sellItems}
-        open={sellOpen}
+        open={sellOpen && !(quota?.sellFlow === true && v2On)}
         elevated
         onClose={() => setSellOpen(false)}
         // ⛔ KLAR ÄR INTE SAMMA SAK SOM AVBRUTEN (ägaren 2026-09-07). Att stänga

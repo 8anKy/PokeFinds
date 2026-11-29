@@ -204,7 +204,7 @@ function defaultDescription(
  * 5–12 MB och 12 st som base64 blev en ~100 MB+ POST (långsam/omöjlig på mobilnät;
  * API:t cappar dessutom 8M tecken/bild). 1600 px räcker gott för Tradera-annonser.
  */
-function readAsDataUrl(file: File): Promise<string> {
+export function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -226,7 +226,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /** data:-URL → Blob, så forumets uppladdning kan återanvända samma foton. */
-function dataUrlToBlob(dataUrl: string): Blob {
+export function dataUrlToBlob(dataUrl: string): Blob {
   const [head, body] = dataUrl.split(",");
   const mime = head.match(/data:([^;]+)/)?.[1] ?? "image/jpeg";
   const bin = atob(body);
