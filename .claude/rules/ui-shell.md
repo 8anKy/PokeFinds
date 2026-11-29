@@ -122,3 +122,15 @@ paths:
   listan). ⛔ `SubpageHeader` kräver att rutten står i `lib/subpage-routes.ts` — `SiteHeaderGate` döljer logotyphuvudet
   där på mobil; saknas rutten får sidan två huvuden. Raden drar sig ut med `-mx-2.5 -mt-6` (sidans `px-2.5 py-6`).
   Produktvyns smala rad är samma form men bor i vyn (sticky med höjd 0: `top-0` i overlayn, safe-area på sidan).
+
+- **SIDBYTET HAR PARALLAX (ägarbeslut 2026-11-29)**: en vy som öppnas från höger glider ÖVER den förra, som drar sig en
+  fjärdedel åt vänster och tonas ned till 40 %; bakåtsvepet följer fingret och sidan under följer med tillbaka. Talen bor
+  i `lib/page-motion.ts` (`PAGE_UNDERLAY_SHIFT`, `PAGE_UNDERLAY_DIM`, vaktade i `swipe-gesture.test.ts`), rörelsen i
+  `ui/swipe-back.tsx` (`paintUnderlay`). ⛔ Flytta BARA SwipeBack-underlägget — en fixed, klippt, viewport-stor yta med
+  en frånkopplad kopia — aldrig en hel sida: två tidigare försök flyttade långa ytor och gav en tung start i WebView
+  (därför stod sidan under still fram till nu). Underlägget förbereds redan vid touchstart på helsidesvyer, fingret
+  samplas en gång per bildruta och `will-change` sitter bara medan underlägget syns. Hackar det på telefon:
+  `PAGE_UNDERLAY_SHIFT = 0` ger en stilla, nedtonad sida under. ⛔ Inglidningen syns INTE i `next dev` (Strict Mode kör
+  effekten två gånger och förbrukar kopian) — prova med `reactStrictMode: false` lokalt eller i produktion.
+  Prov: `work/autoscan/e2e-swipe-back.mjs` (svepet) + `e2e-swipe-enter.mjs` (inglidningen, ruta för ruta).
+  Produktvyn och skannern har EGNA rörelser och står kvar med stilla sida under tills ägaren känt på den här.

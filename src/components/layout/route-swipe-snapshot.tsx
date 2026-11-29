@@ -38,9 +38,8 @@ export function captureRouteSwipeSnapshot(destination: string) {
   const clone = shell.cloneNode(true) as HTMLElement;
   clone.setAttribute("aria-hidden", "true");
   clone.setAttribute("data-route-swipe-snapshot", "");
-  // Produkt-overlayn flyttar samma skal med inline-transform. Om en länk i
-  // overlayn går vidare till en SwipeBack-rutt får klonen inte ärva det
-  // tillfälliga -18 %-läget och sedan parallaxas en gång till.
+  // Kopian får aldrig ärva en tillfällig inline-transform från skalet: SwipeBack
+  // flyttar själv underlägget (parallax), och ett ärvt läge hade lagts ovanpå det.
   clone.style.transform = "";
   clone.style.transition = "";
   clone.style.willChange = "";

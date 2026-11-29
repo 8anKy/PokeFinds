@@ -11,8 +11,12 @@ import {
 } from "@/lib/swipe-gesture";
 import {
   PAGE_ENTER_DURATION_MS,
+  PAGE_UNDERLAY_DIM,
+  PAGE_UNDERLAY_SHIFT,
   pageMotionTransition,
   swipeSettleDuration,
+  underlayDimOpacity,
+  underlayShiftPercent,
 } from "@/lib/page-motion";
 
 const W = 400;
@@ -89,5 +93,26 @@ describe("sidövergångens landning", () => {
 
   it("håller ett godkänt halvsvep under en tredjedels sekund", () => {
     expect(swipeSettleDuration(0.5, true)).toBeLessThanOrEqual(260);
+  });
+});
+
+describe("sidan under (parallax)", () => {
+  it("ligger en fjärdedel åt vänster och nedtonad när vyn ovanpå täcker allt", () => {
+    expect(PAGE_UNDERLAY_SHIFT).toBe(0.25);
+    expect(underlayShiftPercent(0)).toBe(-25);
+    expect(underlayDimOpacity(0)).toBe(PAGE_UNDERLAY_DIM);
+  });
+
+  it("står på plats och är ljus när vyn ovanpå är borta", () => {
+    expect(underlayShiftPercent(1)).toBe(0);
+    expect(Object.is(underlayShiftPercent(1), -0)).toBe(false);
+    expect(underlayDimOpacity(1)).toBe(0);
+  });
+
+  it("följer fingret jämnt däremellan och klampar utanför", () => {
+    expect(underlayShiftPercent(0.5)).toBe(-12.5);
+    expect(underlayDimOpacity(0.5)).toBe(0.2);
+    expect(underlayShiftPercent(-3)).toBe(-25);
+    expect(underlayShiftPercent(7)).toBe(0);
   });
 });
