@@ -133,6 +133,11 @@ paths:
   `PAGE_UNDERLAY_SHIFT = 0` ger en stilla, nedtonad sida under. ⛔ Inglidningen syns INTE i `next dev` (Strict Mode kör
   effekten två gånger och förbrukar kopian) — prova med `reactStrictMode: false` lokalt eller i produktion.
   Prov: `work/autoscan/e2e-swipe-back.mjs` (svepet) + `e2e-swipe-enter.mjs` (inglidningen, ruta för ruta).
+  **Det som håller svepet lätt (ägaren 11-29: "smooth, maybe a bit laggy" ⇒ åtgärdat samma dag)**: sidan som rör sig
+  bär `data-swiping` (ingen `backdrop-filter` — ett suddigt sidhuvud räknas annars om varje bildruta), kopian under är en
+  stillbild (`[data-swipe-back-underlay] *` i globals.css: ingen oskärpa, inga animationer, inga egna lager), nedtoningen
+  har eget lager, framkanten har bara en skugga (⛔ ingen rundning/`overflow: hidden` — klippmasken räknades om varje
+  bildruta) och i produktion FLYTTAS den sparade kopian in i underlägget i stället för att djupkopieras en gång till.
   Produktvyn och skannern har EGNA rörelser och står kvar med stilla sida under tills ägaren känt på den här.
   **Ge en undersida sidbytet**: `<SwipeBack fallback=… coverViewport>` runt sidan + sidans EGEN luft
   (`px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6` — helsidesytan är `fixed` och lämnar
