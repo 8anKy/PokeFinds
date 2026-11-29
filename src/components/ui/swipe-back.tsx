@@ -86,6 +86,7 @@ export function SwipeBack({
   className,
   coverViewport = false,
   viewportInset = "app",
+  restLayer = true,
 }: {
   fallback: string;
   children: ReactNode;
@@ -94,6 +95,13 @@ export function SwipeBack({
   coverViewport?: boolean;
   /** Var sidans vanliga vertikala luft bor när den täcker viewporten. */
   viewportInset?: "app" | "safe";
+  /**
+   * `false` = sidan har INGET eget lager (`will-change`) medan den står still, bara
+   * medan den rör sig. ⛔ Krävs på sidor som ritar en `position: fixed`-yta i sig
+   * själva (en `Modal`, ett verktyg i helskärm): ett vilande transformlager blir
+   * deras behållare, så dialogen följer med i rullningen i stället för skärmen.
+   */
+  restLayer?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -140,6 +148,7 @@ export function SwipeBack({
       window.cancelAnimationFrame(secondFrame);
       window.clearTimeout(finishTimer);
       hideUnderlayLayers(underlay, dim);
+      if (!restLayer) content.style.willChange = "";
       content.style.transition = "none";
       content.style.transform = "";
       content.style.position = "";
@@ -159,6 +168,7 @@ export function SwipeBack({
       // fjärdedel åt vänster och tonas ned (se paintUnderlay överst i filen).
       showUnderlay(underlay, dim);
       paintUnderlay(underlay, dim, 1, null);
+      if (!restLayer) content.style.willChange = "transform";
       content.style.transition = "none";
       content.style.transform = "translateX(100%)";
       content.style.position = coverViewport ? "fixed" : "relative";
@@ -184,7 +194,7 @@ export function SwipeBack({
       hasUnderlayRef.current = false;
       underlay.replaceChildren();
     };
-  }, [pathname, coverViewport]);
+  }, [pathname, coverViewport, restLayer]);
 
   useEffect(() => {
     const el = contentRef.current;
@@ -242,6 +252,7 @@ export function SwipeBack({
     const hideUnderlay = () => {
       revealed = false;
       hideUnderlayLayers(underlay, dim);
+      if (!restLayer) el.style.willChange = "";
       el.style.position = "";
       el.style.zIndex = "";
       el.style.minHeight = "";
@@ -267,6 +278,7 @@ export function SwipeBack({
       startT = e.timeStamp;
       width = el.offsetWidth || 1;
       el.style.transition = "none";
+      if (!restLayer) el.style.willChange = "transform";
       // Förbered underlägget REDAN NU på helsidesvyer: ytan hinner bli klar bakom
       // den täckande sidan innan fingret rört sig åtta pixlar, så starten inte hackar.
       if (coverViewport && !reduceMotion) revealUnderlay();
@@ -285,6 +297,7 @@ export function SwipeBack({
         if (axis === "y" || mx <= 0 || Math.abs(mx) <= Math.abs(my) * 1.35) {
           dragging = false;
           if (revealed) hideUnderlay();
+          else if (!restLayer) el.style.willChange = "";
           return;
         }
         revealUnderlay();
@@ -359,7 +372,7 @@ export function SwipeBack({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onCancel);
     };
-  }, [coverViewport]);
+  }, [coverViewport, restLayer]);
 
   return (
     <div className={cn("relative", className)}>
@@ -378,8 +391,11 @@ export function SwipeBack({
       />
       <div
         ref={contentRef}
+        // Rullytan på helsidesvyer: sidor som vill rulla till toppen frågar efter den.
+        data-swipe-back-scroll={coverViewport ? "" : undefined}
         className={cn(
-          "bg-surface will-change-transform",
+          "bg-surface",
+          restLayer && "will-change-transform",
           // `fixed` lämnar dokumentets body-padding bakom sig. Helsidesytan
           // måste därför själv ta över både statusfältets inset och AppShells
           // vanliga py-6, annars hamnar samtalshuvudet under Dynamic Island.

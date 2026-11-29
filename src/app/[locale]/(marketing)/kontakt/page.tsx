@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { IconMail, IconShield } from "@/components/ui/icons";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { legalEntity } from "@/lib/legal-entity";
 
 export async function generateMetadata({
@@ -29,8 +30,11 @@ export default async function ContactPage({
   const entity = legalEntity();
 
   return (
+    // Sidbytet (kant-svep + parallax). Sidan ligger kvar i dokumentflödet: sidfoten nås som
+    // förut och tangentbordet beter sig som förut. `restLayer={false}`: se ui/swipe-back.tsx.
     // Mobil: pt-6 så bakåtknappen sitter i höjd med Mer-tabbens andra undersidor
     // (app-sidorna har py-6); desktop behåller luftiga py-16 (knappen är lg:hidden).
+    <SwipeBack fallback="/" restLayer={false}>
     <article className="mx-auto max-w-3xl px-2.5 pb-16 pt-6 sm:px-6 lg:pt-16">
       <SubpageHeader title={t("h1")} fallback="/" mobileOnly />
       <h1 className="hidden font-display text-3xl font-bold text-ink lg:block">{t("h1")}</h1>
@@ -124,5 +128,6 @@ export default async function ContactPage({
         </div>
       )}
     </article>
+    </SwipeBack>
   );
 }

@@ -20,6 +20,13 @@ export function isSwipeBackDestination(pathname: string): boolean {
     /^\/meddelanden\/[^/]+$/.test(normalized) ||
     normalized === "/skanna" ||
     normalized === "/giveaway" ||
+    normalized === "/bevakningar" ||
+    normalized === "/gradera" ||
+    normalized === "/priser" ||
+    normalized === "/kontakt" ||
+    normalized === "/forum/ny" ||
+    normalized === "/samling/importera" ||
+    /^\/installningar(?:\/(?:konto|kopplingar|notiser|profil|synlighet))?$/.test(normalized) ||
     /^\/mer\/(?:bjud-in|utmarkelser)$/.test(normalized)
   );
 }

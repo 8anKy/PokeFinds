@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { SafeImage } from "@/components/ui/safe-image";
 import { useToast } from "@/components/ui/toast";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { cn } from "@/lib/utils";
 import { ProCta } from "@/components/features/pro-cta";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -969,7 +970,7 @@ export default function GraderaPage() {
     userPickedRef.current = false;
     setSlabImage("catalog");
     setCrops(new Map());
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    (document.querySelector("[data-swipe-back-scroll]") ?? window).scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleFile(file: File, side: "front" | "back") {
@@ -1217,6 +1218,9 @@ export default function GraderaPage() {
     quota != null && quota.remaining !== null && quota.remaining <= 0;
 
   return (
+    // Sidbytet (kant-svep + parallax). ⛔ INTE `coverViewport` här: en helsidesyta är ett eget lager
+    // (z-30), och guidens nedtoning ska täcka flikraden. Sidan ligger kvar i flödet.
+    <SwipeBack fallback="/mer" restLayer={false}>
     <div className="mx-auto flex max-w-xl flex-col gap-6">
       <div>
         <SubpageHeader
@@ -1643,5 +1647,6 @@ export default function GraderaPage() {
 
       <GradingTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </div>
+    </SwipeBack>
   );
 }

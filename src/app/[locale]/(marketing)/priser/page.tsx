@@ -14,6 +14,7 @@ import { PricingTop } from "./pricing-top";
 import { ProSpecTable } from "@/components/features/pro-spec-table";
 import { FreePlanCta } from "./free-plan-cta";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { TrackOnMount } from "@/components/features/track-on-mount";
 
 export async function generateMetadata({
@@ -68,8 +69,11 @@ export default async function PricingPage({
   bullets.push([tPay("bulletScanTitle"), tPay("bulletScanBody")]);
 
   return (
+    // Sidbytet (kant-svep + parallax). Sidan ligger kvar i dokumentflödet: sidfoten nås som
+    // förut och tangentbordet beter sig som förut. `restLayer={false}`: se ui/swipe-back.tsx.
     // Mobil: pt-6 så bakåtknappen sitter i höjd med Mer-tabbens andra undersidor
     // (app-sidorna har py-6); desktop behåller luftiga py-16 (knappen är lg:hidden).
+    <SwipeBack fallback="/mer" restLayer={false}>
     <div className="mx-auto max-w-5xl px-2.5 pb-16 pt-6 sm:px-6 lg:pt-16">
       {/* Tratten: sidan räknas som en paywall-öppning med källan "priser". */}
       <TrackOnMount type="paywall_open" slug="priser" />
@@ -203,5 +207,6 @@ export default async function PricingPage({
         </details>
       </div>
     </div>
+    </SwipeBack>
   );
 }

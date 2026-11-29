@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { IconChevronLeft } from "@/components/ui/icons";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { Composer } from "@/components/community/composer";
 
 /**
@@ -26,6 +27,9 @@ export default async function NewThreadPage({ params, searchParams }: PageProps)
   const initialGroup = typeof searchParams.group === "string" ? searchParams.group : undefined;
 
   return (
+    // Sidbytet (kant-svep + parallax). Sidan ligger kvar i dokumentflödet: sidfoten nås som
+    // förut och tangentbordet beter sig som förut. `restLayer={false}`: se ui/swipe-back.tsx.
+    <SwipeBack fallback="/forum" restLayer={false}>
     <div className="mx-auto w-full max-w-2xl px-2.5 py-6 sm:px-6">
       <SubpageHeader href="/forum" title={t("composerTitle")} subtitle={t("h1")} mobileOnly />
       <Link
@@ -40,5 +44,6 @@ export default async function NewThreadPage({ params, searchParams }: PageProps)
         <Composer initialGroup={initialGroup} />
       </div>
     </div>
+    </SwipeBack>
   );
 }
