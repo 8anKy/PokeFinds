@@ -43,12 +43,32 @@ function paintUnderlay(
   }
 }
 
+/** Under fingret: bara läget och nedtoningen. Övergångarna stängdes av när underlägget visades. */
+function moveUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null, progress: number) {
+  if (underlay) underlay.style.transform = `translate3d(${underlayShiftPercent(progress)}%, 0, 0)`;
+  if (dim) dim.style.opacity = String(underlayDimOpacity(progress));
+}
+
 function showUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null) {
   if (underlay) {
     underlay.style.display = "block";
     underlay.style.willChange = "transform";
   }
-  if (dim) dim.style.display = "block";
+  if (dim) {
+    dim.style.display = "block";
+    // Eget lager: nedtoningen ändras varje bildruta och får aldrig rita om sidan under.
+    dim.style.willChange = "opacity";
+  }
+}
+
+/**
+ * Medan en sida RÖR SIG stängs oskärpan bakom dess glasytor av (`[data-swiping]` i
+ * globals.css, samma regel som skannern): ett suddigt sidhuvud måste annars räknas
+ * om varje bildruta när det glider över en annan sida, och det är det som hackar.
+ */
+function setMoving(el: HTMLElement, on: boolean) {
+  if (on) el.setAttribute("data-swiping", "");
+  else el.removeAttribute("data-swiping");
 }
 
 function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | null) {
@@ -62,6 +82,7 @@ function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | nul
     dim.style.display = "none";
     dim.style.transition = "none";
     dim.style.opacity = "0";
+    dim.style.willChange = "";
   }
 }
 
@@ -121,10 +142,13 @@ export function SwipeBack({
     // dokumentflödet. Den sparade toppositionen återger därför exakt samma
     // safe-area och scroll-läge som produkt-overlayns riktiga underliggare.
     scroll.style.transform = `translateY(${snapshot.top}px)`;
-    // Effektens setup/cleanup körs två gånger i React Strict Mode. Klona därför
-    // den sparade noden här också; att flytta originalet hade lämnat andra
-    // setup-varvet utan bakgrund och gjort felet osynligt bara i produktion.
-    scroll.appendChild(snapshot.shell.cloneNode(true));
+    // Effektens setup/cleanup körs två gånger i React Strict Mode (bara i `next dev`).
+    // Där klonas den sparade noden en gång till, annars lämnar andra varvet sidan
+    // utan bakgrund. I produktion körs effekten en gång: flytta noden och slipp en
+    // andra djupkopia av hela förra sidan i samma ögonblick som den nya ska glida in.
+    scroll.appendChild(
+      process.env.NODE_ENV === "production" ? snapshot.shell : snapshot.shell.cloneNode(true)
+    );
     underlay.appendChild(scroll);
     hasUnderlayRef.current = true;
     // Förbrukas EFTER Strict Modes andra varv (setup → cleanup → setup är
@@ -140,6 +164,7 @@ export function SwipeBack({
       window.cancelAnimationFrame(secondFrame);
       window.clearTimeout(finishTimer);
       hideUnderlayLayers(underlay, dim);
+      setMoving(content, false);
       content.style.transition = "none";
       content.style.transform = "";
       content.style.position = "";
@@ -159,6 +184,7 @@ export function SwipeBack({
       // fjärdedel åt vänster och tonas ned (se paintUnderlay överst i filen).
       showUnderlay(underlay, dim);
       paintUnderlay(underlay, dim, 1, null);
+      setMoving(content, true);
       content.style.transition = "none";
       content.style.transform = "translateX(100%)";
       content.style.position = coverViewport ? "fixed" : "relative";
@@ -206,8 +232,8 @@ export function SwipeBack({
     // bildruta (samma regel som produkt-overlayn) — här flyttas två ytor.
     const paintDrag = () => {
       frame = 0;
-      el.style.transform = `translateX(${dx}px)`;
-      if (revealed) paintUnderlay(underlay, dim, dx / width, null);
+      el.style.transform = `translate3d(${dx}px, 0, 0)`;
+      if (revealed) moveUnderlay(underlay, dim, dx / width);
     };
     const flushDrag = () => {
       if (!frame) return;
@@ -231,17 +257,17 @@ export function SwipeBack({
     };
 
     const roundLeadingEdge = () => {
-      // Den rundade framkanten ger detaljen en synlig, mjuk separation från
-      // den stillastående sidan bakom utan en extra animerad yta.
-      el.style.borderTopLeftRadius = "20px";
-      el.style.borderBottomLeftRadius = "20px";
-      el.style.overflow = "hidden";
-      el.style.boxShadow = "-8px 0 24px rgb(0 0 0 / 0.22)";
+      // Bara en skugga i framkanten. ⛔ Ingen rundning och inget `overflow: hidden`
+      // här längre: en rundad klippning av en rullande yta kräver en mask som räknas
+      // om varje bildruta, och bytet av overflow ritade om hela sidan precis när
+      // svepet började. Sidan under är nedtonad, så kanten läses ändå.
+      el.style.boxShadow = "-12px 0 32px rgb(0 0 0 / 0.45)";
     };
 
     const hideUnderlay = () => {
       revealed = false;
       hideUnderlayLayers(underlay, dim);
+      setMoving(el, false);
       el.style.position = "";
       el.style.zIndex = "";
       el.style.minHeight = "";
@@ -267,9 +293,13 @@ export function SwipeBack({
       startT = e.timeStamp;
       width = el.offsetWidth || 1;
       el.style.transition = "none";
-      // Förbered underlägget REDAN NU på helsidesvyer: ytan hinner bli klar bakom
-      // den täckande sidan innan fingret rört sig åtta pixlar, så starten inte hackar.
-      if (coverViewport && !reduceMotion) revealUnderlay();
+      // Förbered ALLT redan nu på helsidesvyer — underlägget, skuggan och avstängd
+      // oskärpa — så inget av det sker i samma bildruta som svepet börjar.
+      if (coverViewport && !reduceMotion) {
+        revealUnderlay();
+        roundLeadingEdge();
+        setMoving(el, true);
+      }
     };
     const onMove = (e: TouchEvent) => {
       if (!dragging) return;
@@ -289,6 +319,7 @@ export function SwipeBack({
         }
         revealUnderlay();
         roundLeadingEdge();
+        setMoving(el, true);
       }
       e.preventDefault();
       dx = Math.max(0, mx);
