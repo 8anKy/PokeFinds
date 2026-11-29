@@ -825,22 +825,11 @@ html[data-auth] .header-auth-placeholder {
   from { opacity: 0; transform: translateY(8px) scale(0.8); }
   to { opacity: 1; transform: none; }
 }
-/* En sida medan den dras åt sidan (skannern och ui/swipe-back): ingen oskärpa bakom glasytorna —
-   ett suddigt sidhuvud som glider över en annan sida räknas annars om varje bildruta. */
+/* Skannern medan den dras åt sidan: ingen oskärpa bakom glasytorna (se svep-effekten i skannersidan). */
 [data-swiping],
 [data-swiping] * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-}
-/* Kopian av förra sidan under ett sidbyte är en STILLBILD: ingen oskärpa, inga animationer och inga
-   egna lager inuti den. ⛔ Regeln gäller barnen, aldrig underlägget självt — det flyttas med en egen
-   inline-övergång (ui/swipe-back.tsx) som en !important-regel här hade slagit ut. */
-[data-swipe-back-underlay] * {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  animation: none !important;
-  transition: none !important;
-  will-change: auto !important;
 }
 /* Lägg till i samlingen (L-A, bunten): korten samlas i en bunt, bunten faller undan. */
 @keyframes scanv2-gather {
