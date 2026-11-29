@@ -133,10 +133,15 @@ paths:
   `PAGE_UNDERLAY_SHIFT = 0` ger en stilla, nedtonad sida under. ⛔ Inglidningen syns INTE i `next dev` (Strict Mode kör
   effekten två gånger och förbrukar kopian) — prova med `reactStrictMode: false` lokalt eller i produktion.
   Prov: `work/autoscan/e2e-swipe-back.mjs` (svepet) + `e2e-swipe-enter.mjs` (inglidningen, ruta för ruta).
-  Produktvyn och skannern har EGNA rörelser och står kvar med stilla sida under tills ägaren känt på den här.
-  **Ge en undersida sidbytet**: `<SwipeBack fallback=… coverViewport>` runt sidan + sidans EGEN luft
-  (`px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6` — helsidesytan är `fixed` och lämnar
-  skalets padding bakom sig) + rutten i `lib/swipe-back-routes.ts` (utan den sparas ingen kopia ⇒ ingen inglidning, svart
-  under svepet). Jämför en skärmbild före/efter (`work/autoscan/page-shots.mjs`). ⏭ Sidor med TEXTFÄLT (Bevakningar,
-  Inställningar, Kontakt, Nytt inlägg, Importera, Gradera) väntar: en `fixed` rullyta och iOS-tangentbordet måste provas
-  på telefon först (trådens svarsruta behövde `useKeyboardInset`).
+  Ägaren provade en lättad variant (9c7ca4e2: ingen oskärpa i rörelse, ingen rundad kant) och tyckte att den FÖRSTA
+  kändes bättre ⇒ återställd (bde803eb). Finslipa inte svepet utan att han ber om det.
+  **Ge en undersida sidbytet** — två lägen: (1) HELSIDA: `<SwipeBack fallback=… coverViewport restLayer={false}>` +
+  sidans EGEN luft (`px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6` — ytan är `fixed` och
+  lämnar skalets padding bakom sig). (2) I FLÖDET: `<SwipeBack fallback=… restLayer={false}>` utan `coverViewport` —
+  för sidor som ritar en `position: fixed`-yta i sig själva (Gradera: guidens nedtoning ska täcka flikraden; Konto:
+  `Modal`), för marknadssidor som behöver sin sidfot (Priser, Kontakt) och för skrivrutor med eget tangentbordslyft
+  (Nytt inlägg). ⛔ En helsidesyta är ett eget lager (z-30): en inbäddad `fixed`-dialog hamnar UNDER flikraden.
+  ⛔ `restLayer={false}` på alla nya sidor: ett vilande `will-change` gör sidan till behållare för `fixed`-barn.
+  Alltid: rutten i `lib/swipe-back-routes.ts` (utan den sparas ingen kopia ⇒ ingen inglidning, svart under svepet) och
+  en skärmbild före/efter (`work/autoscan/page-shots.mjs`). Alla undersidor har sidbytet sedan 2026-11-29 (bde803eb →);
+  kvar: produktvyn och skannern (egna rörelser, stilla sida under).

@@ -22,6 +22,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { Spinner } from "@/components/ui/spinner";
 import { IconCheck, IconPackage, IconUpload, IconX } from "@/components/ui/icons";
 import { apiFetch } from "@/lib/client-api";
@@ -317,7 +318,10 @@ export default function ImportCollectionPage() {
   }
 
   return (
-    <div className="space-y-6">
+    // Sidbytet (kant-svep + parallax). Helsidesytan är `fixed` och lämnar skalets luft
+    // bakom sig, så sidan bär sin egen. `restLayer={false}`: se ui/swipe-back.tsx.
+    <SwipeBack fallback="/samling" coverViewport restLayer={false}>
+    <div className="space-y-6 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
       <SubpageHeader title={t("title")} subtitle={t("subtitle")} fallback="/samling" />
 
       {error && (
@@ -387,6 +391,7 @@ export default function ImportCollectionPage() {
         </div>
       )}
     </div>
+    </SwipeBack>
   );
 }
 

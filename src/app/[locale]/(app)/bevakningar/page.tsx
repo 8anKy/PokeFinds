@@ -21,6 +21,7 @@ import { prisma } from "@/lib/db";
 import { utcDaysAgo } from "@/lib/utils";
 import { WatchlistTable, type WatchlistRow } from "./watchlist-table";
 import { SubpageHeader } from "@/components/layout/subpage-header";
+import { SwipeBack } from "@/components/ui/swipe-back";
 import { CircleButton } from "@/components/ui/back-circle";
 import { RestockPausedBanner } from "@/components/features/restock-paused-banner";
 
@@ -99,7 +100,10 @@ export default async function WatchlistPage() {
   }));
 
   return (
-    <div className="space-y-8">
+    // Sidbytet (kant-svep + parallax). Helsidesytan är `fixed` och lämnar skalets luft
+    // bakom sig, så sidan bär sin egen. `restLayer={false}`: se ui/swipe-back.tsx.
+    <SwipeBack fallback="/mer" coverViewport restLayer={false}>
+    <div className="space-y-8 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
       <div>
         {/* ⛔ Underrubriken lovade "vi larmar dig vid prisfall och målpriser".
             Sant fram till 2026-08-26, en lögn efter — och den står rakt ovanför
@@ -205,5 +209,6 @@ export default async function WatchlistPage() {
       </Card>
       </details>
     </div>
+    </SwipeBack>
   );
 }
