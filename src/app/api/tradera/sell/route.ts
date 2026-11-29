@@ -10,6 +10,7 @@ import {
   traderaLanguageTerm,
   parseImage,
 } from "@/lib/tradera-sell";
+import { groupListingTitle } from "@/lib/tradera-group";
 import {
   AUCTION_DURATIONS,
   BUY_NOW_DURATION_DAYS,
@@ -44,6 +45,12 @@ const schema = z.object({
     .min(1)
     .max(50)
     .optional(),
+  /**
+   * `true` = posterna i `copies` är OLIKA varor som säljs i EN annons (ägarbeslut
+   * 2026-11-29). Annonsen får en egen rubrik ("5 kort: …") och en text som räknar
+   * upp korten; sålt-synken delar beloppet på korten efter marknadsvärde.
+   */
+  group: z.boolean().optional(),
   /** Köp nu-pris. För en auktion är det ett VALFRITT "köp direkt"-pris. */
   priceKr: z.number().int().positive().optional(),
   /** Auktionens utgångspris. Krävs när listingType = AUCTION. */
@@ -117,7 +124,9 @@ export async function POST(req: Request) {
     }
     const bundleRows = await prisma.collectionItem.findMany({
       where: { id: { in: [...wanted.keys()] }, userId: user.id },
+      include: { card: { include: { set: true } }, product: true },
     });
+    const isGroup = input.group === true && wanted.size > 1;
     const sameThing = (r: (typeof bundleRows)[number]) =>
       r.cardId === item.cardId &&
       r.productId === item.productId &&
@@ -127,7 +136,7 @@ export async function POST(req: Request) {
       (r.grade ?? null) === (item.grade ?? null);
     if (
       bundleRows.length !== wanted.size ||
-      bundleRows.some((r) => !sameThing(r) || (wanted.get(r.id) ?? 0) > r.quantity)
+      bundleRows.some((r) => (!isGroup && !sameThing(r)) || (wanted.get(r.id) ?? 0) > r.quantity)
     ) {
       throw new ServiceError(400, "Exemplaren hittades inte i din samling.");
     }
@@ -151,7 +160,15 @@ export async function POST(req: Request) {
     const titleParts = [name, setName, number ? `#${number}` : null, grading]
       .filter(Boolean)
       .join(" · ");
-    const title = `${bundleCount > 1 ? `${bundleCount} st · ` : ""}${titleParts} · ${condLabel}`;
+    // Gruppen: korten i den ordning klienten skickade dem, var och en med sitt eget skick.
+    const groupRows = isGroup
+      ? [...wanted.keys()].map((id) => bundleRows.find((r) => r.id === id)!).filter(Boolean)
+      : [];
+    const rowName = (r: (typeof bundleRows)[number]) =>
+      r.card?.name ?? r.product?.title ?? r.customTitle ?? r.notes ?? "Pokémon-kort";
+    const title = isGroup
+      ? groupListingTitle(groupRows.flatMap((r) => Array(wanted.get(r.id) ?? 1).fill(rowName(r)) as string[]))
+      : `${bundleCount > 1 ? `${bundleCount} st · ` : ""}${titleParts} · ${condLabel}`;
 
     const autoDescription = [
       `${name}${setName ? `, ${setName}` : ""}${number ? ` (#${number})` : ""}`,
@@ -166,7 +183,25 @@ export async function POST(req: Request) {
     ]
       .filter((l) => l !== null)
       .join("\n");
-    const description = input.description || autoDescription;
+    const groupDescription = [
+      `${bundleCount} Pokémon-kort som säljs tillsammans:`,
+      ...groupRows.map((r) => {
+        const q = wanted.get(r.id) ?? 1;
+        const set = r.card?.set?.name;
+        const nr = r.card?.number;
+        return `· ${q > 1 ? `${q} × ` : ""}${rowName(r)}${set ? `, ${set}` : ""}${nr ? ` (#${nr})` : ""} – ${conditionLabel(r.condition, !!r.cardId)}`;
+      }),
+      "",
+      "Bilderna visar de exakta objekten.",
+    ].join("\n");
+    const description = input.description || (isGroup ? groupDescription : autoDescription);
+    // En grupp har inget ENDA språk eller betyg att fylla Traderas egna fält med —
+    // bara när alla kort delar språk följer det med; betyg lämnas till texten.
+    const groupLanguage =
+      isGroup && groupRows.every((r) => r.cardId && (r.card?.language ?? r.language) === (groupRows[0].card?.language ?? groupRows[0].language))
+        ? (groupRows[0].card?.language ?? groupRows[0].language)
+        : null;
+    const groupAllSingles = isGroup && groupRows.every((r) => !!r.cardId);
 
     // Prisdomen bor HÄR, inte i klienten: en auktion utan utgångspris och en
     // Köp nu utan pris är båda annonser ingen kan köpa.
@@ -186,7 +221,7 @@ export async function POST(req: Request) {
       token: me.traderaToken,
       title,
       description,
-      categoryId: traderaCategoryId(item.product?.category ?? null, isSingle),
+      categoryId: traderaCategoryId(item.product?.category ?? null, isGroup ? groupAllSingles : isSingle),
       itemType: isAuction ? ITEM_TYPE_AUCTION : ITEM_TYPE_BUY_NOW,
       durationDays: isAuction
         ? (input.durationDays ?? DEFAULT_AUCTION_DURATION)
@@ -200,9 +235,13 @@ export async function POST(req: Request) {
         weightKg: o.weightKg,
       })),
       vatPercent: input.vatPercent,
-      languageTerm: isSingle ? traderaLanguageTerm(language) : undefined,
-      gradingIssuerTerm: traderaGradingIssuer(input.gradingCompany ?? item.gradingCompany),
-      gradeTerm: traderaGrade(input.grade ?? item.grade),
+      languageTerm: isGroup
+        ? (groupLanguage ? traderaLanguageTerm(groupLanguage) : undefined)
+        : isSingle
+          ? traderaLanguageTerm(language)
+          : undefined,
+      gradingIssuerTerm: isGroup ? undefined : traderaGradingIssuer(input.gradingCompany ?? item.gradingCompany),
+      gradeTerm: isGroup ? undefined : traderaGrade(input.grade ?? item.grade),
       images: input.imagesBase64.map(parseImage),
     });
 
