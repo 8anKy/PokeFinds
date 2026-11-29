@@ -134,3 +134,9 @@ paths:
   effekten två gånger och förbrukar kopian) — prova med `reactStrictMode: false` lokalt eller i produktion.
   Prov: `work/autoscan/e2e-swipe-back.mjs` (svepet) + `e2e-swipe-enter.mjs` (inglidningen, ruta för ruta).
   Produktvyn och skannern har EGNA rörelser och står kvar med stilla sida under tills ägaren känt på den här.
+  **Ge en undersida sidbytet**: `<SwipeBack fallback=… coverViewport>` runt sidan + sidans EGEN luft
+  (`px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6` — helsidesytan är `fixed` och lämnar
+  skalets padding bakom sig) + rutten i `lib/swipe-back-routes.ts` (utan den sparas ingen kopia ⇒ ingen inglidning, svart
+  under svepet). Jämför en skärmbild före/efter (`work/autoscan/page-shots.mjs`). ⏭ Sidor med TEXTFÄLT (Bevakningar,
+  Inställningar, Kontakt, Nytt inlägg, Importera, Gradera) väntar: en `fixed` rullyta och iOS-tangentbordet måste provas
+  på telefon först (trådens svarsruta behövde `useKeyboardInset`).
