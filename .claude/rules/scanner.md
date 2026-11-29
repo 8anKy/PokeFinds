@@ -677,3 +677,13 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
 - **Svarta fält efter låst telefon (11-13, 11-28)**: `recoverCamera` = nytt `<video>` (`videoKey`) + kameran öppnas om
   350 ms efter att appen blivit synlig + vakt för tystnat spår; mätvärden loggas som `[scan-diag]`
   (`/api/scanner/diag`, DB-fri). ⛔ Aldrig på blur/focus — kamerafrågan tar fokus. Läs `[scan-diag]` innan nästa gissning.
+- **SIKTET: KAMERABILDENS MITT LIGGER I RAMENS MITT (2026-11-29, ägaren: kortmataren — "our app isn't even aiming
+  at the center")**: nya vyns ram står mitt i ytan mellan toppraden och den höga bottendelen, ~115–135 px ÖVER
+  skärmens mitt, medan kamerabilden fyllde skärmen med objektivets mitt i skärmens mitt ⇒ kortet rakt under linsen
+  hamnade under ramen. Bildens lager skjuts därför upp lika mycket (`V2_VIDEO_TOP` i `scanner-v2-chrome.tsx`, räknat
+  ur SAMMA mått som ramytan), i oförändrad skala; remsan utan bild längst ned ligger bakom slutarraden och tonas ut.
+  ⛔ Ändra ramytans mått bara via `V2_FRAME_TOP`/`V2_FRAME_BOTTOM` — bilden följer av dem. ⛔ Fyll inte remsan genom
+  att förstora bilden (≈ +28 % zoom; kortmataren har fast avstånd och hela kortet måste få plats i ramen).
+  Prov: `work/autoscan/e2e-aim.mjs` (måltavla i låtsaskameran: 0 px mellan videons och ramens mitt, pricken 50/50 i
+  utsnittet till identifieringen). ⚠️ Kvar jämfört med telefonens kameraapp: vår bild är ~1,6× större (fyller
+  skärmens höjd i stället för en 4:3-ruta) — ett eget designval, inte ändrat. Gamla vyn är orörd.
