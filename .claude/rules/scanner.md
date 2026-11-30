@@ -694,7 +694,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   korten DRAS mellan raderna → listan (bocka av, pris, Köp nu/Auktion PER annons, skick + AI, gradering, bilder, text,
   egen frakt per annons via prisarket, moms, kopia i Köp, sälj & byt) → "Lägg upp N annonser" lägger upp alla i tur och
   ordning → "N annonser uppe". Bakåt = pilen eller kant-svep, ETT steg i taget. Ett enda kort går direkt till listan.
-  Öppet för: admin / `FEATURE_PREVIEW_EMAILS` / `FEATURE_SELL_FLOW_PUBLIC=1` (`quota.sellFlow`); annars gamla `SellSheet`.
+  ✅ **SLÄPPT FÖR ALLA 2026-11-30 (ägarbeslut: "deploy the tradera new design to everyone")**: `FEATURE_SELL_FLOW_PUBLIC=1`
+  i Railway (står i `.railway/railway.ts` som `preserve()`; ta bort variabeln = gamla `SellSheet` tillbaka, ingen kodändring).
+  Läses via `quota.sellFlow`. ⚠️ Vid släppet var flödet bara provat mot MOCKAD Tradera (`e2e-sell.mjs`) — ingen riktig annons
+  hade lagts upp med det; läs första riktiga annonserna (enkel + grupp) och sålt-synkens delning per kort.
   ⛔ Den rena delen bor i `lib/sell-flow.ts` (annonsens id följer av VILKA kort den har ⇒ pris/typ/text ligger kvar när
   man grupperar om), gruppannonsen i `lib/tradera-group.ts` + `/api/tradera/sell` (`group: true`), och sålt-synken delar
   beloppet per kort efter marknadsvärde (ägarbeslut). ⛔ Ingenting läggs i samlingen förrän annonsen skapas. ⛔ Ett fel

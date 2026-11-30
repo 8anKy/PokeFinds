@@ -8,12 +8,15 @@ import {
   consumeRouteSwipeSnapshot,
   getRouteSwipeSnapshot,
   hasPendingRouteSwipeSnapshot,
+  mountShellCopy,
 } from "@/components/layout/route-swipe-snapshot";
 import {
   PAGE_ENTER_DURATION_MS,
   hideUnderlayLayers,
   pageMotionTransition,
   paintUnderlay,
+  resetLeadingEdge,
+  roundLeadingEdge,
   showUnderlay,
   swipeSettleDuration,
 } from "@/lib/page-motion";
@@ -73,16 +76,13 @@ export function SwipeBack({
     const snapshot = getRouteSwipeSnapshot(pathname);
     if (!snapshot) return;
 
-    const scroll = document.createElement("div");
     // Klonen ligger i en fixed viewport, till skillnad från originalet i
     // dokumentflödet. Den sparade toppositionen återger därför exakt samma
     // safe-area och scroll-läge som produkt-overlayns riktiga underliggare.
-    scroll.style.transform = `translateY(${snapshot.top}px)`;
     // Effektens setup/cleanup körs två gånger i React Strict Mode. Klona därför
     // den sparade noden här också; att flytta originalet hade lämnat andra
     // setup-varvet utan bakgrund och gjort felet osynligt bara i produktion.
-    scroll.appendChild(snapshot.shell.cloneNode(true));
-    underlay.appendChild(scroll);
+    mountShellCopy(underlay, snapshot.shell.cloneNode(true), snapshot.top);
     hasUnderlayRef.current = true;
     // Förbrukas EFTER Strict Modes andra varv (setup → cleanup → setup är
     // synkront), så båda varven hittar kopian men ingen senare pathname-ändring
@@ -103,10 +103,7 @@ export function SwipeBack({
       content.style.position = "";
       content.style.zIndex = "";
       content.style.minHeight = "";
-      content.style.borderTopLeftRadius = "";
-      content.style.borderBottomLeftRadius = "";
-      content.style.overflow = "";
-      content.style.boxShadow = "";
+      resetLeadingEdge(content);
       finishEnterRef.current = () => {};
     };
     finishEnterRef.current = finishEnter;
@@ -189,15 +186,6 @@ export function SwipeBack({
       el.style.minHeight = `${window.innerHeight}px`;
     };
 
-    const roundLeadingEdge = () => {
-      // Den rundade framkanten ger detaljen en synlig, mjuk separation från
-      // den stillastående sidan bakom utan en extra animerad yta.
-      el.style.borderTopLeftRadius = "20px";
-      el.style.borderBottomLeftRadius = "20px";
-      el.style.overflow = "hidden";
-      el.style.boxShadow = "-8px 0 24px rgb(0 0 0 / 0.22)";
-    };
-
     const hideUnderlay = () => {
       revealed = false;
       hideUnderlayLayers(underlay, dim);
@@ -205,10 +193,7 @@ export function SwipeBack({
       el.style.position = "";
       el.style.zIndex = "";
       el.style.minHeight = "";
-      el.style.borderTopLeftRadius = "";
-      el.style.borderBottomLeftRadius = "";
-      el.style.overflow = "";
-      el.style.boxShadow = "";
+      resetLeadingEdge(el);
     };
 
     const onStart = (e: TouchEvent) => {
@@ -250,7 +235,13 @@ export function SwipeBack({
           return;
         }
         revealUnderlay();
-        roundLeadingEdge();
+        // Den rundade framkanten skiljer vyn från sidan bakom utan en extra animerad yta.
+        roundLeadingEdge(el);
+        // ⛔ Svepet räknas HÄRIFRÅN, inte från touchstart: annars står sidan still de första
+        // åtta pixlarna och hoppar sedan ikapp fingret — det läses som ett hack i starten.
+        startX = t.clientX;
+        e.preventDefault();
+        return;
       }
       e.preventDefault();
       dx = Math.max(0, mx);
@@ -329,7 +320,7 @@ export function SwipeBack({
         ref={underlayRef}
         data-swipe-back-underlay
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden bg-surface"
+        className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden bg-surface [contain:strict]"
       />
       {/* Nedtoningen över sidan under: en enfärgad yta, billig att tona. */}
       <div

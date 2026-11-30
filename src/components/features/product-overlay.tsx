@@ -12,14 +12,15 @@ import {
 } from "@/lib/product-overlay-open";
 import { resolveBackSwipe } from "@/lib/swipe-gesture";
 import {
-  PAGE_ENTER_DURATION_MS,
   hideUnderlayLayers,
   pageMotionTransition,
   paintUnderlay,
+  resetLeadingEdge,
+  roundLeadingEdge,
   showUnderlay,
   swipeSettleDuration,
 } from "@/lib/page-motion";
-import { cloneSwipeShell } from "@/components/layout/route-swipe-snapshot";
+import { cloneSwipeShell, mountShellCopy } from "@/components/layout/route-swipe-snapshot";
 
 /**
  * Produkt-overlay: öppnar produktdetaljer OVANPÅ den fortfarande monterade
@@ -51,7 +52,6 @@ function productSlug(href: string | null): string | null {
 export function ProductOverlayHost() {
   const [slug, setSlug] = useState<string | null>(null);
   const [data, setData] = useState<ProductDetailData | null>(null);
-  const [panelEntering, setPanelEntering] = useState(false);
   const slugRef = useRef<string | null>(null);
   const panelEnteringRef = useRef(false);
   const cache = useRef(new Map<string, Promise<ProductDetailData | null>>());
@@ -89,7 +89,6 @@ export function ProductOverlayHost() {
       const wasOpen = slugRef.current !== null;
       if (!wasOpen) {
         panelEnteringRef.current = true;
-        setPanelEntering(true);
         // Ta kopian NU, innan något ändras under. ⛔ Inte ovanpå en helskärmsvärd
         // (skannern): där är det skannern som ligger under, inte den här sidan.
         shellCopyRef.current = overlayIsElevated() ? null : cloneSwipeShell();
@@ -122,7 +121,6 @@ export function ProductOverlayHost() {
     hasUnderlayRef.current = false;
     slugRef.current = null;
     panelEnteringRef.current = false;
-    setPanelEntering(false);
     setSlug(null);
     setData(null);
   }, []);
@@ -204,40 +202,42 @@ export function ProductOverlayHost() {
     };
   }, [open, fetchDetail, softClose]);
 
-  // Sidan under glider en fjärdedel åt vänster och tonas ned medan produkten glider in.
+  // INGLIDNINGEN. Produkten, sidan under och nedtoningen startar i SAMMA bildruta som tre
+  // CSS-animationer (`data-page-enter`, globals.css). De körs utanför huvudtråden och går
+  // därför i takt även medan produktens innehåll monteras. Förut startades sidan under från
+  // JavaScript två bildrutor senare och kom efter när telefonen hade annat att göra.
+  //
+  // ⛔ KOPIAN LIGGER FÄRDIGRITAD HELA TIDEN produkten är öppen (samma läxa som skannern,
+  // 2026-11-28): förut gömdes den efter inglidningen och lades ut + ritades om vid VARJE
+  // touchstart — även en vanlig rullning — precis när fingret började röra sig.
   const isOpen = slug !== null;
+  const endEnter = useCallback(() => {
+    panelEnteringRef.current = false;
+    for (const el of [motionRef.current, underlayRef.current, dimRef.current]) {
+      el?.removeAttribute("data-page-enter");
+    }
+  }, []);
   useLayoutEffect(() => {
     if (!isOpen) return;
+    const panel = motionRef.current;
     const underlay = underlayRef.current;
     const dim = dimRef.current;
     const copy = shellCopyRef.current;
+    if (panelEnteringRef.current) panel?.setAttribute("data-page-enter", "panel");
     if (!underlay || !copy) return;
-    const scroll = document.createElement("div");
-    scroll.style.transform = `translateY(${copy.top}px)`;
     // Strict Mode (bara `next dev`) kör effekten två gånger: kopiera där, flytta i produktion.
-    scroll.appendChild(process.env.NODE_ENV === "production" ? copy.shell : copy.shell.cloneNode(true));
-    underlay.appendChild(scroll);
+    mountShellCopy(underlay, process.env.NODE_ENV === "production" ? copy.shell : copy.shell.cloneNode(true), copy.top);
     hasUnderlayRef.current = true;
-
-    let firstFrame = 0;
-    let secondFrame = 0;
-    let finishTimer = 0;
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (!reduceMotion) {
-      showUnderlay(underlay, dim);
-      paintUnderlay(underlay, dim, 1, null);
-      firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(() => {
-          paintUnderlay(underlay, dim, 0, PAGE_ENTER_DURATION_MS);
-          // Klar: göm kopian igen. Produkten täcker allt, och ett vilande lager kostar minne.
-          finishTimer = window.setTimeout(() => hideUnderlayLayers(underlay, dim), PAGE_ENTER_DURATION_MS + 20);
-        });
-      });
+    showUnderlay(underlay, dim);
+    // Viloläget (en fjärdedel åt vänster, nedtonad). Animationen går från "på plats" hit.
+    paintUnderlay(underlay, dim, 0, null);
+    if (panelEnteringRef.current) {
+      underlay.setAttribute("data-page-enter", "under");
+      dim?.setAttribute("data-page-enter", "dim");
     }
     return () => {
-      window.cancelAnimationFrame(firstFrame);
-      window.cancelAnimationFrame(secondFrame);
-      window.clearTimeout(finishTimer);
+      underlay.removeAttribute("data-page-enter");
+      dim?.removeAttribute("data-page-enter");
       hideUnderlayLayers(underlay, dim);
       underlay.replaceChildren();
       hasUnderlayRef.current = false;
@@ -260,68 +260,38 @@ export function ProductOverlayHost() {
     };
   }, [slug, close]);
 
-  // Svep höger för att stänga: panelen följer fingret och avtäcker den riktiga,
-  // stillastående listan under. Att också flytta hela Explore-vyn gjorde att
-  // WebView behövde composita två långa ytor samtidigt och kändes tungt precis
-  // när fingret började röra sig. Axis-detektering → vertikalt = native scroll.
+  // Svep höger för att stänga: panelen följer fingret och sidan under (kopian) följer med
+  // tillbaka. Den RIKTIGA listan under rörs aldrig — två långa ytor att sätta ihop var det
+  // som hackade förr. Axis-detektering → vertikalt = native scroll.
   useEffect(() => {
     if (!slug) return;
     const el = motionRef.current;
     if (!el) return;
+    const underlay = underlayRef.current;
+    const dim = dimRef.current;
     let startX = 0;
     let startY = 0;
     let startT = 0;
     let dx = 0;
+    let width = 1;
     let frame = 0;
+    let settleTimer = 0;
     let dragging = false;
     let axis: "x" | "y" | null = null;
 
-    // På vissa WebViews kommer touchmove tätare än bildskärmen ritar. En
-    // style-skrivning per touch kunde då tvinga produktsidan och den riktiga
-    // Explore-vyn att konkurrera om samma frame. Sampla i stället senaste
-    // fingerläget en gång per animation-frame; fingret äger fortfarande
-    // beslutet/preventDefault synkront nedan.
-    let width = 1;
-    let revealed = false;
-    const underlay = underlayRef.current;
-    const dim = dimRef.current;
-    const revealUnderlay = () => {
-      if (revealed || !hasUnderlayRef.current) return;
-      revealed = true;
-      showUnderlay(underlay, dim);
-      paintUnderlay(underlay, dim, 0, null);
-    };
-    const hideUnderlay = () => {
-      if (!revealed) return;
-      revealed = false;
-      hideUnderlayLayers(underlay, dim);
-    };
+    // På vissa WebViews kommer touchmove tätare än bildskärmen ritar. Sampla senaste
+    // fingerläget en gång per bildruta; fingret äger fortfarande beslutet/preventDefault
+    // synkront nedan. Under svepet skrivs BARA transform och opacitet — inget ritas om.
     const paintDrag = () => {
       frame = 0;
       el.style.transform = `translate3d(${dx}px, 0, 0)`;
-      if (revealed) paintUnderlay(underlay, dim, dx / width, null);
+      if (hasUnderlayRef.current) paintUnderlay(underlay, dim, dx / width, null);
     };
 
     const flushDrag = () => {
       if (!frame) return;
       window.cancelAnimationFrame(frame);
       paintDrag();
-    };
-
-    const roundLeadingEdge = () => {
-      // Den lilla rundningen låter den riktiga listan bakom läsa som en egen vy
-      // när detaljerna lämnar skärmen, utan att lägga till någon ny animation.
-      el.style.borderTopLeftRadius = "20px";
-      el.style.borderBottomLeftRadius = "20px";
-      el.style.overflow = "hidden";
-      el.style.boxShadow = "-8px 0 24px rgb(0 0 0 / 0.22)";
-    };
-
-    const resetLeadingEdge = () => {
-      el.style.borderTopLeftRadius = "";
-      el.style.borderBottomLeftRadius = "";
-      el.style.overflow = "";
-      el.style.boxShadow = "";
     };
 
     // TOUCH-events (ej pointer): i iOS-appen (WKWebView) kapar systemets
@@ -342,19 +312,8 @@ export function ProductOverlayHost() {
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       startT = e.timeStamp;
-      // Animationen tas bort när den landat. Börjar användaren svepa innan
-      // dess event hunnit komma behöver vi fortfarande frisläppa transformen,
-      // men en vanlig senare gest ska inte behöva trigga den dyra ändringen.
-      if (panelEnteringRef.current) {
-        panelEnteringRef.current = false;
-        setPanelEntering(false);
-        el.style.animation = "none";
-      }
-      el.style.transition = "none";
-      // Kopian av sidan under förbereds redan nu, bakom den täckande produkten,
-      // så inget tungt sker i samma bildruta som fingret börjar dra.
-      width = el.offsetWidth || 1;
-      if (!reduceMotion) revealUnderlay();
+      // ⛔ Inget annat här: touchstart kommer vid VARJE beröring, även en rullning.
+      // Allt som kostar (kanten, måtten) väntar tills fingret bevisligen sveper.
     };
     const onMove = (e: TouchEvent) => {
       if (!dragging) return;
@@ -366,45 +325,46 @@ export function ProductOverlayHost() {
         axis = mx > Math.abs(my) ? "x" : "y";
         if (axis !== "x") {
           dragging = false; // vertikalt → låt native scroll ta över
-          hideUnderlay();
           return;
         }
-        roundLeadingEdge();
+        // Tar användaren tag i vyn medan den glider in lämnas den till fingret från viloläget.
+        if (panelEnteringRef.current) endEnter();
+        window.clearTimeout(settleTimer);
+        el.style.transition = "none";
+        width = el.offsetWidth || 1;
+        roundLeadingEdge(el);
+        // ⛔ Svepet räknas HÄRIFRÅN, inte från touchstart: annars står vyn still de första
+        // åtta pixlarna och hoppar sedan ikapp fingret — det läses som ett hack i starten.
+        startX = t.clientX;
+        e.preventDefault();
+        return;
       }
       e.preventDefault(); // kapa native kant-svep/scroll, vi äger gesten
       dx = Math.max(0, mx);
       if (!frame) frame = window.requestAnimationFrame(paintDrag);
     };
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const settle = (completing: boolean) => {
       const progress = Math.min(1, dx / width);
       const duration = reduceMotion ? 0 : swipeSettleDuration(progress, completing);
-      const panelTransition = pageMotionTransition("transform", duration);
-      el.style.transition = reduceMotion ? "none" : panelTransition;
+      el.style.transition = reduceMotion ? "none" : pageMotionTransition("transform", duration);
       if (completing) {
         el.style.transform = `translate3d(${width}px, 0, 0)`;
         // Sidan under glider tillbaka på plats och ljusnar: när produkten är borta
         // står kopian exakt där den riktiga sidan står.
-        if (revealed) paintUnderlay(underlay, dim, 1, reduceMotion ? null : duration);
-        window.setTimeout(finishSwipeClose, duration);
+        if (hasUnderlayRef.current) paintUnderlay(underlay, dim, 1, reduceMotion ? null : duration);
+        settleTimer = window.setTimeout(finishSwipeClose, duration);
       } else {
         el.style.transform = "translate3d(0px, 0, 0)";
-        if (revealed) paintUnderlay(underlay, dim, 0, reduceMotion ? null : duration);
-        window.setTimeout(() => {
-          resetLeadingEdge();
-          hideUnderlay();
-        }, duration);
+        if (hasUnderlayRef.current) paintUnderlay(underlay, dim, 0, reduceMotion ? null : duration);
+        settleTimer = window.setTimeout(() => resetLeadingEdge(el), duration + 20);
       }
     };
 
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const onEnd = (e: TouchEvent) => {
       if (!dragging) return;
       dragging = false;
-      if (axis !== "x") {
-        el.style.transform = "";
-        hideUnderlay();
-        return;
-      }
+      if (axis !== "x") return;
       flushDrag();
       const dt = Math.max(1, e.timeStamp - startT);
       settle(resolveBackSwipe({ dx, width, velocityPxPerMs: dx / dt }));
@@ -415,12 +375,9 @@ export function ProductOverlayHost() {
       dragging = false;
       // ⛔ Ett avbrott från operativsystemet är aldrig ett godkänt släpp. Om
       // touchcancel återanvänder onEnd kan en notis/systemgest stänga produkten.
-      if (axis === "x") settle(false);
-      else {
-        el.style.transition = "none";
-        el.style.transform = "";
-        resetLeadingEdge();
-        hideUnderlay();
+      if (axis === "x") {
+        flushDrag();
+        settle(false);
       }
     };
 
@@ -430,12 +387,13 @@ export function ProductOverlayHost() {
     el.addEventListener("touchcancel", onCancel);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onCancel);
     };
-  }, [slug, finishSwipeClose]);
+  }, [slug, finishSwipeClose, endEnter]);
 
   if (!slug) return null;
 
@@ -451,7 +409,7 @@ export function ProductOverlayHost() {
       ref={underlayRef}
       data-swipe-back-underlay
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 hidden overflow-hidden bg-surface ${elevated ? "z-[70]" : "z-40"}`}
+      className={`pointer-events-none fixed inset-0 hidden overflow-hidden bg-surface [contain:strict] ${elevated ? "z-[70]" : "z-40"}`}
     />
     <div
       ref={dimRef}
@@ -464,16 +422,14 @@ export function ProductOverlayHost() {
       // bg-surface tätar en subpixel-skarv mellan safe-area-remsan och den
       // scrollande panelen. Utan den kunde den fokuserade turkosa kortkanten
       // från Explore blinka fram som en enda pixel i övre vänsterhörnet.
-      className={`${panelEntering ? "overlay-in " : ""}${elevated ? "fixed inset-0 z-[70]" : "fixed inset-0 z-40"} bg-surface will-change-transform`}
+      className={`${elevated ? "fixed inset-0 z-[70]" : "fixed inset-0 z-40"} bg-surface will-change-transform`}
       role="dialog"
       aria-label="Produktdetaljer"
       onAnimationEnd={(e) => {
         if (e.target !== e.currentTarget) return;
-        // ⚠️ overlay-in hade fill-mode:both kvar för alltid. Första
-        // touchstarten måste då koppla loss animationen och gav ett synligt
-        // ryck. När entrén redan är klar är ytan en vanlig composited yta.
-        panelEnteringRef.current = false;
-        setPanelEntering(false);
+        // Animationen kopplas loss när den landat (utan att React ritar om produkten):
+        // annars ligger den kvar över svepets inline-transform och första draget rycker.
+        endEnter();
       }}
     >
       {/* Solid safe-area-remsa (bg-surface, som headern) → täcker sidan bakom så

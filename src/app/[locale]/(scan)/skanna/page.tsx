@@ -82,9 +82,9 @@ import {
   setLastPortfolioId,
   type PortfolioSummary,
 } from "@/lib/portfolios-client";
-import { getRouteSwipeSnapshot } from "@/components/layout/route-swipe-snapshot";
+import { getRouteSwipeSnapshot, mountShellCopy } from "@/components/layout/route-swipe-snapshot";
 import { EDGE_ZONE_PX, resolveBackSwipe } from "@/lib/swipe-gesture";
-import { pageMotionTransition, paintUnderlay, swipeSettleDuration } from "@/lib/page-motion";
+import { pageMotionTransition, paintUnderlay, restoreUnderlayScroll, swipeSettleDuration } from "@/lib/page-motion";
 import { SellSheet, type SellItem } from "@/components/features/sell-sheet";
 import { ScanSellFlow } from "@/components/features/scanner-v2-sell";
 import { useCommunityV2 } from "@/lib/use-community-v2";
@@ -1120,13 +1120,10 @@ function Scanner() {
     const snapshot = getRouteSwipeSnapshot("/skanna");
     if (!snapshot) return;
 
-    const scroll = document.createElement("div");
     // Klonen ligger i en fixed viewport, medan den fångade skalytan låg i
     // dokumentflödet. Den exakta toppositionen gör att hela föregående vy
     // följer med även vid safe-area och scroll — aldrig ett svart toppband.
-    scroll.style.transform = `translateY(${snapshot.top}px)`;
-    scroll.appendChild(snapshot.shell.cloneNode(true));
-    underlay.appendChild(scroll);
+    mountShellCopy(underlay, snapshot.shell.cloneNode(true), snapshot.top);
     hasUnderlayRef.current = true;
     // ⛔ FÄRDIGRITAD FRÅN BÖRJAN (ägaren 2026-11-28: svepet ut ur skannern var "still a bit laggy"). Kopian låg
     // dold (display: none) tills svepet började — då skulle en hel sida med produktbilder läggas ut och ritas i
@@ -1134,6 +1131,7 @@ function Scanner() {
     // och ligger på eget lager under skannerns ogenomskinliga svarta yta: osynlig, men klar när svepet kommer.
     underlay.style.display = "block";
     underlay.style.willChange = "transform";
+    restoreUnderlayScroll(underlay);
     // PARALLAX (ägarbeslut 2026-11-29): medan skannern ligger ovanpå står sidan under en
     // fjärdedel åt vänster och nedtonad, och följer med tillbaka när skannern sveps bort.
     const dim = underlayDimRef.current;
@@ -2182,6 +2180,11 @@ function Scanner() {
         }
         if (gesture === "close") revealUnderlay();
         swipeWidth = target.offsetWidth || 1;
+        // ⛔ Svepet räknas HÄRIFRÅN, inte från touchstart: annars står skannern still de första
+        // tio pixlarna och hoppar sedan ikapp fingret — det läses som ett hack i starten.
+        startX = t.clientX;
+        e.preventDefault();
+        return;
       }
       e.preventDefault();
       dx = Math.max(0, mx);

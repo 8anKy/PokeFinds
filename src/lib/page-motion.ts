@@ -73,12 +73,45 @@ export function paintUnderlay(
   }
 }
 
+/**
+ * Kopian tappar sina rullägen när den kopieras och varje gång den varit `display: none`.
+ * `cloneSwipeShell` skriver läget som attribut; här sätts det tillbaka på den utlagda kopian.
+ */
+export function restoreUnderlayScroll(underlay: HTMLElement | null) {
+  underlay?.querySelectorAll<HTMLElement>("[data-swipe-scroll-top], [data-swipe-scroll-left]").forEach((node) => {
+    node.scrollTop = Number(node.dataset.swipeScrollTop) || 0;
+    node.scrollLeft = Number(node.dataset.swipeScrollLeft) || 0;
+  });
+}
+
 export function showUnderlay(underlay: HTMLElement | null, dim: HTMLElement | null) {
   if (underlay) {
     underlay.style.display = "block";
     underlay.style.willChange = "transform";
+    restoreUnderlayScroll(underlay);
   }
-  if (dim) dim.style.display = "block";
+  if (dim) {
+    dim.style.display = "block";
+    // Eget lager: nedtoningen ändras varje bildruta under svepet och ska aldrig ritas om.
+    dim.style.willChange = "opacity";
+  }
+}
+
+/**
+ * Den rundade framkanten på vyn som dras. ⛔ SAMMA radie på alla fyra hörn: en klippning
+ * med olika hörn kräver en mask som räknas om för varje bildruta i iOS WebView, en jämn
+ * radie klipps direkt av grafikkortet. Högerhörnen ligger utanför skärmen efter 20 px.
+ */
+export function roundLeadingEdge(el: HTMLElement) {
+  el.style.borderRadius = "20px";
+  el.style.overflow = "hidden";
+  el.style.boxShadow = "-8px 0 24px rgb(0 0 0 / 0.22)";
+}
+
+export function resetLeadingEdge(el: HTMLElement) {
+  el.style.borderRadius = "";
+  el.style.overflow = "";
+  el.style.boxShadow = "";
 }
 
 export function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElement | null) {
@@ -92,5 +125,6 @@ export function hideUnderlayLayers(underlay: HTMLElement | null, dim: HTMLElemen
     dim.style.display = "none";
     dim.style.transition = "none";
     dim.style.opacity = "0";
+    dim.style.willChange = "";
   }
 }
