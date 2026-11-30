@@ -969,7 +969,10 @@ export function ScanSellFlow(props: {
   const active = open && (how || pageOn || done || connect);
 
   return (
-    <div className={cn("fixed inset-0 z-[62] overflow-hidden text-[#fafafa]", !active && "pointer-events-none")} style={{ WebkitFontSmoothing: "antialiased" }}>
+    // ⛔ `data-no-swipe`: flödet ligger INUTI skannern i DOM, så en beröring här bubblar till skannerns eget
+    // kant-svep. Utan märket svarade BÅDA på samma svep — listan gled tillbaka OCH skannern stängdes
+    // ("it swipes more than one page at a time", ägaren 2026-11-30). Bakåt är alltid ETT steg.
+    <div data-no-swipe className={cn("fixed inset-0 z-[62] overflow-hidden text-[#fafafa]", !active && "pointer-events-none")} style={{ WebkitFontSmoothing: "antialiased" }}>
       {/* Skannern bakom tonas ned medan en sida ligger över den. */}
       <div ref={baseDimRef} aria-hidden="true" className="pointer-events-none transition-opacity duration-[400ms]" style={{ position: "absolute", inset: 0, background: "#000000", opacity: open && pageOn ? 0.4 : 0 }} />
       {armed &&

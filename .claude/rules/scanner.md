@@ -724,6 +724,10 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   flödet en kopia av sidan (`cloneSwipeShell`), lägger den i body på z-39 (under flikraden) och låter den ligga en fjärdedel åt vänster
   medan en sida ligger över; kant-svepet flyttar kopian tillbaka. ⛔ Aldrig den riktiga sidan. I skannern finns ingen kopia (bara
   nedtoning, som förut). Flödet öppnas en bildruta efter montering (`armed`) så att sidorna glider in även första gången.
+  ⛔ **FLÖDETS ROT BÄR `data-no-swipe`** (2026-11-30, ägaren: "it swipes more than one page at a time"): flödet ligger INUTI skannern i DOM,
+  så ett kant-svep på listan bubblade till skannerns eget svep — listan gled tillbaka OCH hela skannern stängdes. Provet saknade svep;
+  `e2e-sell.mjs` sveper nu från listan och från "Vilka säljs ihop?" och kräver att skannern står still. ⛔ Varje ny helskärmsyta som
+  ritas inuti skannern och har eget bakåtsvep måste bära märket.
   **ARKEN GLIDER UPP ÖVER TANGENTBORDET (2026-11-30, ägaren: annonstexten syntes inte medan man skrev)**: `V2Sheet keyboardLift`
   — ett hölje runt panelen flyttas tangentbordets höjd (`useKeyboardHeight`, appens brygga), arket kapas mot skärmens överkant,
   fältet rullas fram, och fokus släpps när arket stängs. ⛔ Lyftet sitter på HÖLJET: panelens transform ägs av uppglidningen och draget.

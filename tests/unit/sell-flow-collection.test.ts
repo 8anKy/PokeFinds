@@ -41,6 +41,12 @@ describe("säljflödet från samlingen", () => {
     expect(flow).toContain("data-swipe-back-underlay");
   });
 
+  it("ett kant-svep i flödet tar ETT steg — skannern under svarar inte på samma svep", () => {
+    // Flödet ligger inuti skannern i DOM; utan märket stängdes hela skannern av samma svep (2026-11-30).
+    expect(flow).toContain('<div data-no-swipe className={cn("fixed inset-0 z-[62]');
+    expect(read("src/app/[locale]/(scan)/skanna/page.tsx")).toContain('closest?.("[data-no-swipe]")) return;');
+  });
+
   it("flera exemplar av samma kort skickas som EN annons utan group-flaggan", () => {
     expect(flow).toContain("sameCard ? { copies: sameCard }");
     // Ett utlagt exemplar kan aldrig bockas i.
