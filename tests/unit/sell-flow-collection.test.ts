@@ -22,10 +22,23 @@ describe("säljflödet från samlingen", () => {
     expect(grid).toContain('ts("sfSellPicked", { count: selectedGroups.length })');
   });
 
-  it("förseglade produkter och redan utlagda kort går aldrig in i nya flödet", () => {
+  it("det som redan ligger ute i alla exemplar går aldrig in i flödet; förseglat gör det", () => {
     const start = grid.slice(grid.indexOf("const startSell"), grid.indexOf("[toast, ts]"));
-    expect(start).toContain("items.filter((it) => it.isSingle)");
     expect(start).toContain("it.copies.some((c) => !c.listed)");
+    expect(start).not.toContain("isSingle");
+  });
+
+  it("förseglade produkter har egen frakt och egna skickord", () => {
+    expect(flow).toContain('"/api/tradera/shipping-options?single=0"');
+    expect(flow).toContain("shipPayload(d.ship ?? baseShipOf(l))");
+    expect(flow).toContain("shipCosts(d.ship ?? baseShipOf(l))");
+    expect(flow).toContain("conditionOptionsFor(false).map((c) => ({ key: c, label: t(`sfCondSealed_${c}`");
+  });
+
+  it("sidan under säljflödet är en kopia som flyttas — aldrig den riktiga sidan", () => {
+    expect(flow).toContain("cloneSwipeShell()");
+    expect(flow).toContain("under: groupsOn ? groupsRef : underRef");
+    expect(flow).toContain("data-swipe-back-underlay");
   });
 
   it("flera exemplar av samma kort skickas som EN annons utan group-flaggan", () => {
@@ -44,7 +57,7 @@ describe("säljflödet från samlingen", () => {
   it("de nya texterna finns på båda språken", () => {
     for (const file of ["messages/sv.json", "messages/en.json"]) {
       const scanner = JSON.parse(read(file)).Scanner as Record<string, string>;
-      for (const key of ["sfCopiesOf", "sfCopiesTitle", "sfCopiesOne", "sfCopiesMany", "sfCopyBought", "sfDoneNoteCollection", "sfSellPicked", "sfSealedLeftOut", "sfAllListed"]) {
+      for (const key of ["sfCopiesOf", "sfCopiesTitle", "sfCopiesOne", "sfCopiesMany", "sfCopyBought", "sfDoneNoteCollection", "sfSellPicked", "sfAllListed", "sfCondSealed_SEALED", "sfCondSealed_NEAR_MINT", "sfCondSealed_GOOD", "sfShippingSealed", "sfShipSealedKicker", "sfHowKickerMixed", "sfHowTogetherSubMixed", "sfGroupsHintMixed", "sfListingGroupMixed", "sfGroupNameMixed", "sfDescGroupHeadMixed"]) {
         expect(scanner[key], `${file}: ${key}`).toBeTruthy();
       }
     }

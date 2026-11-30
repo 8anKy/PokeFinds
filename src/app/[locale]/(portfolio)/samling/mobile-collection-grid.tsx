@@ -319,19 +319,17 @@ export function MobileCollectionGrid({
   }, []);
 
   /**
-   * Öppnar nya säljflödet med korten. ⛔ Bara LÖSA KORT: förseglade produkter har egna skickord
-   * och väger mer (egen frakt) — de är inte ritade i flödet och säljs i gamla arket tills vidare.
-   * Ett kort vars alla exemplar redan ligger ute på Tradera går inte att annonsera igen.
+   * Öppnar nya säljflödet med det markerade — kort OCH förseglade produkter (flödet ger de
+   * förseglade egna skickord och en egen, tyngre frakt). Det som redan ligger ute på Tradera i
+   * alla sina exemplar går inte att annonsera igen och lämnas utanför.
    */
   const startSell = useCallback(
     (items: SellItem[]) => {
-      const cards = items.filter((it) => it.isSingle);
-      const free = cards.filter((it) => !it.copies?.length || it.copies.some((c) => !c.listed));
+      const free = items.filter((it) => !it.copies?.length || it.copies.some((c) => !c.listed));
       if (free.length === 0) {
-        toast({ title: cards.length === 0 ? ts("sfSealedLeftOut") : ts("sfAllListed") });
+        toast({ title: ts("sfAllListed") });
         return;
       }
-      if (cards.length < items.length) toast({ title: ts("sfSealedLeftOut") });
       setSellItems(free);
       setSellOpen(true);
     },
@@ -992,7 +990,7 @@ export function MobileCollectionGrid({
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  {sellFlow && r.cardId != null ? (
+                  {sellFlow ? (
                     <>
                       {/* Flödet är ritat för telefonen; på bred skärm ligger gamla arket kvar tills det ritats. */}
                       <Button size="sm" variant="secondary" className="w-full lg:hidden" onClick={() => startSell([toSellItem(sellLot, sellLots ?? [r])])}>
