@@ -276,8 +276,41 @@ table td,
   from { transform: translate3d(100%, 0, 0); }
   to   { transform: translate3d(0, 0, 0); }
 }
-.overlay-in {
+/* Tre animationer som startar i samma bildruta (product-overlay.tsx sätter attributen):
+   produkten, kopian av sidan under och nedtoningen. Kopian och nedtoningen har bara ett
+   "from" — de landar i sitt inline-viloläge (lib/page-motion: en fjärdedel åt vänster,
+   nedtonad), så talen bor på ETT ställe. Tid/kurva = PAGE_ENTER_DURATION_MS/PAGE_MOTION_EASING. */
+@keyframes underlay-in {
+  from { transform: translate3d(0, 0, 0); }
+}
+@keyframes underlay-dim-in {
+  from { opacity: 0; }
+}
+[data-page-enter="panel"] {
   animation: overlay-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+[data-page-enter="under"] {
+  animation: underlay-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+[data-page-enter="dim"] {
+  animation: underlay-dim-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* KOPIAN AV SIDAN UNDER ÄR EN STILLBILD (svepet, alla ställen). Inget i den får röra sig,
+   blurra eller ligga på eget lager: varje sådant element är en yta till som telefonen måste
+   sätta ihop för varje bildruta medan kopian flyttas. Animationer hoppar till sitt slutläge
+   (inte `none` — en inglidning som börjar osynlig hade annars blivit kvar osynlig). */
+[data-swipe-back-underlay] *,
+[data-swipe-back-underlay] *::before,
+[data-swipe-back-underlay] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  animation-fill-mode: both !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  will-change: auto !important;
 }
 
 /* ---------------------------------------------------------------------------

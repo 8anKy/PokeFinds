@@ -150,3 +150,23 @@ paths:
   riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
   under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
   `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.
+- **SVEPETS FLYT (2026-11-30, ägaren: "a little laggy and low fps" Utforska → produkt → tillbaka; han BAD om passet)**.
+  Utseendet är oförändrat (samma parallax, rundad kant, oskärpa); det som ändrades är arbetet bakom. ⛔ Håll kvar:
+  (1) **Kopian tar bara med det som syns** (`cloneVisible` i `route-swipe-snapshot.tsx`): kort/rader utanför skärmen
+  blir tomma ytor i samma storlek — 5–10× färre element (setsida 4 525 → ~450). ⛔ Bara barn i RUTNÄT/FLEX får bytas:
+  i blockflöde faller ett barns marginaler igenom föräldern (`SubpageHeader`s `-mt-6 mb-4`) och en tom yta flyttar
+  resten 8 px. Domen tas per element, aldrig på föräldern (helsidesvyer är `fixed` i en förälder utan höjd).
+  (2) **Kopian minns rullägen** (`data-swipe-scroll-top/left` → `restoreUnderlayScroll`) och läggs ut med `top`, aldrig
+  transform (`mountShellCopy`) — förut visade kopian av en rullad helsidesvy (setsida, tråd) FEL läge och hoppade när
+  svepet var klart. (3) **Kopian är en stillbild** (`[data-swipe-back-underlay] *` i globals.css): ingen animation,
+  övergång, oskärpa eller eget lager inuti. (4) **Produktvyn**: kopian ligger färdigritad hela tiden produkten är
+  öppen (förut lades den ut + ritades vid VARJE touchstart, även en rullning); inglidningen = tre CSS-animationer i
+  samma bildruta (`data-page-enter`: produkt, kopia, nedtoning) i stället för en JS-startad övergång två rutor senare;
+  ingen React-omritning av produkten när animationen landar. ⛔ Inget arbete i touchstart. (5) **Svepet räknas från
+  riktningslåset** (`startX = t.clientX` vid låset; produktvyn, SwipeBack, skannern) — förut stod vyn still 8–10 px
+  och hoppade ikapp fingret. (6) **Jämn radie på framkanten** (`roundLeadingEdge` i page-motion; olika hörn = mask per
+  bildruta i iOS), nedtoningen på eget lager. Vaktat av `tests/unit/swipe-underlay.test.ts`.
+  Prov: `work/autoscan/clone-fidelity.mjs` (kopian mot den riktiga sidan, bildpunkt för bildpunkt, mot scoutr.se —
+  ≤ 0,03 % på Utforska/Set/setsida/guider) + `clone-debug.mjs` (var i trädet en avvikelse börjar).
+  ⛔ Datorns webbläsare kan inte mäta telefonens kostnad (240 fps och noll ommålning redan FÖRE passet) — domen är
+  ägarens telefon. Inte gjort (kräver hans ord): stänga av flikradens oskärpa under svepet.
