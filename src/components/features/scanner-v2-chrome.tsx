@@ -16,6 +16,7 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { shouldCloseSheet } from "@/lib/sheet-drag";
 import { ScanModeWords, ScanSessionPanel, ScanStatusLine, type V2Scan } from "@/components/features/scanner-v2";
 
@@ -291,9 +292,29 @@ export function ScanBinderBody(props: { binders: Array<{ id: string; name: strin
  * körs av kompositorn även medan sidan är upptagen med att montera arkets innehåll (köpknappen, priserna) — en
  * övergång som väntar på nästa bildruta hackar just då. Nedglidningen är en övergång på 0,3 s, som panelens.
  */
-export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean; /** Arket ritar sitt eget huvud (kortarket): rubriken bara för skärmläsare. */ hideTitle?: boolean }) {
+export function V2Sheet(props: { open: boolean; title: string; closeLabel: string; onClose: () => void; children: ReactNode; kicker?: string; /** Högt ark (sökningen): fältet ska ligga över tangentbordet. */ tall?: boolean; /** Arket ritar sitt eget huvud (kortarket): rubriken bara för skärmläsare. */ hideTitle?: boolean; /** Arket har textfält: det glider upp ovanför tangentbordet (säljflödets pris, text, egen frakt). */ keyboardLift?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // TANGENTBORDET LÄGGS OVANPÅ WEBBVYN i appen (Keyboard resize: none) — utan lyftet hamnar arkets
+  // fält bakom det (ägaren 2026-11-30: annonstexten gick inte att se medan man skrev). Hela arket
+  // glider upp lika mycket som tangentbordet är högt, i arkets egen kurva, och kapas mot skärmens
+  // överkant så att huvudet aldrig åker ut. ⛔ Lyftet sitter på ett HÖLJE runt panelen: panelens egen
+  // transform ägs av uppglidningen och draget.
+  const kb = useKeyboardHeight(!!props.keyboardLift && props.open);
+  useEffect(() => {
+    if (kb <= 0) return;
+    // När arket landat: fältet man skriver i ska synas i arkets rullyta (ett kapat ark rullar).
+    const id = window.setTimeout(() => {
+      const field = document.activeElement;
+      const scroller = scrollRef.current;
+      if (!(field instanceof HTMLElement) || !scroller || !scroller.contains(field)) return;
+      const f = field.getBoundingClientRect();
+      const s = scroller.getBoundingClientRect();
+      if (f.bottom > s.bottom - 12) scroller.scrollTop += f.bottom - s.bottom + 12;
+      else if (f.top < s.top + 12) scroller.scrollTop -= s.top + 12 - f.top;
+    }, 320);
+    return () => window.clearTimeout(id);
+  }, [kb]);
   // Ryms innehållet utan att rulla får webbläsaren inte börja panorera lodrätt själv — då äger fingret arket
   // från första pixeln och draget följer mjukt (sidled släpps igenom för svepraden). Rullar det: som vanligt.
   useEffect(() => {
@@ -320,7 +341,12 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
       panel.style.transform = "";
       panel.style.animation = "";
     }
-    if (!props.open) setEntered(false);
+    if (!props.open) {
+      setEntered(false);
+      // Stängt ark = tangentbordet ned: arket ligger kvar i sidan, så fältet hade annars behållit fokus.
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && panel?.contains(field)) field.blur();
+    }
   }, [props.open]);
   useEffect(() => {
     const panel = panelRef.current;
@@ -401,6 +427,10 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
         className={cn("absolute inset-0 z-[50] h-full w-full bg-black/55 transition-opacity duration-300", props.open ? "opacity-100" : "pointer-events-none opacity-0")}
       />
       <div
+        className="pointer-events-none absolute inset-0 z-[51] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        style={kb > 0 ? { transform: `translate3d(0, ${-kb}px, 0)` } : undefined}
+      >
+      <div
         ref={panelRef}
         data-drag-surface
         role="dialog"
@@ -412,21 +442,24 @@ export function V2Sheet(props: { open: boolean; title: string; closeLabel: strin
         }}
         className={cn(
           props.tall ? "h-[92%]" : "max-h-[92%]",
-          "absolute inset-x-0 bottom-0 z-[51] flex flex-col rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] pt-2.5 text-ink",
+          "absolute inset-x-0 bottom-0 flex flex-col rounded-t-[28px] border-t border-white/[0.12] bg-[#121214] pt-2.5 text-ink",
           "will-change-transform",
           props.open
-            ? !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"
+            ? ["pointer-events-auto", !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"]
             : "pointer-events-none translate-y-[101%] transition-transform duration-300 ease-in"
         )}
+        // Lyft över tangentbordet: arket får aldrig bli högre än ytan som är kvar ovanför det.
+        style={kb > 0 ? { [props.tall ? "height" : "maxHeight"]: `calc(100% - ${kb}px - env(safe-area-inset-top) - 12px)` } : undefined}
       >
         <button type="button" aria-label={props.closeLabel} tabIndex={props.open ? 0 : -1} onClick={props.onClose} className="mx-auto mb-1 flex h-7 w-[120px] shrink-0 touch-none items-center justify-center">
           <span className="h-[5px] w-[38px] rounded-full bg-white/[0.28]" />
         </button>
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2.125rem,env(safe-area-inset-bottom))] [scrollbar-width:none]">
+        <div ref={scrollRef} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-width:none]", kb > 0 ? "pb-4" : "pb-[max(2.125rem,env(safe-area-inset-bottom))]")}>
           {props.kicker && <div className="text-[13px] text-ink-muted">{props.kicker}</div>}
           {!props.hideTitle && <div className="text-[22px] font-bold tracking-tight">{props.title}</div>}
           <div className={props.hideTitle ? "mt-1" : "mt-3"}>{props.children}</div>
         </div>
+      </div>
       </div>
     </>
   );

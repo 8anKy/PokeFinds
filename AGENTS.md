@@ -212,8 +212,10 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 - **NYA SÄLJFLÖDET (TRADERA) ÄR SLÄPPT FÖR ALLA SEDAN 2026-11-30 (ägarbeslut)**: `FEATURE_SELL_FLOW_PUBLIC=1` i Railway
   (ta bort variabeln = gamla säljarket tillbaka). "Sälj på Tradera" i skannerns granskning → var för sig / tillsammans /
   blanda → listan → alla annonser läggs upp i tur och ordning (`scanner-v2-sell.tsx`, `lib/sell-flow.ts`, `lib/tradera-group.ts`).
-  ⚠️ Provat bara mot mockad Tradera vid släppet — första riktiga annonserna ska läsas. Kvar: "Till salu"-märkning i
-  granskningen, samma flöde från Samlingen. Regler: `.claude/rules/scanner.md` sist.
+  ⚠️ Provat bara mot mockad Tradera vid släppet — första riktiga annonserna ska läsas. **Samma flöde från Samlingen sedan
+  samma dag** ("Sälj" på ett kort, "Sälj N på Tradera" i väljläget, "Vilka exemplar?" för kort man äger flera av); förseglade
+  produkter och bred skärm har gamla arket kvar. Arken med textfält glider upp över tangentbordet (`V2Sheet keyboardLift`).
+  Kvar: "Till salu"-märkning i skannerns granskning. Regler: `.claude/rules/scanner.md` sist.
 - **SVEPET MELLAN SIDOR FINSLIPAT 2026-11-30** (ägaren bad om det): samma utseende, mindre arbete — kopian av sidan under
   tar bara med det som syns, ligger färdigritad under produktvyn, inglidningen är CSS-animationer, svepet börjar utan hopp.
   ⛔ Reglerna (sex punkter + prov) står i `.claude/rules/ui-shell.md` "SVEPETS FLYT"; vaktat av `swipe-underlay.test.ts`.

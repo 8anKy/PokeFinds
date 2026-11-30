@@ -12,6 +12,10 @@
  * Bakåt är ALLTID ett steg (pilen eller ett svep från vänsterkanten): listan →
  * "Vilka säljs ihop?" → granskningen. Det man ställt in ligger kvar på vägen.
  *
+ * SAMMA FLÖDE FRÅN SAMLINGEN (`source="collection"`, tavlorna S1–S4, 2026-11-30): korten finns
+ * redan som poster och har inget foto ("Ta bild" tills annonsen har ett), och ett kort man äger
+ * flera av får ordet "1 av 3 ex" → arket "Vilka exemplar?" (flera bockade = EN annons, "2 × Eevee").
+ *
  * ⛔ INGENTING LÄGGS I SAMLINGEN AV ATT MAN TITTAR. Posten skapas per kort när annonsen
  * faktiskt läggs upp (`ensureCollectionItemId`), precis som i gamla säljarket.
  * ⛔ Den rena delen (vilka kort hör till vilken annons) bor i lib/sell-flow.ts och är
@@ -34,7 +38,8 @@ import { apiFetch } from "@/lib/client-api";
 import { hapticImpact, hapticTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { V2Sheet } from "@/components/features/scanner-v2-chrome";
-import { dataUrlToBlob, readAsDataUrl, type SellItem } from "@/components/features/sell-sheet";
+import { dataUrlToBlob, readAsDataUrl, type SellCopy, type SellItem } from "@/components/features/sell-sheet";
+import { formatDate } from "@/lib/format";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import {
   AUCTION_DURATIONS,
@@ -135,8 +140,10 @@ interface Draft {
   text: string | null;
   ship: ShipSel | null;
   aiNote: string | null;
+  /** Vilka EXEMPLAR annonsen gäller (nycklar ur kortets `copies`); tom när kortet bara finns i ett. */
+  copies: string[];
 }
-type Sub = { name: "pris" | "skick" | "bilder" | "frakt" | "text" | "mer"; id: string | null };
+type Sub = { name: "pris" | "skick" | "bilder" | "frakt" | "text" | "mer" | "ex"; id: string | null };
 
 const Chevron = ({ size = 18 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={sx("flex: none; fill: none; stroke: #a1a1aa; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round")}>
@@ -334,6 +341,8 @@ export function ScanSellFlow(props: {
   onListed: (keys: string[]) => void;
   /** Communityn syns för användaren ⇒ "Lägg också upp i Köp, sälj & byt" går att slå på. */
   communityV2: boolean;
+  /** Varifrån korten kommer: skannerns bricka (standard) eller poster som redan ligger i samlingen. */
+  source?: "scanner" | "collection";
 }) {
   const t = useTranslations("Scanner");
   const tc = useTranslations("Collection");
@@ -440,10 +449,19 @@ export function ScanSellFlow(props: {
 
   // ---- en annons ----
   const cardsOf = useCallback((l: SellListing) => l.keys.map((k) => itemOf.get(k)).filter((c): c is SellItem => !!c), [itemOf]);
+  /** Exemplaren att välja bland: bara en annons med ETT kort som användaren äger flera av. */
+  const copiesOf = useCallback(
+    (l: SellListing): SellCopy[] | null => {
+      const cards = cardsOf(l);
+      return cards.length === 1 && (cards[0].copies?.length ?? 0) > 1 ? cards[0].copies! : null;
+    },
+    [cardsOf]
+  );
   const defaultDraft = useCallback(
     (l: SellListing): Draft => {
       const cards = cardsOf(l);
       const value = listingValueKr(cards.map((c) => c.estimatedValue));
+      const own = copiesOf(l);
       return {
         price: value != null ? String(value) : "",
         base: value,
@@ -457,14 +475,16 @@ export function ScanSellFlow(props: {
         text: null,
         ship: null,
         aiNote: null,
+        // Förvalt: det första exemplaret som inte redan ligger ute (äldsta köpet först).
+        copies: own ? [(own.find((c) => !c.listed) ?? own[0]).key] : [],
       };
     },
-    [cardsOf]
+    [cardsOf, copiesOf]
   );
   const listingById = useMemo(() => new Map(queue.map((l) => [l.id, l])), [queue]);
   const draftOf = (id: string): Draft => {
     const l = listingById.get(id);
-    return drafts[id] ?? (l ? defaultDraft(l) : { price: "", base: null, step: null, type: "BUY_NOW", days: DEFAULT_AUCTION_DURATION, cond: "NEAR_MINT", co: "", grade: "", images: [], text: null, ship: null, aiNote: null });
+    return drafts[id] ?? (l ? defaultDraft(l) : { price: "", base: null, step: null, type: "BUY_NOW", days: DEFAULT_AUCTION_DURATION, cond: "NEAR_MINT", co: "", grade: "", images: [], text: null, ship: null, aiNote: null, copies: [] });
   };
   const patchDraft = (id: string, patch: Partial<Draft>) => setDrafts((prev) => ({ ...prev, [id]: { ...draftOfRef.current(id), ...prev[id], ...patch } }));
   const draftOfRef = useRef(draftOf);
@@ -472,9 +492,31 @@ export function ScanSellFlow(props: {
 
   const condLabel = (c: string) => (c in CONDITION_LABELS ? tCond(c) : c);
   const langLabel = (l: string) => (l in LANGUAGE_LABELS ? tLang(l) : l);
+  /** Hur många exemplar annonsen säljer (1 utom när flera är bockade i "Vilka exemplar?"). */
+  const countOf = (l: SellListing) => (copiesOf(l) ? Math.max(1, draftOf(l.id).copies.length) : 1);
+  /** Marknadsvärdet för det annonsen säljer, i kronor. */
+  const marketKr = (l: SellListing) => {
+    const value = listingValueKr(cardsOf(l).map((c) => c.estimatedValue));
+    return value != null ? value * countOf(l) : null;
+  };
   const nameOf = (l: SellListing) => {
     const cards = cardsOf(l);
-    return cards.length > 1 ? t("sfGroupName", { count: cards.length }) : (cards[0]?.name ?? "");
+    if (cards.length > 1) return t("sfGroupName", { count: cards.length });
+    const count = countOf(l);
+    return `${count > 1 ? `${count} × ` : ""}${cards[0]?.name ?? ""}`;
+  };
+  /** Bocka i/ur ett exemplar: priset följer antalet (två exemplar = dubbla priset), minst ett är kvar. */
+  const toggleCopy = (id: string, key: string) => {
+    const d = draftOf(id);
+    const sel = d.copies.includes(key) ? d.copies.filter((k) => k !== key) : [...d.copies, key];
+    if (sel.length === 0) return;
+    const was = Math.max(1, d.copies.length);
+    const price = Math.round(Number(d.price)) || 0;
+    patchDraft(id, {
+      copies: sel,
+      ...(price > 0 ? { price: String(Math.max(1, Math.round((price / was) * sel.length))) } : {}),
+      base: d.base != null ? Math.round((d.base / was) * sel.length) : null,
+    });
   };
   const subLineOf = (l: SellListing) => {
     const cards = cardsOf(l);
@@ -498,8 +540,9 @@ export function ScanSellFlow(props: {
     }
     const c = cards[0];
     if (!c) return "";
+    const count = countOf(l);
     return [
-      `${c.name}${c.setName ? `, ${c.setName}` : ""}`,
+      `${count > 1 ? `${count} × ` : ""}${c.name}${c.setName ? `, ${c.setName}` : ""}`,
       grading ? t("sfDescGrading", { grading }) : null,
       t("sfDescCond", { condition: condLabel(d.cond) }),
       t("sfDescLang", { language: langLabel(c.language) }),
@@ -685,17 +728,32 @@ export function ScanSellFlow(props: {
     const d = draftOf(l.id);
     const cards = cardsOf(l);
     const ids: string[] = [];
-    for (const c of cards) {
-      const id = c.collectionItemId ?? (c.ensureCollectionItemId ? await c.ensureCollectionItemId() : null);
-      if (!id) throw new Error(t("sfErrFailed"));
-      ids.push(id);
+    // Flera exemplar av SAMMA kort i en annons: posterna + antal ur var och en (servern delar ut dem).
+    let sameCard: { collectionItemId: string; quantity: number }[] | null = null;
+    const own = copiesOf(l);
+    if (own) {
+      const chosen = own.filter((c) => d.copies.includes(c.key) && !c.listed);
+      if (chosen.length === 0) throw new Error(t("sfErrFailed"));
+      ids.push(chosen[0].collectionItemId);
+      if (chosen.length > 1) {
+        const per = new Map<string, number>();
+        for (const c of chosen) per.set(c.collectionItemId, (per.get(c.collectionItemId) ?? 0) + 1);
+        sameCard = [...per].map(([collectionItemId, quantity]) => ({ collectionItemId, quantity }));
+      }
+    } else {
+      for (const c of cards) {
+        // Samlingen: exemplaret som inte redan ligger ute. Skannern: posten skapas först nu.
+        const id = c.copies?.find((x) => !x.listed)?.collectionItemId ?? c.collectionItemId ?? (c.ensureCollectionItemId ? await c.ensureCollectionItemId() : null);
+        if (!id) throw new Error(t("sfErrFailed"));
+        ids.push(id);
+      }
     }
     const priceKr = Math.round(Number(d.price));
     const { url } = await apiFetch<{ url: string }>("/api/tradera/sell", {
       method: "POST",
       body: {
         collectionItemId: ids[0],
-        ...(ids.length > 1 ? { copies: ids.map((id) => ({ collectionItemId: id, quantity: 1 })), group: true } : {}),
+        ...(sameCard ? { copies: sameCard } : ids.length > 1 ? { copies: ids.map((id) => ({ collectionItemId: id, quantity: 1 })), group: true } : {}),
         listingType: d.type,
         ...(d.type === "AUCTION" ? { startPriceKr: priceKr, durationDays: d.days } : { priceKr }),
         shippingOptions: shipPayload(d.ship ?? shared),
@@ -793,7 +851,7 @@ export function ScanSellFlow(props: {
   const subId = sub?.id ?? null;
   const subListing = subId ? listingById.get(subId) : undefined;
   const subDraft = subId ? draftOf(subId) : null;
-  const subTitle = sub ? { pris: t("sfPriceTitle"), skick: t("sfCondTitle"), bilder: t("sfPhotosTitle"), frakt: t("sfShipTitle"), text: t("sfTextTitle"), mer: t("sfMoreTitle") }[sub.name] : "";
+  const subTitle = sub ? { pris: t("sfPriceTitle"), skick: t("sfCondTitle"), bilder: t("sfPhotosTitle"), frakt: t("sfShipTitle"), text: t("sfTextTitle"), mer: t("sfMoreTitle"), ex: t("sfCopiesTitle") }[sub.name] : "";
 
   // Fraktarket: den gemensamma frakten, eller EN annons egen.
   const shipId = sub?.name === "frakt" ? subId : null;
@@ -1019,6 +1077,11 @@ export function ScanSellFlow(props: {
                       <button type="button" onClick={() => openSub("bilder", l.id)} style={noPhoto ? { ...wordStyle, fontWeight: 700, color: "#fafafa" } : wordStyle}>
                         {noPhoto ? t("sfTakePhoto") : t("sfPhotos", { count: d.images.length })}
                       </button>
+                      {copiesOf(l) && !up && (
+                        <button type="button" onClick={() => openSub("ex", l.id)} style={wordStyle}>
+                          {t("sfCopiesOf", { count: countOf(l), total: copiesOf(l)!.length })}
+                        </button>
+                      )}
                       <button type="button" onClick={() => openSub("text", l.id)} style={wordStyle}>
                         {t("sfText")}
                       </button>
@@ -1073,6 +1136,7 @@ export function ScanSellFlow(props: {
         open={open && subOpen && !!sub}
         title={subTitle}
         closeLabel={t("sfDone")}
+        keyboardLift
         onClose={() => setSubOpen(false)}
         kicker={sub?.name === "frakt" && !subId ? t("sfShipAllKicker") : sub?.name === "mer" ? t("sfTitle") : subListing ? nameOf(subListing) : undefined}
       >
@@ -1100,7 +1164,7 @@ export function ScanSellFlow(props: {
                     onChange={(e) => {
                       const v = digits(e.target.value, 6);
                       const n = Number(v) || 0;
-                      patchDraft(subId, { price: v, step: null, base: n > 0 ? n : listingValueKr(cardsOf(subListing).map((c) => c.estimatedValue)) });
+                      patchDraft(subId, { price: v, step: null, base: n > 0 ? n : marketKr(subListing) });
                     }}
                     style={{ ...sx("height: 52px; padding: 0; background: none; border: 0; outline: none; color: inherit; font: inherit; font-size: 40px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums"), width: Math.max(1, subDraft.price.length) * 24 + 6 }}
                   />
@@ -1108,7 +1172,7 @@ export function ScanSellFlow(props: {
                 </span>
               </label>
               {(() => {
-                const market = listingValueKr(cardsOf(subListing).map((c) => c.estimatedValue));
+                const market = marketKr(subListing);
                 if (market == null) return null;
                 const on = subDraft.step === 0;
                 return (
@@ -1296,6 +1360,29 @@ export function ScanSellFlow(props: {
           />
         )}
 
+        {sub?.name === "ex" && subId && subDraft && subListing && (
+          <div>
+            <div style={sx("font-size: 13px; color: #a1a1aa")}>{subDraft.copies.length > 1 ? t("sfCopiesMany", { count: subDraft.copies.length }) : t("sfCopiesOne")}</div>
+            <div style={sx("margin-top: 8px; border-top: 1px solid #232327")}>
+              {(copiesOf(subListing) ?? []).map((c) => {
+                const on = subDraft.copies.includes(c.key);
+                const date = c.purchaseDate ?? c.addedAt;
+                return (
+                  <button key={c.key} type="button" aria-pressed={on} disabled={c.listed} onClick={() => toggleCopy(subId, c.key)} style={{ ...sx("width: 100%; min-height: 62px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #232327; text-align: left"), opacity: c.listed ? 0.4 : 1 }}>
+                    <Tick on={on} />
+                    <span style={sx("flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px")}>
+                      {/* Saknat pris är "inget inköpspris", ALDRIG 0 kr. */}
+                      <span style={sx("font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums")}>{c.purchasePrice != null ? t("sfCopyBought", { price: kr(Math.round(c.purchasePrice / 100)) }) : tc("sellLotNoPrice")}</span>
+                      {date && <span style={sx("font-size: 13px; color: #a1a1aa")}>{c.purchaseDate ? formatDate(date, locale) : tc("sellLotAdded", { date: formatDate(date, locale) })}</span>}
+                    </span>
+                    {c.listed && <span style={sx("flex: none; font-size: 14px; color: #a1a1aa")}>{tc("sellCopyListed")}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {sub?.name === "mer" && (
           <div>
             {props.communityV2 && <Switch label={t("sfForum")} on={forum} onTap={() => setForum((v) => !v)} />}
@@ -1351,7 +1438,7 @@ export function ScanSellFlow(props: {
               {" · "}
               {doneAuctions === 0 ? t("sfBuyNow") : doneAuctions === doneKeys.length ? t("sfAuction") : t("sfDoneMixed", { buy: doneKeys.length - doneAuctions, auction: doneAuctions })}
             </div>
-            <div style={sx("font-size: 14px; line-height: 1.45; color: #a1a1aa; margin-top: 12px")}>{t("sfDoneNote")}</div>
+            <div style={sx("font-size: 14px; line-height: 1.45; color: #a1a1aa; margin-top: 12px")}>{props.source === "collection" ? t("sfDoneNoteCollection") : t("sfDoneNote")}</div>
           </div>
           <div style={sx("position: absolute; left: 20px; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 34px)")}>
             <button type="button" onClick={closeAll} style={sx("width: 100%; height: 54px; border-radius: 27px; font-size: 16px; font-weight: 600; background: #fafafa; color: #0a0a0b")}>
