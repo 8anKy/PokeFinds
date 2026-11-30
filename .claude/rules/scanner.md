@@ -712,8 +712,18 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   inget foto ⇒ "Ta bild", "N saknar bild", uppläggning nekas (S2); ett kort man äger flera av får ordet "1 av 3 ex" ⇒ arket
   "Vilka exemplar?" (köppris + datum per exemplar, utlagda gråa och låsta, flera bockade = EN annons "2 × Eevee", priset följer
   antalet; servern får `copies` UTAN `group`). Spaken är densamma (`previewAllowedFor("SELL_FLOW")` i samlingssidan).
-  ⛔ Bara LÖSA KORT: förseglade produkter (egna skickord, tyngre frakt) är inte ritade och säljs i gamla arket; bred skärm (lg)
-  har också gamla arket. ⛔ Ett kort vars alla exemplar ligger ute går inte in i flödet.
+  Bred skärm (lg) har gamla arket kvar (flödet är ritat för telefonen). ⛔ Det som ligger ute i ALLA sina exemplar går inte in i flödet.
+  **FÖRSEGLADE PRODUKTER I FLÖDET (2026-11-30, ägaren: "yes i want one for the sealed products aswell"; inte ritat på canvas —
+  byggt efter gamla arkets regler)**: en annons med en förseglad produkt i (`isSealed`) har EGNA skickord (Förseglad · Öppnad, som ny ·
+  Öppnad, använd; `sfCondSealed_*`, samma nycklar som korten men annan betydelse), ingen AI-/graderingsdel, och en EGEN gemensam frakt:
+  `sharedSealed` ur `/api/tradera/shipping-options?single=0`, förvald vikt 1 kg (`SEALED_DEFAULT_KG`, som gamla arket). Listan visar
+  raden "Frakt" för korten och "Förseglat" för produkterna (bara de som behövs); fraktarket har tre lägen (kortens · `SEALED_SCOPE` ·
+  en annons egen). ⛔ Kortens brevfrakt får aldrig gälla en ask — `baseShipOf(l)` är enda vägen till en annons standardfrakt.
+  En grupp med en produkt i heter "N objekt" (inte "kort") i flödet OCH i Traderas rubrik (`groupListingTitle(…, "objekt")`).
+  **SIDAN UNDER FLÖDET FLYTTAS (samma dag, ägaren: svepet tillbaka till Samlingen var inte "the swiping feature")**: från Samlingen tar
+  flödet en kopia av sidan (`cloneSwipeShell`), lägger den i body på z-39 (under flikraden) och låter den ligga en fjärdedel åt vänster
+  medan en sida ligger över; kant-svepet flyttar kopian tillbaka. ⛔ Aldrig den riktiga sidan. I skannern finns ingen kopia (bara
+  nedtoning, som förut). Flödet öppnas en bildruta efter montering (`armed`) så att sidorna glider in även första gången.
   **ARKEN GLIDER UPP ÖVER TANGENTBORDET (2026-11-30, ägaren: annonstexten syntes inte medan man skrev)**: `V2Sheet keyboardLift`
   — ett hölje runt panelen flyttas tangentbordets höjd (`useKeyboardHeight`, appens brygga), arket kapas mot skärmens överkant,
   fältet rullas fram, och fokus släpps när arket stängs. ⛔ Lyftet sitter på HÖLJET: panelens transform ägs av uppglidningen och draget.

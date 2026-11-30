@@ -32,6 +32,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/client-api";
@@ -62,7 +63,8 @@ import {
 import { optionsForPackage, type ShippingOption } from "@/lib/tradera-shipping";
 import { CONDITION_LABELS, LANGUAGE_LABELS } from "@/lib/collection-labels";
 import { EDGE_ZONE_PX, resolveBackSwipe } from "@/lib/swipe-gesture";
-import { pageMotionTransition, swipeSettleDuration, underlayDimOpacity, underlayShiftPercent } from "@/lib/page-motion";
+import { pageMotionTransition, restoreUnderlayScroll, swipeSettleDuration, underlayDimOpacity, underlayShiftPercent } from "@/lib/page-motion";
+import { cloneSwipeShell, mountShellCopy } from "@/components/layout/route-swipe-snapshot";
 import {
   listingId,
   listingValueKr,
@@ -113,6 +115,13 @@ const spaceNum = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ")
 const kr = (n: number) => `${spaceNum(n)} kr`;
 const digits = (v: string, max: number) => v.replace(/[^0-9]/g, "").slice(0, max);
 const shipKey = (o: { productId: number; providerId: number }) => `${o.providerId}:${o.productId}`;
+/** Fraktarkets "gäller alla förseglade produkter" — ett eget val bredvid kortens gemensamma frakt. */
+const SEALED_SCOPE = "@sealed";
+/** En förseglad produkt (ask, box) väger aldrig som ett brev: förvald vikt i kg, som i gamla säljarket. */
+const SEALED_DEFAULT_KG = 1;
+const isSealedItem = (it: SellItem | undefined) => it?.isSingle === false;
+/** Kort fyller sin ruta; en produktbild (ask, box) visas hel. */
+const fitOf = (it: SellItem | undefined): "cover" | "contain" => (isSealedItem(it) ? "contain" : "cover");
 
 interface ShippingSpan {
   weightKg: number;
@@ -279,6 +288,10 @@ function usePageSwipeBack(
         }
         axis = "x";
         setTransition("none");
+        // Svepet räknas härifrån, så sidan inte står still och hoppar ikapp fingret (ui-shell: SVEPETS FLYT).
+        startX = e.touches[0].clientX;
+        e.preventDefault();
+        return;
       }
       e.preventDefault();
       dx = Math.max(0, mx);
@@ -349,7 +362,21 @@ export function ScanSellFlow(props: {
   const tCond = useTranslations("Condition");
   const tLang = useTranslations("Language");
   const locale = useLocale();
-  const { items, open } = props;
+  const { items } = props;
+  // Monteras flödet redan öppet (Samlingen laddar det först vid tryck) hade sidorna stått på plats
+  // direkt, utan att glida in. Det öppnas därför en bildruta EFTER att det ritats stängt.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => setArmed(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, []);
+  const open = props.open && armed;
   const itemOf = useMemo(() => new Map(items.map((it) => [it.key, it])), [items]);
   const valueOf = useCallback((key: string) => itemOf.get(key)?.estimatedValue ?? null, [itemOf]);
 
@@ -364,6 +391,10 @@ export function ScanSellFlow(props: {
   // ---- gemensamt för alla annonser ----
   const [spans, setSpans] = useState<ShippingSpan[]>([]);
   const [shared, setShared] = useState<ShipSel>({ picks: [], own: false, ownKr: "20", weightKg: null, pkg: DEFAULT_PACKAGE_SIZE });
+  // Förseglade produkter delar en EGEN frakt (tyngre) — kortens brevfrakt gäller aldrig en ask.
+  const [sealedSpans, setSealedSpans] = useState<ShippingSpan[]>([]);
+  const [sharedSealed, setSharedSealed] = useState<ShipSel>({ picks: [], own: false, ownKr: "79", weightKg: null, pkg: DEFAULT_PACKAGE_SIZE });
+  const anySealed = items.some(isSealedItem);
   const [showWeights, setShowWeights] = useState(false);
   const [vatOn, setVatOn] = useState(false);
   const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
@@ -389,13 +420,45 @@ export function ScanSellFlow(props: {
   const listRef = useRef<HTMLDivElement>(null);
   const baseDimRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLImageElement>(null);
-  const noneRef = useRef<HTMLDivElement>(null);
+  /**
+   * SIDAN UNDER (Samlingen): en kopia av sidan man stod på, som i resten av appen — den ligger en
+   * fjärdedel åt vänster medan en sida ligger över den och följer med tillbaka i svepet. Kopian
+   * ligger UNDER flikraden (z-39), så flikarna står still precis som under produktvyn. I skannern
+   * finns ingen kopia (elementet är dolt) och sidan under tonas bara.
+   */
+  const underRef = useRef<HTMLDivElement>(null);
+  const underTimer = useRef<number | undefined>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
   const say = useCallback((msg: string) => {
     window.clearTimeout(toastTimer.current);
     setToast(msg);
     toastTimer.current = window.setTimeout(() => setToast(null), 2200);
   }, []);
+
+  useEffect(() => {
+    const under = underRef.current;
+    if (!under) return;
+    window.clearTimeout(underTimer.current);
+    if (!open) {
+      // Kvar tills sidan ovanpå glidit ut; sedan bort (den riktiga sidan står redan exakt där).
+      underTimer.current = window.setTimeout(() => {
+        under.style.display = "none";
+        under.replaceChildren();
+      }, 440);
+      return;
+    }
+    if (props.source !== "collection") return;
+    const copy = cloneSwipeShell();
+    if (!copy) return;
+    under.replaceChildren();
+    mountShellCopy(under, copy.shell, copy.top);
+    under.style.display = "block";
+    restoreUnderlayScroll(under);
+    // Utlagd FÖRE Reacts nästa rendering: glidningen åt vänster måste ha ett läge att börja från.
+    void under.offsetWidth;
+    // ⛔ Bara `open`: kopian tas en gång, när flödet öppnas över sidan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Flödet öppnas: börja om från frågan (eller direkt i listan när det bara är ett kort).
   useEffect(() => {
@@ -446,6 +509,24 @@ export function ScanSellFlow(props: {
       alive = false;
     };
   }, [open, spans.length]);
+  useEffect(() => {
+    if (!open || !anySealed || sealedSpans.length > 0) return;
+    let alive = true;
+    void apiFetch<{ spans: ShippingSpan[] }>("/api/tradera/shipping-options?single=0")
+      .then((data) => {
+        if (!alive || data.spans.length === 0) return;
+        setSealedSpans(data.spans);
+        const span = data.spans.find((sp) => sp.weightKg === SEALED_DEFAULT_KG) ?? data.spans[0];
+        const fitting = optionsForPackage(span.options, DEFAULT_PACKAGE_SIZE);
+        setSharedSealed((prev) => ({ ...prev, weightKg: span.weightKg, picks: fitting[0] ? [fitting[0]] : [] }));
+      })
+      .catch(() => {
+        setSharedSealed((prev) => ({ ...prev, own: true }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, anySealed, sealedSpans.length]);
 
   // ---- en annons ----
   const cardsOf = useCallback((l: SellListing) => l.keys.map((k) => itemOf.get(k)).filter((c): c is SellItem => !!c), [itemOf]);
@@ -468,7 +549,8 @@ export function ScanSellFlow(props: {
         step: value != null ? 0 : null,
         type: "BUY_NOW",
         days: DEFAULT_AUCTION_DURATION,
-        cond: cards[0]?.isSingle === false ? "SEALED" : (cards[0]?.condition ?? "NEAR_MINT"),
+        // Förseglat: postens eget skick när det är ett av de tre lägena (Förseglad / Öppnad …), annars Förseglad.
+        cond: cards.some(isSealedItem) ? (cards.length === 1 && ["SEALED", "NEAR_MINT", "GOOD"].includes(cards[0].condition) ? cards[0].condition : "SEALED") : (cards[0]?.condition ?? "NEAR_MINT"),
         co: cards.length === 1 ? (cards[0].gradingCompany ?? "") : "",
         grade: cards.length === 1 ? (cards[0].grade ?? "") : "",
         images: cards.map((c) => c.photo).filter((p): p is string => !!p),
@@ -491,6 +573,11 @@ export function ScanSellFlow(props: {
   draftOfRef.current = draftOf;
 
   const condLabel = (c: string) => (c in CONDITION_LABELS ? tCond(c) : c);
+  /** En annons med en förseglad produkt i: egna skickord, egen (tyngre) frakt, "objekt" i stället för "kort". */
+  const isSealed = (l: SellListing | undefined) => !!l && cardsOf(l).some(isSealedItem);
+  /** Skicket som det ska läsas för annonsen: förseglat har tre egna lägen under samma nycklar. */
+  const condText = (l: SellListing | undefined, c: string) => (isSealed(l) && ["SEALED", "NEAR_MINT", "GOOD"].includes(c) ? t(`sfCondSealed_${c}` as "sfCondSealed_SEALED") : condLabel(c));
+  const baseShipOf = (l: SellListing | undefined) => (isSealed(l) ? sharedSealed : shared);
   const langLabel = (l: string) => (l in LANGUAGE_LABELS ? tLang(l) : l);
   /** Hur många exemplar annonsen säljer (1 utom när flera är bockade i "Vilka exemplar?"). */
   const countOf = (l: SellListing) => (copiesOf(l) ? Math.max(1, draftOf(l.id).copies.length) : 1);
@@ -501,7 +588,7 @@ export function ScanSellFlow(props: {
   };
   const nameOf = (l: SellListing) => {
     const cards = cardsOf(l);
-    if (cards.length > 1) return t("sfGroupName", { count: cards.length });
+    if (cards.length > 1) return t(isSealed(l) ? "sfGroupNameMixed" : "sfGroupName", { count: cards.length });
     const count = countOf(l);
     return `${count > 1 ? `${count} × ` : ""}${cards[0]?.name ?? ""}`;
   };
@@ -531,9 +618,9 @@ export function ScanSellFlow(props: {
     const grading = gradingLabel(d.co, d.grade);
     if (cards.length > 1) {
       return [
-        t("sfDescGroupHead", { count: cards.length }),
+        t(isSealed(l) ? "sfDescGroupHeadMixed" : "sfDescGroupHead", { count: cards.length }),
         ...cards.map((c) => `· ${c.name}${c.setName ? `, ${c.setName}` : ""}`),
-        t("sfDescCond", { condition: condLabel(d.cond) }),
+        t("sfDescCond", { condition: condText(l, d.cond) }),
         "",
         t("sfDescMany"),
       ].join("\n");
@@ -544,8 +631,9 @@ export function ScanSellFlow(props: {
     return [
       `${count > 1 ? `${count} × ` : ""}${c.name}${c.setName ? `, ${c.setName}` : ""}`,
       grading ? t("sfDescGrading", { grading }) : null,
-      t("sfDescCond", { condition: condLabel(d.cond) }),
-      t("sfDescLang", { language: langLabel(c.language) }),
+      t("sfDescCond", { condition: condText(l, d.cond) }),
+      // Språket är ett KORTS egenskap; en ask har inget att uppge.
+      isSealedItem(c) ? null : t("sfDescLang", { language: langLabel(c.language) }),
       "",
       t("sfDescOne"),
     ]
@@ -554,7 +642,7 @@ export function ScanSellFlow(props: {
   };
 
   // ---- frakt ----
-  const shipSelOf = (id: string | null): ShipSel => (id ? (draftOf(id).ship ?? shared) : shared);
+  const shipSelOf = (id: string | null): ShipSel => (id === SEALED_SCOPE ? sharedSealed : id ? (draftOf(id).ship ?? baseShipOf(listingById.get(id))) : shared);
   const shipCosts = (sel: ShipSel) => [...sel.picks.map((o) => o.priceKr), ...(sel.own ? [Math.round(Number(sel.ownKr) || 0)] : [])];
   const shipText = (sel: ShipSel, short = true): string => {
     const costs = shipCosts(sel);
@@ -610,8 +698,8 @@ export function ScanSellFlow(props: {
     props.onClose();
     return true;
   };
-  usePageSwipeBack(listRef, open && listOn && !done, { under: groupsOn ? groupsRef : noneRef, dim: groupsOn ? groupsDimRef : baseDimRef }, listBack);
-  usePageSwipeBack(groupsRef, open && groupsOn && !listOn, { under: noneRef, dim: baseDimRef }, groupsBack);
+  usePageSwipeBack(listRef, open && listOn && !done, { under: groupsOn ? groupsRef : underRef, dim: groupsOn ? groupsDimRef : baseDimRef }, listBack);
+  usePageSwipeBack(groupsRef, open && groupsOn && !listOn, { under: underRef, dim: baseDimRef }, groupsBack);
 
   // ---- dra korten mellan annonserna ----
   const drag = useRef<{ key: string; x0: number; y0: number; on: boolean } | null>(null);
@@ -696,7 +784,10 @@ export function ScanSellFlow(props: {
   const included = queue.filter((l) => !off[l.id] && !listed[l.id]);
   const missingPhoto = included.filter((l) => draftOf(l.id).images.length === 0);
   const sumKr = included.reduce((s, l) => s + (Math.round(Number(draftOf(l.id).price)) || 0), 0);
-  const ownShipCount = queue.filter((l) => !listed[l.id] && draftOf(l.id).ship).length;
+  const pending = queue.filter((l) => !listed[l.id]);
+  const cardListings = pending.filter((l) => !isSealed(l));
+  const sealedListings = pending.filter((l) => isSealed(l));
+  const ownCount = (ls: SellListing[]) => ls.filter((l) => draftOf(l.id).ship).length;
 
   const crossPost = async (l: SellListing, d: Draft, url: string) => {
     const keys: { key: string; thumbKey: string | null }[] = [];
@@ -756,7 +847,7 @@ export function ScanSellFlow(props: {
         ...(sameCard ? { copies: sameCard } : ids.length > 1 ? { copies: ids.map((id) => ({ collectionItemId: id, quantity: 1 })), group: true } : {}),
         listingType: d.type,
         ...(d.type === "AUCTION" ? { startPriceKr: priceKr, durationDays: d.days } : { priceKr }),
-        shippingOptions: shipPayload(d.ship ?? shared),
+        shippingOptions: shipPayload(d.ship ?? baseShipOf(l)),
         ...(vatOn ? { vatPercent: vatRate } : {}),
         condition: d.cond,
         ...(d.co && d.grade ? { gradingCompany: d.co, grade: d.grade } : {}),
@@ -773,7 +864,7 @@ export function ScanSellFlow(props: {
       const d = draftOf(l.id);
       if (!(Math.round(Number(d.price)) > 0)) return say(t("sfErrPrice"));
       if (d.images.length === 0) return say(t("sfErrPhoto", { name: nameOf(l) }));
-      if (shipCosts(d.ship ?? shared).length === 0) return say(t("sfErrShipping", { name: nameOf(l) }));
+      if (shipCosts(d.ship ?? baseShipOf(l)).length === 0) return say(t("sfErrShipping", { name: nameOf(l) }));
     }
     const ids = included.map((l) => l.id);
     setErrors({});
@@ -851,17 +942,22 @@ export function ScanSellFlow(props: {
   const subId = sub?.id ?? null;
   const subListing = subId ? listingById.get(subId) : undefined;
   const subDraft = subId ? draftOf(subId) : null;
-  const subTitle = sub ? { pris: t("sfPriceTitle"), skick: t("sfCondTitle"), bilder: t("sfPhotosTitle"), frakt: t("sfShipTitle"), text: t("sfTextTitle"), mer: t("sfMoreTitle"), ex: t("sfCopiesTitle") }[sub.name] : "";
+  const subTitle = sub ? { pris: t("sfPriceTitle"), skick: isSealed(subListing) ? t("sfCond") : t("sfCondTitle"), bilder: t("sfPhotosTitle"), frakt: t("sfShipTitle"), text: t("sfTextTitle"), mer: t("sfMoreTitle"), ex: t("sfCopiesTitle") }[sub.name] : "";
 
   // Fraktarket: den gemensamma frakten, eller EN annons egen.
-  const shipId = sub?.name === "frakt" ? subId : null;
+  // Fraktarkets tre lägen: kortens gemensamma (null), de förseglades gemensamma, eller EN annons egen.
+  const shipScope = sub?.name === "frakt" ? subId : null;
+  const shipId = shipScope && shipScope !== SEALED_SCOPE ? shipScope : null;
+  const shipListing = shipId ? listingById.get(shipId) : undefined;
   const shipOwn = shipId ? draftOf(shipId).ship : null;
-  const shipSel = shipSelOf(shipId);
+  const shipSel = shipSelOf(shipScope);
   const setShip = (patch: Partial<ShipSel>) => {
     if (shipId) patchDraft(shipId, { ship: { ...shipSelOf(shipId), ...patch } });
-    else setShared((s) => ({ ...s, ...patch }));
+    else if (shipScope === SEALED_SCOPE) setSharedSealed((prev) => ({ ...prev, ...patch }));
+    else setShared((prev) => ({ ...prev, ...patch }));
   };
-  const span = spans.find((s) => s.weightKg === shipSel.weightKg) ?? null;
+  const shipSpans = shipScope === SEALED_SCOPE || isSealed(shipListing) ? sealedSpans : spans;
+  const span = shipSpans.find((sp) => sp.weightKg === shipSel.weightKg) ?? null;
   const spanOptions = span ? optionsForPackage(span.options, shipSel.pkg) : [];
 
   const moreValue = [forum ? t("sfForumOn") : null, vatOn ? t("sfVatOn", { rate: vatRate }) : null].filter(Boolean).join(" · ") || t("sfMoreValueOff");
@@ -876,15 +972,19 @@ export function ScanSellFlow(props: {
     <div className={cn("fixed inset-0 z-[62] overflow-hidden text-[#fafafa]", !active && "pointer-events-none")} style={{ WebkitFontSmoothing: "antialiased" }}>
       {/* Skannern bakom tonas ned medan en sida ligger över den. */}
       <div ref={baseDimRef} aria-hidden="true" className="pointer-events-none transition-opacity duration-[400ms]" style={{ position: "absolute", inset: 0, background: "#000000", opacity: open && pageOn ? 0.4 : 0 }} />
-      <div ref={noneRef} hidden />
+      {armed &&
+        createPortal(
+          <div ref={underRef} data-swipe-back-underlay aria-hidden="true" className={cn("pointer-events-none fixed inset-0 z-[39] hidden overflow-hidden bg-surface [contain:strict]", PAGE_CLASS)} style={{ transform: open && pageOn ? PAGE_UNDER : PAGE_REST }} />,
+          document.body
+        )}
 
       {/* ===== HUR VILL DU SÄLJA DEM? ===== */}
-      <V2Sheet open={open && how} title={t("sfHowTitle")} closeLabel={t("sfNotNow")} onClose={closeAll} kicker={t("sfHowKicker", { count: items.length, sum: kr(Math.round(items.reduce((s, it) => s + (it.estimatedValue ?? 0), 0) / 100)) })}>
+      <V2Sheet open={open && how} title={t("sfHowTitle")} closeLabel={t("sfNotNow")} onClose={closeAll} kicker={t(anySealed ? "sfHowKickerMixed" : "sfHowKicker", { count: items.length, sum: kr(Math.round(items.reduce((s, it) => s + (it.estimatedValue ?? 0), 0) / 100)) })}>
         <div style={sx("border-top: 1px solid #232327")}>
           {(
             [
               { key: "sep", title: t("sfHowSeparate"), sub: t("sfHowSeparateSub", { count: items.length }), lefts: [0, 33, 66], rots: [0, 0, 0], go: () => toList(separateGroups(allKeys)) },
-              { key: "tog", title: t("sfHowTogether"), sub: t("sfHowTogetherSub", { count: items.length }), lefts: [20, 33, 46], rots: [-10, 0, 10], go: () => toList([allKeys]) },
+              { key: "tog", title: t("sfHowTogether"), sub: t(anySealed ? "sfHowTogetherSubMixed" : "sfHowTogetherSub", { count: items.length }), lefts: [20, 33, 46], rots: [-10, 0, 10], go: () => toList([allKeys]) },
               {
                 key: "mix",
                 title: t("sfHowMix"),
@@ -903,7 +1003,7 @@ export function ScanSellFlow(props: {
               <span aria-hidden="true" style={sx("position: relative; flex: none; width: 96px; height: 50px")}>
                 {items.slice(0, 3).map((it, i) => (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={it.key} src={it.imageUrl ?? it.photo ?? ""} alt="" style={{ ...sx("position: absolute; top: 4px; width: 30px; height: 42px; object-fit: cover; border-radius: 3px; box-shadow: 0 3px 8px rgba(0,0,0,0.5)"), left: row.lefts[i], transform: `rotate(${row.rots[i]}deg)` }} />
+                  <img key={it.key} src={it.imageUrl ?? it.photo ?? ""} alt="" style={{ ...sx("position: absolute; top: 4px; width: 30px; height: 42px; object-fit: cover; border-radius: 3px; box-shadow: 0 3px 8px rgba(0,0,0,0.5)"), objectFit: fitOf(it), left: row.lefts[i], transform: `rotate(${row.rots[i]}deg)` }} />
                 ))}
               </span>
               <span style={sx("flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px")}>
@@ -928,7 +1028,7 @@ export function ScanSellFlow(props: {
       >
         <BackCircle label={t("sfBack")} onTap={groupsBack} />
         <PageTitle>{t("sfGroupsTitle")}</PageTitle>
-        <div style={sx("position: absolute; top: calc(env(safe-area-inset-top) + 60px); left: 20px; right: 20px; font-size: 14px; line-height: 1.4; color: #a1a1aa")}>{t("sfGroupsHint")}</div>
+        <div style={sx("position: absolute; top: calc(env(safe-area-inset-top) + 60px); left: 20px; right: 20px; font-size: 14px; line-height: 1.4; color: #a1a1aa")}>{t(anySealed ? "sfGroupsHintMixed" : "sfGroupsHint")}</div>
         <div ref={groupsScrollRef} className="[scrollbar-width:none]" style={sx("position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 92px); bottom: calc(env(safe-area-inset-bottom) + 100px); overflow-y: auto; touch-action: pan-y; box-sizing: border-box; padding: 8px 20px 20px")}>
           {groups.map((g, gi) => {
             const id = `T${gi}`;
@@ -946,7 +1046,7 @@ export function ScanSellFlow(props: {
                 style={{ marginBottom: 10, padding: "12px 14px 14px", borderRadius: 18, background: over ? "rgba(45,212,191,0.14)" : "rgba(255,255,255,0.04)", border: `1px ${lit ? "dashed" : "solid"} ${lit ? TQ : "rgba(255,255,255,0.1)"}`, transition: "border-color .15s, background .15s" }}
               >
                 <div style={sx("display: flex; align-items: baseline; justify-content: space-between; gap: 10px")}>
-                  <span style={sx("font-size: 13px; color: #a1a1aa")}>{g.length > 1 ? t("sfListingGroup", { n: gi + 1, count: g.length }) : t("sfListing", { n: gi + 1 })}</span>
+                  <span style={sx("font-size: 13px; color: #a1a1aa")}>{g.length > 1 ? t(g.some((k) => isSealedItem(itemOf.get(k))) ? "sfListingGroupMixed" : "sfListingGroup", { n: gi + 1, count: g.length }) : t("sfListing", { n: gi + 1 })}</span>
                   <span style={sx("font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums")}>{worth != null ? kr(worth) : "–"}</span>
                 </div>
                 <div style={sx("display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px")}>
@@ -967,7 +1067,7 @@ export function ScanSellFlow(props: {
                         style={{ flex: "none", width: 60, height: 84, borderRadius: 6, overflow: "hidden", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragKey === key ? 0.25 : 1, transform: pick === key ? "translateY(-5px)" : "none", boxShadow: `0 0 0 2px ${pick === key ? TQ : LINE_OFF}, 0 6px 14px rgba(0,0,0,0.5)`, transition: "transform .2s cubic-bezier(.22,1,.36,1), opacity .15s" }}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={it.imageUrl ?? it.photo ?? ""} alt="" draggable={false} style={sx("display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none")} />
+                        <img src={it.imageUrl ?? it.photo ?? ""} alt="" draggable={false} style={{ ...sx("display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none"), objectFit: fitOf(it) }} />
                       </button>
                     );
                   })}
@@ -1010,7 +1110,9 @@ export function ScanSellFlow(props: {
         <PageTitle>{t("sfTitle")}</PageTitle>
         <div className="[scrollbar-width:none]" style={sx("position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 60px); bottom: calc(env(safe-area-inset-bottom) + 132px); overflow-y: auto; touch-action: pan-y; box-sizing: border-box; padding: 0 20px 20px")}>
           {[
-            { key: "frakt", label: t("sfShipping"), value: shipText(shared) + (ownShipCount ? ` · ${t("sfWithOwn", { count: ownShipCount })}` : ""), open: () => openSub("frakt", null) },
+            // Kortens frakt och de förseglades frakt är två val; bara de som behövs visas.
+            ...(cardListings.length > 0 || sealedListings.length === 0 ? [{ key: "frakt", label: t("sfShipping"), value: shipText(shared) + (ownCount(cardListings) ? ` · ${t("sfWithOwn", { count: ownCount(cardListings) })}` : ""), open: () => openSub("frakt", null) }] : []),
+            ...(sealedListings.length > 0 ? [{ key: "fraktS", label: cardListings.length > 0 ? t("sfShippingSealed") : t("sfShipping"), value: shipText(sharedSealed) + (ownCount(sealedListings) ? ` · ${t("sfWithOwn", { count: ownCount(sealedListings) })}` : ""), open: () => openSub("frakt", SEALED_SCOPE) }] : []),
             { key: "mer", label: t("sfMore"), value: moreValue, open: () => openSub("mer", null) },
           ].map((r) => (
             <button key={r.key} type="button" onClick={r.open} style={sx("width: 100%; height: 54px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #232327; text-align: left")}>
@@ -1052,7 +1154,7 @@ export function ScanSellFlow(props: {
                   <div style={{ position: "relative", flex: "none", width: 52, height: 73, margin: `0 ${stack.length > 1 ? 8 : 0}px 0 -6px`, opacity: on ? 1 : 0.4 }}>
                     {stack.map((c, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={c.key} src={c.imageUrl ?? c.photo ?? ""} alt="" style={{ ...sx("position: absolute; inset: 0; width: 52px; height: 73px; object-fit: cover; border-radius: 5px; box-shadow: 0 3px 8px rgba(0,0,0,0.5)"), transform: stack.length === 1 ? "none" : `translateX(${i * 7 - 7}px) rotate(${[-7, 0, 7][i]}deg)` }} />
+                      <img key={c.key} src={c.imageUrl ?? c.photo ?? ""} alt="" style={{ ...sx("position: absolute; inset: 0; width: 52px; height: 73px; object-fit: cover; border-radius: 5px; box-shadow: 0 3px 8px rgba(0,0,0,0.5)"), objectFit: fitOf(c), transform: stack.length === 1 ? "none" : `translateX(${i * 7 - 7}px) rotate(${[-7, 0, 7][i]}deg)` }} />
                     ))}
                   </div>
                   <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", opacity: on ? 1 : 0.4 }}>
@@ -1071,7 +1173,7 @@ export function ScanSellFlow(props: {
                         </button>
                       )}
                       <button type="button" onClick={() => openSub("skick", l.id)} style={wordStyle}>
-                        {condLabel(d.cond)}
+                        {condText(l, d.cond)}
                         {grading ? ` · ${grading}` : ""}
                       </button>
                       <button type="button" onClick={() => openSub("bilder", l.id)} style={noPhoto ? { ...wordStyle, fontWeight: 700, color: "#fafafa" } : wordStyle}>
@@ -1138,7 +1240,7 @@ export function ScanSellFlow(props: {
         closeLabel={t("sfDone")}
         keyboardLift
         onClose={() => setSubOpen(false)}
-        kicker={sub?.name === "frakt" && !subId ? t("sfShipAllKicker") : sub?.name === "mer" ? t("sfTitle") : subListing ? nameOf(subListing) : undefined}
+        kicker={sub?.name === "frakt" && subId === SEALED_SCOPE ? t("sfShipSealedKicker") : sub?.name === "frakt" && !subId ? t("sfShipAllKicker") : sub?.name === "mer" ? t("sfTitle") : subListing ? nameOf(subListing) : undefined}
       >
         {sub?.name === "pris" && subId && subDraft && subListing && (
           <div>
@@ -1194,7 +1296,7 @@ export function ScanSellFlow(props: {
             />
             <button type="button" onClick={() => setSub({ name: "frakt", id: subId })} style={sx("width: 100%; height: 56px; margin-top: 8px; display: flex; align-items: center; gap: 12px; border-top: 1px solid #232327; text-align: left")}>
               <span style={sx("flex: none; width: 52px; font-size: 14px; color: #a1a1aa")}>{t("sfShipping")}</span>
-              <span style={sx("flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums")}>{subDraft.ship ? shipText(subDraft.ship) : t("sfShipSame", { ship: shipText(shared) })}</span>
+              <span style={sx("flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums")}>{subDraft.ship ? shipText(subDraft.ship) : t("sfShipSame", { ship: shipText(baseShipOf(subListing)) })}</span>
               <Chevron />
             </button>
           </div>
@@ -1204,10 +1306,14 @@ export function ScanSellFlow(props: {
           <div>
             <div style={sx("display: flex; align-items: baseline; justify-content: space-between")}>
               <span style={sx("font-size: 13px; color: #a1a1aa")}>{t("sfCond")}</span>
-              <span style={sx("font-size: 15px; font-weight: 600")}>{condLabel(subDraft.cond)}</span>
+              <span style={sx("font-size: 15px; font-weight: 600")}>{condText(subListing, subDraft.cond)}</span>
             </div>
-            <Words between minWidth={40} items={conditionOptionsFor(cardsOf(subListing)[0]?.isSingle !== false).map((c) => ({ key: c, label: t(`sfCondShort_${c}`) }))} active={subDraft.cond} onPick={(k) => patchDraft(subId, { cond: k })} />
-            {cardsOf(subListing)[0]?.isSingle !== false && (
+            {isSealed(subListing) ? (
+              <Words gap={20} items={conditionOptionsFor(false).map((c) => ({ key: c, label: t(`sfCondSealed_${c}` as "sfCondSealed_SEALED") }))} active={subDraft.cond} onPick={(k) => patchDraft(subId, { cond: k })} />
+            ) : (
+              <Words between minWidth={40} items={conditionOptionsFor(true).map((c) => ({ key: c, label: t(`sfCondShort_${c}`) }))} active={subDraft.cond} onPick={(k) => patchDraft(subId, { cond: k })} />
+            )}
+            {!isSealed(subListing) && (
               <>
                 <button type="button" onClick={() => void gradeWithAi(subId)} style={sx("width: 100%; min-height: 62px; display: flex; align-items: center; gap: 12px; border-top: 1px solid #232327; border-bottom: 1px solid #232327; text-align: left")}>
                   <span style={sx("flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px")}>
@@ -1268,9 +1374,9 @@ export function ScanSellFlow(props: {
             {shipId && (
               <Switch
                 label={t("sfShipSameSwitch")}
-                sub={shipText(shared)}
+                sub={shipText(baseShipOf(shipListing))}
                 on={!shipOwn}
-                onTap={() => patchDraft(shipId, { ship: shipOwn ? null : { ...shared, picks: [...shared.picks] } })}
+                onTap={() => patchDraft(shipId, { ship: shipOwn ? null : { ...baseShipOf(shipListing), picks: [...baseShipOf(shipListing).picks] } })}
               />
             )}
             {(!shipId || shipOwn) && (
@@ -1283,16 +1389,16 @@ export function ScanSellFlow(props: {
                     </button>
                   </div>
                 )}
-                {showWeights && spans.length > 0 && (
+                {showWeights && shipSpans.length > 0 && (
                   <>
                     <Words
                       scroll
                       gap={16}
                       size={14}
-                      items={spans.map((s) => ({ key: String(s.weightKg), label: weightLabel(s.weightKg) }))}
+                      items={shipSpans.map((sp) => ({ key: String(sp.weightKg), label: weightLabel(sp.weightKg) }))}
                       active={String(shipSel.weightKg)}
                       onPick={(k) => {
-                        const next = spans.find((s) => String(s.weightKg) === k);
+                        const next = shipSpans.find((sp) => String(sp.weightKg) === k);
                         if (!next) return;
                         const fitting = optionsForPackage(next.options, shipSel.pkg);
                         setShip({ weightKg: next.weightKg, picks: fitting[0] ? [fitting[0]] : [] });
@@ -1426,7 +1532,7 @@ export function ScanSellFlow(props: {
             <div style={sx("position: relative; width: 190px; height: 150px")}>
               {doneKeys.slice(0, 3).reverse().map((l, i, a) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={l.id} src={cardsOf(l)[0]?.imageUrl ?? cardsOf(l)[0]?.photo ?? ""} alt="" style={{ ...sx("position: absolute; top: 8px; width: 94px; height: 131px; object-fit: cover; border-radius: 7px; box-shadow: 0 10px 22px rgba(0,0,0,0.6)"), left: a.length === 1 ? 48 : a.length === 2 ? 26 + i * 44 : 4 + i * 44, transform: `rotate(${a.length === 1 ? -1 : [-8, 4, -1][i]}deg)` }} />
+                <img key={l.id} src={cardsOf(l)[0]?.imageUrl ?? cardsOf(l)[0]?.photo ?? ""} alt="" style={{ ...sx("position: absolute; top: 8px; width: 94px; height: 131px; object-fit: cover; border-radius: 7px; box-shadow: 0 10px 22px rgba(0,0,0,0.6)"), objectFit: fitOf(cardsOf(l)[0]), left: a.length === 1 ? 48 : a.length === 2 ? 26 + i * 44 : 4 + i * 44, transform: `rotate(${a.length === 1 ? -1 : [-8, 4, -1][i]}deg)` }} />
               ))}
               <span aria-hidden="true" className="animate-[scanv2-chip_0.45s_0.15s_cubic-bezier(.22,1,.36,1)_both]" style={sx("position: absolute; right: -6px; bottom: -6px; width: 52px; height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: center; background: #2dd4bf; box-shadow: 0 0 0 5px #050506")}>
                 <Check size={26} width={2.6} />

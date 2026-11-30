@@ -14,9 +14,10 @@ export const TRADERA_TITLE_MAX = 50;
  * "5 kort: Wishiwashi ex, Zorua, Growlithe +2". Så många namn som ryms, resten som
  * "+N" — hellre ett ärligt "+2" än ett namn avklippt mitt i ordet.
  */
-export function groupListingTitle(names: string[], max = TRADERA_TITLE_MAX): string {
+export function groupListingTitle(names: string[], max = TRADERA_TITLE_MAX, noun: "kort" | "objekt" = "kort"): string {
   const clean = names.map((n) => n.trim()).filter(Boolean);
-  const head = `${clean.length} kort`;
+  // "objekt" när gruppen har en förseglad produkt i sig (2026-11-30) — en ask är inget kort.
+  const head = `${clean.length} ${noun}`;
   if (clean.length === 0) return "Pokémon-kort";
   let shown: string[] = [];
   for (let i = 0; i < clean.length; i++) {

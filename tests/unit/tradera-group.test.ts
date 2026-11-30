@@ -27,6 +27,12 @@ describe("groupListingTitle", () => {
   it("tål tomma namn", () => {
     expect(groupListingTitle([" ", ""])).toBe("Pokémon-kort");
   });
+
+  it("kallar en grupp med en förseglad produkt i för objekt, inte kort", () => {
+    expect(groupListingTitle(["Eevee", "Delta Reign Booster Bundle"], undefined, "objekt")).toBe(
+      "2 objekt: Eevee, Delta Reign Booster Bundle"
+    );
+  });
 });
 
 describe("splitSaleAmount", () => {

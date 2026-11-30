@@ -167,7 +167,11 @@ export async function POST(req: Request) {
     const rowName = (r: (typeof bundleRows)[number]) =>
       r.card?.name ?? r.product?.title ?? r.customTitle ?? r.notes ?? "Pokémon-kort";
     const title = isGroup
-      ? groupListingTitle(groupRows.flatMap((r) => Array(wanted.get(r.id) ?? 1).fill(rowName(r)) as string[]))
+      ? groupListingTitle(
+          groupRows.flatMap((r) => Array(wanted.get(r.id) ?? 1).fill(rowName(r)) as string[]),
+          undefined,
+          groupRows.every((r) => r.cardId) ? "kort" : "objekt"
+        )
       : `${bundleCount > 1 ? `${bundleCount} st · ` : ""}${titleParts} · ${condLabel}`;
 
     const autoDescription = [
@@ -184,7 +188,7 @@ export async function POST(req: Request) {
       .filter((l) => l !== null)
       .join("\n");
     const groupDescription = [
-      `${bundleCount} Pokémon-kort som säljs tillsammans:`,
+      `${bundleCount} ${groupRows.every((r) => r.cardId) ? "Pokémon-kort" : "Pokémon-varor"} som säljs tillsammans:`,
       ...groupRows.map((r) => {
         const q = wanted.get(r.id) ?? 1;
         const set = r.card?.set?.name;
