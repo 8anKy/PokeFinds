@@ -15,6 +15,8 @@
  * var ful) — snitt-/vinstraden öppnar exemplararket, där varje exemplars pris står.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/client-api";
@@ -60,8 +62,9 @@ import {
   type CollectionSort,
 } from "./collection-filter";
 import { CollectionToolbar } from "./collection-toolbar";
-import { SellButton } from "@/components/features/sell-sheet";
+import { SellButton, type SellItem } from "@/components/features/sell-sheet";
 import { toSellItem } from "./sell-item";
+import { useCommunityV2 } from "@/lib/use-community-v2";
 import { PortfolioChips } from "@/components/features/portfolio-chips";
 import { SEALED_CONDITION_OPENED, SEALED_ITEM_CONDITIONS } from "@/lib/collection-labels";
 import type { PortfolioSummary } from "@/lib/portfolios-client";
@@ -180,10 +183,17 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * NYA SÄLJFLÖDET (samma som i skannern, ägarens tavlor S1–S4). Laddas först när någon trycker
+ * Sälj — flödet drar med sig skannerns ark och ska inte tynga samlingssidans första laddning.
+ */
+const SellFlow = dynamic(() => import("@/components/features/scanner-v2-sell").then((m) => m.ScanSellFlow), { ssr: false });
+
 export function MobileCollectionGrid({
   rows,
   portfolios,
   isPro = false,
+  sellFlow = false,
 }: {
   rows: CollectionRow[];
   /** Pärmarna — "Flytta" i väljläget visas bara när det finns fler än en. */
@@ -194,8 +204,12 @@ export function MobileCollectionGrid({
    * som öppnar paywall-arket med SITT kort i slabben som förhandsvisning.
    */
   isPro?: boolean;
+  /** Nya säljflödet är påslaget för användaren (`FEATURE_SELL_FLOW_PUBLIC` / förhandsvisning). */
+  sellFlow?: boolean;
 }) {
   const t = useTranslations("Collection");
+  const ts = useTranslations("Scanner");
+  const communityV2 = useCommunityV2();
   const tp = useTranslations("Portfolios");
   const tc = useTranslations("Common");
   const tCond = useTranslations("Condition");
@@ -204,6 +218,9 @@ export function MobileCollectionGrid({
 
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Nya säljflödet: korten som ska säljas (ligger kvar medan flödet glider ut) + om det är öppet.
+  const [sellItems, setSellItems] = useState<SellItem[]>([]);
+  const [sellOpen, setSellOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /**
    * EXEMPLARARKET: de markerade KÖPEN och en rad per EXEMPLAR ur dem.
@@ -275,6 +292,11 @@ export function MobileCollectionGrid({
     () => rows.filter((r) => selected.has(r.id)),
     [rows, selected]
   );
+  /** De markerade RUTORNA (en vara = en ruta, oavsett hur många köp den består av). */
+  const selectedGroups = useMemo(
+    () => (selected.size === 0 ? [] : groups.filter((g) => g.lots.every((l) => selected.has(l.id)))),
+    [groups, selected]
+  );
 
   // Markeringen gäller alltid ENSKILDA poster (det är dem API:t raderar). En grupp
   // markeras genom att alla dess poster markeras — allt-eller-inget, så ett andra
@@ -295,6 +317,26 @@ export function MobileCollectionGrid({
     setSelectMode(false);
     setSelected(new Set());
   }, []);
+
+  /**
+   * Öppnar nya säljflödet med korten. ⛔ Bara LÖSA KORT: förseglade produkter har egna skickord
+   * och väger mer (egen frakt) — de är inte ritade i flödet och säljs i gamla arket tills vidare.
+   * Ett kort vars alla exemplar redan ligger ute på Tradera går inte att annonsera igen.
+   */
+  const startSell = useCallback(
+    (items: SellItem[]) => {
+      const cards = items.filter((it) => it.isSingle);
+      const free = cards.filter((it) => !it.copies?.length || it.copies.some((c) => !c.listed));
+      if (free.length === 0) {
+        toast({ title: cards.length === 0 ? ts("sfSealedLeftOut") : ts("sfAllListed") });
+        return;
+      }
+      if (cards.length < items.length) toast({ title: ts("sfSealedLeftOut") });
+      setSellItems(free);
+      setSellOpen(true);
+    },
+    [toast, ts]
+  );
 
   const startPress = useCallback(
     (ids: readonly string[]) => {
@@ -950,7 +992,19 @@ export function MobileCollectionGrid({
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <SellButton item={toSellItem(sellLot, sellLots ?? [r])} className="w-full" />
+                  {sellFlow && r.cardId != null ? (
+                    <>
+                      {/* Flödet är ritat för telefonen; på bred skärm ligger gamla arket kvar tills det ritats. */}
+                      <Button size="sm" variant="secondary" className="w-full lg:hidden" onClick={() => startSell([toSellItem(sellLot, sellLots ?? [r])])}>
+                        {t("sell")}
+                      </Button>
+                      <span className="hidden lg:block">
+                        <SellButton item={toSellItem(sellLot, sellLots ?? [r])} className="w-full" />
+                      </span>
+                    </>
+                  ) : (
+                    <SellButton item={toSellItem(sellLot, sellLots ?? [r])} className="w-full" />
+                  )}
                 </span>
               )}
 
@@ -1193,6 +1247,41 @@ export function MobileCollectionGrid({
           <FieldError message={priceError} />
         </form>
       </BottomSheet>
+
+      {/* VÄLJLÄGET: "Sälj N på Tradera" (tavla S1) — flera kort går till frågan "Hur vill du sälja dem?",
+          ett enda direkt till listan. Räknar KORT (rutor), inte köp. */}
+      {sellFlow && selectMode && selectedGroups.length > 0 && !sellOpen && (
+        // Luft sist i sidan så att nedersta raden går att rulla fram ovanför knappen.
+        <div aria-hidden="true" className="h-20 lg:hidden" />
+      )}
+      {sellFlow && selectMode && selectedGroups.length > 0 && !sellOpen && (
+        <div className="pointer-events-none fixed inset-x-0 z-30 px-5 lg:hidden" style={{ bottom: "calc(var(--bottom-tabs-space) + 12px)" }}>
+          <button
+            type="button"
+            onClick={() => startSell(selectedGroups.map((g) => toSellItem(lotsOldestFirst(g.lots)[0], lotsOldestFirst(g.lots))))}
+            className="pointer-events-auto h-[54px] w-full rounded-full bg-[#fafafa] text-base font-semibold text-[#0a0a0b] shadow-[0_10px_30px_rgba(0,0,0,0.6)] active:scale-[0.99]"
+          >
+            {ts("sfSellPicked", { count: selectedGroups.length })}
+          </button>
+        </div>
+      )}
+      {/* Flödet ligger i body: det ska täcka flikraden, och ingen förälder här får bli dess ram. */}
+      {sellFlow && sellItems.length > 0 && typeof document !== "undefined" &&
+        createPortal(
+          <SellFlow
+            items={sellItems}
+            open={sellOpen}
+            communityV2={communityV2}
+            source="collection"
+            onClose={() => setSellOpen(false)}
+            onListed={() => {
+              // Annonserna är uppe: korten ska stå som "Till salu" när man kommer tillbaka.
+              exitSelect();
+              router.refresh();
+            }}
+          />,
+          document.body
+        )}
 
       {/* Flytta markerade poster till en pärm */}
       <BottomSheet

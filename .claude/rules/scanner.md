@@ -705,4 +705,16 @@ Innehållet nedan är flyttat oförändrat. Ändra reglerna HÄR — CLAUDE.md p
   allt och arket "Koppla ditt Tradera-konto" visas. Stilarna är canvasens egna strängar (`sx`).
   Prov: `work/autoscan/e2e-sell.mjs` (riktiga sidan, Tradera mockat; skriver ut vad som skickades).
   ⏭ KVAR: korten som fått annons försvinner ur granskningen (designen: ligger kvar märkta "Till salu"), rutnätet under
-  flyttas inte i parallax (bara nedtoning), och samma flöde från Samlingen (bild saknas + flera exemplar, tavlorna S1–S4).
+  flyttas inte i parallax (bara nedtoning).
+  **SAMMA FLÖDE FRÅN SAMLINGEN (2026-11-30, tavlorna S1–S4; ägaren: "why is it not added on the samling version too?")**:
+  `mobile-collection-grid.tsx` öppnar `ScanSellFlow` med `source="collection"` (laddas först vid tryck, ligger i body via portal).
+  "Sälj" på ett kort ⇒ direkt till listan (S4); väljläget ⇒ vit knapp "Sälj N på Tradera" ⇒ frågan (S1); samlingens kort har
+  inget foto ⇒ "Ta bild", "N saknar bild", uppläggning nekas (S2); ett kort man äger flera av får ordet "1 av 3 ex" ⇒ arket
+  "Vilka exemplar?" (köppris + datum per exemplar, utlagda gråa och låsta, flera bockade = EN annons "2 × Eevee", priset följer
+  antalet; servern får `copies` UTAN `group`). Spaken är densamma (`previewAllowedFor("SELL_FLOW")` i samlingssidan).
+  ⛔ Bara LÖSA KORT: förseglade produkter (egna skickord, tyngre frakt) är inte ritade och säljs i gamla arket; bred skärm (lg)
+  har också gamla arket. ⛔ Ett kort vars alla exemplar ligger ute går inte in i flödet.
+  **ARKEN GLIDER UPP ÖVER TANGENTBORDET (2026-11-30, ägaren: annonstexten syntes inte medan man skrev)**: `V2Sheet keyboardLift`
+  — ett hölje runt panelen flyttas tangentbordets höjd (`useKeyboardHeight`, appens brygga), arket kapas mot skärmens överkant,
+  fältet rullas fram, och fokus släpps när arket stängs. ⛔ Lyftet sitter på HÖLJET: panelens transform ägs av uppglidningen och draget.
+  Prov: `work/autoscan/e2e-sell-samling.mjs` (provsamling via `local-collection-seed.ts`, låtsat tangentbord 336 px).

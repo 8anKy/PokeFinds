@@ -23,6 +23,7 @@ import {
 import { LinkButton } from "@/components/ui/button";
 import { CollectionClient, type CollectionRow } from "./collection-client";
 import { MobileCollectionGrid } from "./mobile-collection-grid";
+import { previewAllowedFor } from "@/lib/feature-preview";
 import { PortfolioTabs } from "./portfolio-tabs";
 import { SoldList } from "./sold-list";
 import { SetProgressList } from "./set-progress-list";
@@ -409,7 +410,7 @@ export default async function CollectionPage({
 
       {/* Samlingen som rutnät — mobil OCH desktop. Tryck = öppna produkten,
           håll inne (touch) / "Välj" = väljläge. */}
-      {rows.length > 0 && <MobileCollectionGrid rows={rows} portfolios={portfolios} isPro={isPremium} />}
+      {rows.length > 0 && <MobileCollectionGrid rows={rows} portfolios={portfolios} isPro={isPremium} sellFlow={previewAllowedFor("SELL_FLOW", session.user)} />}
           </div>
         }
       />
