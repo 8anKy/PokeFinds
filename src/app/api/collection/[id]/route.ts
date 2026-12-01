@@ -23,6 +23,8 @@ const updateSchema = z.object({
   imageUrl: z.string().url().optional(),
   // Flytta till pärm: id, eller null = standardpärmen.
   portfolioId: z.string().min(1).nullable().optional(),
+  // Stjärnan i samlingen. Bara visning och sortering.
+  favorite: z.boolean().optional(),
 });
 
 export async function PATCH(

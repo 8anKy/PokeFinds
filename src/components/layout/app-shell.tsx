@@ -114,7 +114,10 @@ export function AppShell({
     return (
       <div data-product-overlay-background data-route-swipe-shell className={cn("flex flex-col", shellHeight)}>
         <RouteSwipeSnapshotCapture />
-        <SiteHeader />
+        {/* `contents` = ingen egen ruta. Märkningen låter en sida gömma rubriken på telefonen (nya samlingen). */}
+        <div className="contents" data-mobile-site-header>
+          <SiteHeader />
+        </div>
         {/* max-w-7xl = samma spalt som headern och de publika sidorna
             (/produkter, /sets) — annars ligger innehållet inte i linje
             med logotypen och flikarna ovanför. Mobilens padding är oförändrad. */}
@@ -177,7 +180,7 @@ export function AppShell({
         {/* Mobil: SAMMA header som (marketing)-tabbarna (Utforska/Community) så
             headern inte byter utseende/position när man tabbar mellan grupperna. */}
         {!immersiveMobileRoute && (
-          <div className="lg:hidden">
+          <div className="lg:hidden" data-mobile-site-header>
             <SiteHeader />
           </div>
         )}

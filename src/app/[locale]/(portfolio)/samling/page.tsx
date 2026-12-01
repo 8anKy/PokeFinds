@@ -34,6 +34,7 @@ import { portfolioItemWhere } from "@/lib/portfolio-limit";
 import { isSealedCollectionItem } from "@/lib/collection-labels";
 import { PortfolioBar, PortfolioManageButton } from "./portfolio-bar";
 import { CollectionShareButton } from "./collection-share-button";
+import { SamlingV2 } from "./samling-v2";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,7 @@ export default async function CollectionPage({
     notes: item.notes,
     portfolioId: item.portfolioId,
     sealed: isSealedCollectionItem(item),
+    favorite: item.favorite,
   }));
 
   // Set-raderna byggs i MINNET ur data sidan redan hämtat — noll extra
@@ -198,8 +200,34 @@ export default async function CollectionPage({
   // (som redan löst produkt-sluggen) → slå upp där så korten blir klickbara.
   const slugByItem = new Map(rows.map((r) => [r.id, r.slug]));
 
+  // NYA SAMLINGEN (mobil): hela ytan ritas av SamlingV2. Gamla vyn ligger kvar för bred skärm
+  // och för alla som inte har förhandsvisningen — de två ritas aldrig samtidigt på telefonen.
+  const samlingV2 = previewAllowedFor("SAMLING_V2", session.user);
+
   return (
-    <div className="space-y-8">
+    <>
+    {samlingV2 && (
+      <>
+        {/* Nya vyn har ingen sajtrubrik på telefonen: pärmknappen är skärmens översta rad. */}
+        <style>{`@media (max-width: 1023.98px){[data-mobile-site-header]{display:none}}`}</style>
+        <SamlingV2
+          rows={rows}
+          portfolios={portfolios}
+          selectedPortfolioId={selectedPortfolio?.id ?? null}
+          canCreatePortfolio={allowance.canCreate}
+          isPro={isPremium}
+          totalValue={value.totalValue}
+          itemCount={value.itemCount}
+          chart={chartData}
+          profit={{ has: hasProfitBasis, amount: value.profit, cost: value.totalCost, excluded: value.profitExcludedCount }}
+          movers={topMovers.map((m) => ({ id: m.id, name: m.name, imageUrl: m.imageUrl ?? null, value: m.value ?? null, percent: m.percent, slug: slugByItem.get(m.id) ?? null }))}
+          shareTop={shareTop}
+          setRows={setRows}
+          sales={sales}
+        />
+      </>
+    )}
+    <div className={samlingV2 ? "hidden space-y-8 lg:block" : "space-y-8"}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">{t("h1")}</h1>
         <div className="flex items-center gap-2">
@@ -415,5 +443,6 @@ export default async function CollectionPage({
         }
       />
     </div>
+    </>
   );
 }

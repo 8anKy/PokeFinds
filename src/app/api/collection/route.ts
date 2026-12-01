@@ -25,6 +25,8 @@ const collectionItemSchema = z
     imageUrl: z.string().url().optional(),
     /** Pärm att lägga posten i. Utelämnad = standardpärmen. */
     portfolioId: z.string().min(1).optional(),
+    // Stjärnan följer med när ett exemplar bryts ut till en egen post.
+    favorite: z.boolean().optional(),
     /** Skanningen kortet kom ur (skannern skickar den) — giveawayns "skanna = 1 lott". */
     scanJobId: z.string().min(1).max(64).optional(),
   })

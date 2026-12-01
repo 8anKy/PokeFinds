@@ -8,12 +8,38 @@ paths:
   - "src/services/set-portfolio.ts"
   - "src/services/set-completion.ts"
   - "src/app/[locale]/(app)/samling/**"
+  - "src/app/[locale]/(portfolio)/samling/**"
   - "src/lib/portfolio-limit.ts"
   - "src/lib/portfolios-client.ts"
   - "src/services/portfolios.ts"
   - "src/app/api/portfolios/**"
   - "src/components/features/portfolio-*.tsx"
 ---
+# Nya samlingen på mobil (2026-12-01, förhandsvisning `SAMLING_V2`)
+
+Ägaren valde upplägg **B-2** på canvasen (raden "Samlingen", källor `work/app-redesign-canvas/tpl/col.*`):
+pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal under
+(förändringen för vald period | Vinst — tryck öppnar uppdelningen), top movers, sök + sortering + Välj,
+tre kort i bredd med värde och vinst per kort (kr + procent), tryck på ett kort = KORTETS ARK.
+
+- ⛔ **HELA YTAN RITAS AV `samling-v2.tsx`** (+ `samling-v2-card-sheet.tsx`, ren logik i `samling-v2-logic.ts`).
+  Sidan gömmer gamla vyn under `lg` när förhandsvisningen är på och gömmer sajtrubriken på telefonen
+  (`data-mobile-site-header` i AppShell + en `<style>` i sidan). Gammalt och nytt ritas aldrig ihop.
+  Bred skärm har gamla vyn kvar. Släpp för alla = `FEATURE_SAMLING_V2_PUBLIC=1` i Railway (+ `.railway/railway.ts`).
+- ⛔ **KORTETS ARK HAR INGEN SPARA-KNAPP**: ändringarna (skick, köpt för, gradering, pärm, borttagning) skrivs
+  när arket stängs, med samma `planCopyEdits` som exemplararket. Pärmen är KÖPETS (alla exemplar ur samma
+  köp följer med). Stjärnan skrivs direkt. "Redigera" i väljläget öppnar samma ark för allt som valts.
+- ⛔ **Arken ligger i ett eget lager (`data-samling-sheets`)** som bara tar emot tryck när ett ark är öppet —
+  `pointer-events` ÄRVS, och `V2Sheet`s bakgrund sätter ingen egen när den är öppen.
+- **FAVORITER** = `CollectionItem.favorite` (migration `20261201100000`), per KÖP i databasen men per VARA i
+  ytan (stjärnan sätter alla köp av samma kort). Bara visning + sorteringen "Favoriter först", aldrig värde.
+  Följer med när ett exemplar bryts ut till ett eget köp.
+- **Belopp**: hela kronor från 100 kr, ören under det (`v2Price`) — bara visning, allt räknas i öre.
+  Värdet i arket följer skicket medan man ändrar (`liveUnitValue`, samma procenttabeller).
+- Prov: `work/autoscan/e2e-samling-v2.mjs` (riktiga sidan, lokal provsamling). `tests/unit/samling-v2-logic.test.ts`.
+- **INTE BYGGT ÄN**: samla utan konto (tavlorna G-B/G-C: korten sparas på telefonen, flyttas in vid
+  registrering) — ägaren har sagt ja, egen omgång.
+
 # Pärmar: EN samling, flera etiketter (2026-09-21)
 
 - **EN PÄRM ÄR EN ETIKETT PÅ POSTEN, INTE EN EGEN SAMLING.** `Portfolio` (namn, `isPublic`, `isDefault`) +
