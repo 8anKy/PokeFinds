@@ -52,13 +52,24 @@ const config: Config = {
         },
         // Tradera. ⛔ Värdet är IDENTISKT med `SOURCE_COLORS.tradera` i
         // product-price-card.tsx med flit: prisgrafens Tradera-serie och den här
-        // knappen ska läsa som samma varumärke. Den färgen är dessutom redan
-        // kontrastvaliderad mot den svarta ytan i den fyrfärgspaletten — därför
-        // återanvänds den i stället för att en andra Tradera-gul uppfinns här.
-        // Ändras den ena måste den andra följa med.
+        // knappen ska läsa som samma varumärke — hellre det än att en andra
+        // Tradera-gul uppfinns här. Ändras den ena måste den andra följa med
+        // (brand-color-sync.test.ts). Bärnstenen #d9890b sedan 2026-12-01, när grafens
+        // annonslinjer fick den (var #f5a524); svart text på den har kontrast ~7:1.
         tradera: {
-          DEFAULT: "#f5a524",
-          hover: "#d08c1f",
+          DEFAULT: "#d9890b",
+          hover: "#b8740a",
+        },
+        // PRISGRAFENS FÄRGER — en per SORTS källa (ägarbeslut 2026-12-01, kortvyn KV-E10):
+        // Cardmarket = appens turkos, annonser/"till salu" = bärnsten, sålt = violett,
+        // CardTrader = neutral ljusgrå. Linjer, legendens rutor och arket "Visa i kurvan"
+        // delar dem. ⛔ Samma värden som `SOURCE_COLORS` i product-price-card.tsx
+        // (diagrambiblioteket tar hex, inte klasser) — vaktat av brand-color-sync.test.ts.
+        chart: {
+          market: "#2dd4bf",
+          ask: "#d9890b",
+          sold: "#8b7cf6",
+          neutral: "#d4d4d8",
         },
         brand: {
           DEFAULT: "#2dd4bf",

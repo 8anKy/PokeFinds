@@ -16,7 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { IconBell, IconBellFilled, IconPlus } from "@/components/ui/icons";
+import { IconBell, IconBellFilled } from "@/components/ui/icons";
 import { DiscordRestockTip } from "@/components/features/discord-restock-tip";
 import {
   CollectionQuickAddPopover,
@@ -58,8 +58,18 @@ export interface ProductActionsProps {
 
 type ActionKey = "watch" | "collection";
 
-/** Mobil: full bredd i sin rutnätscell, 48 px hög, text 15. Desktop: knappens vanliga md-mått. */
-const ACTION_CLASS = "h-12 w-full px-3 text-[15px] sm:h-10 sm:w-auto sm:px-4 sm:text-sm";
+/**
+ * KORTVYNS TVÅ PILLAR (KV-E10, ägarbeslut 2026-12-01): lika breda, 52 px höga, helt
+ * rundade. Bred skärm: 48 px och så breda som innehållet kräver.
+ *   · Bevaka = glaspill med klocka; bevakas produkten blir kant, text och klocka turkosa
+ *     ("Bevakar") — turkos betyder valt/på.
+ *   · Lägg till i samling = sidans ENDA vita knapp.
+ */
+const ACTION_CLASS =
+  "h-[52px] w-full gap-2 whitespace-nowrap rounded-full px-3 text-[15px] font-semibold lg:h-12 lg:w-auto lg:min-w-[190px] lg:px-7";
+const WATCH_CLASS = "border-white/[0.12] bg-surface-overlay/70 text-ink hover:bg-surface-overlay active:bg-surface-overlay";
+const WATCH_ON_CLASS = "border-holo-cyan/50 text-holo-cyan";
+const ADD_CLASS = "border-transparent bg-ink text-surface hover:bg-ink/90 active:bg-ink/80";
 
 /** Raden som /api/watchlist ger tillbaka — bara det arket behöver. */
 interface WatchlistRow {
@@ -288,33 +298,31 @@ export function ProductActions({
 
   return (
     <>
-      {/* Mobil: två lika breda knappar i arket (48 px höga — tumvänliga).
-          Desktop: raden som förut. */}
-      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+      {/* Två lika breda pillar (52 px — tumvänliga). Bred skärm: en rad, innehållsbredd. */}
+      <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-3">
         <Button
           data-tour="watch-button"
-          variant={watch ? "outline" : "primary"}
+          variant="secondary"
           loading={loading === "watch"}
           onClick={openWatch}
-          className={cn(ACTION_CLASS, watch && "bg-holo-cyan/10")}
+          className={cn(ACTION_CLASS, WATCH_CLASS, watch && WATCH_ON_CLASS)}
           aria-pressed={watch !== null}
           aria-haspopup="dialog"
           aria-expanded={sheetOpen}
         >
           {/* Tillståndet bärs av glyfen (ifylld = bevakas) OCH ordet — samma
               språk som klockan i produktkortet. */}
-          {watch ? <IconBellFilled size={16} /> : <IconBell size={16} />}
+          {watch ? <IconBellFilled size={20} /> : <IconBell size={20} />}
           {watch ? t("watching") : t("watchCta")}
         </Button>
         <Button
           variant="secondary"
-          className={ACTION_CLASS}
+          className={cn(ACTION_CLASS, ADD_CLASS)}
           loading={loading === "collection"}
           onClick={openCollection}
           aria-haspopup="dialog"
           aria-expanded={collectionOpen}
         >
-          <IconPlus size={16} />
           {t("addToCollection")}
         </Button>
       </div>

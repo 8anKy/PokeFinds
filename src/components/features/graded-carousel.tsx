@@ -8,8 +8,7 @@ import { openPaywallOrNavigate, type PaywallCardPreview } from "@/lib/paywall";
 import { ISSUER_LABELS, formatGrade, type GradingIssuer } from "@/lib/graded-listing";
 import { buildGradedCards, cellSold, defaultGrade, type GradedGradeCell, type GradedIssuerCard } from "@/lib/graded-merge";
 import type { GradedSummary } from "@/services/graded";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
-import { SafeImage } from "@/components/ui/safe-image";
+import { ProductDetailSheet } from "@/components/features/product-detail-sheet";
 import { IconChevronDown, IconLock } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -19,42 +18,52 @@ export interface GradedSelection {
 }
 
 /**
- * GRADERINGSBADGARNA (ägaren 2026-09-15, v2 — "för bulkigt" om v1): en låg rad
- * under grafen. Första badgen "Ograderad" (prislistans pris), sedan en per bolag:
- * bolagets märke · [betyg ▾] · priset för det betyget. Tryck på badgen ⇒ grafen
- * byter till det betyget; tryck på betyget ⇒ ett ark glider upp med bolagets
- * alla betyg och priser att välja ur.
+ * BETYGSBRICKORNA (kortvyn KV-E10, ägarbeslut 2026-12-01): en svepbar rad direkt
+ * ÖVER kurvan, en bricka per graderingsbolag — ingen "Ograderad"-bricka. Tre rader
+ * per bricka: bolag + betyg ("PSA 10"), det SÅLDA priset, och "Till salu X kr"
+ * (lägsta begärda) eller "Inga annonser" / "Inga sålda".
  *
- * ⛔ PRISET I BADGEN ÄR SÅLT (ägarbeslut 2026-10-15): medianen av SÅLDA affärer för
- *    betyget, eBay först, Tradera som reserv (`cellSold`). Finns inga affärer visas
- *    lägsta begärda MÄRKT "Till salu" — aldrig ett omärkt tal. Förut stod begärt
+ *   tryck på en bricka          ⇒ den väljs (turkos kant + ton, liten pil) och kurvan
+ *                                 under blir det betygets kurva
+ *   tryck på den VALDA brickan  ⇒ betygen som ett RUTNÄT i ett ark, fyra per rad:
+ *                                 siffran stor, sålt pris litet under ("–" = inga
+ *                                 sålda), det valda turkost; ett val stänger arket
+ *   tillbaka till ograderat     ⇒ krysset bredvid kurvans rubrik (product-price-card)
+ *
+ * Varje bolag minns sitt betyg och öppnar på bästa betyget med ett pris (`defaultGrade`:
+ * högsta med sålda affärer, annars högsta med ett begärt pris).
+ *
+ * ⛔ PRISET I BRICKAN ÄR SÅLT (ägarbeslut 2026-10-15): medianen av SÅLDA affärer för
+ *    betyget, eBay först, Tradera som reserv (`cellSold`). Begärt står alltid MÄRKT
+ *    "Till salu" på raden under — aldrig som brickans stora tal. Förut stod begärt
  *    först, och en ensam eBay-annons à 729 857 kr blev PSA 9-rutan på Gardevoir LV.X.
- *    Arket visar båda källorna per betyg, sålt först.
- * ⛔ MÄRKENA ÄR IDENTIFIERARE vid bolagets EGNA priser (referensbruk, samma regel
- *    som butiksloggorna). Filen `public/grading-logos/<issuer>.svg` ritas om den
- *    finns, annars ett ordmärke i text — ingen logotyp hittas på.
- * ⛔ Ingen rad utan data — tomt → null. Rälsen bleeder med sidans gutter.
+ * ⛔ GRADERADE PRISER ÄR PRO (ägarbeslut 2026-09-17). Talen finns bara hos Pro
+ *    (payloaden bär en teaser utan pris); en låst bricka VÄLJER INGENTING — den säljer.
+ * ⛔ Ingen rad utan data — tomt → null. Bara betyg som har minst en källa går att välja.
+ *    Raden bleeder med sidans luft.
+ * Antalet affärer/annonser står inte längre i klartext (designen visar bara priserna);
+ * de följer med som `title` på brickan och rutan.
  */
 export function GradedCarousel({
   graded,
   teaser,
   isPro,
-  rawPriceOre,
   selected,
   onSelect,
   paywallPreview,
+  className,
 }: {
   /** Pro: hela sammanställningen (hämtad ur den plangrindade routen). Annars tom. */
   graded: GradedSummary | undefined;
-  /** Vilka (bolag, betyg) som finns — utan tal. Den låsta karusellen ritas ur den. */
+  /** Vilka (bolag, betyg) som finns — utan tal. De låsta brickorna ritas ur den. */
   teaser: { issuer: string; gradeTenths: number }[];
   isPro: boolean;
-  /** Prislistans pris (lägsta köpbara) för "Ograderad"-badgen; null = "–". */
-  rawPriceOre: number | null;
   selected: GradedSelection | null;
   onSelect: (sel: GradedSelection | null) => void;
   /** Kortet till Pro-arkets hjälte (A+). */
   paywallPreview?: PaywallCardPreview;
+  /** Radens yttre luft — sätts av vyn, och ritas bara när raden har något att visa. */
+  className?: string;
 }) {
   const t = useTranslations("Detail");
   const router = useRouter();
@@ -62,46 +71,39 @@ export function GradedCarousel({
     () => buildGradedCards(graded?.asks ?? [], graded?.rows ?? [], graded?.history ?? []),
     [graded]
   );
-  // GRADERADE PRISER ÄR PRO (ägarbeslut 2026-09-17). Talen finns bara hos Pro
-  // (payloaden bär en teaser utan pris); en låst badge VÄLJER INGENTING — den
-  // säljer (samma regel som Tradera-chippet i grafen).
   const sell = () => openPaywallOrNavigate(router, { source: "graded", preview: paywallPreview });
-  // Aktivt betyg per bolag — badgen minns sitt betyg även när ett annat bolag är
-  // valt i grafen.
+  // Aktivt betyg per bolag — brickan minns sitt betyg även när ett annat bolag är valt.
   const [active, setActive] = useState<Record<string, number>>({});
-  const [sheetFor, setSheetFor] = useState<GradedIssuerCard | null>(null);
+  const [sheetIssuer, setSheetIssuer] = useState<GradingIssuer | null>(null);
+  // Arket behåller sitt innehåll medan det glider ned.
+  const [lastSheetIssuer, setLastSheetIssuer] = useState<GradingIssuer | null>(null);
+
   if (!isPro) {
     if (teaser.length === 0) return null;
     return (
-      <div className="mt-4">
-        <div
-          data-swipe-ignore
-          className="-mx-2.5 flex snap-x gap-2 overflow-x-auto px-2.5 pb-1 lg:mx-0 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          role="group"
-          aria-label={t("gradedPricesTitle")}
-        >
-          <Badge selected={selected === null} onClick={() => onSelect(null)}>
-            <span className="text-[11px] font-semibold text-ink">{t("gradedRawCard")}</span>
-            <span className="text-sm font-semibold tabular-nums text-ink">
-              {rawPriceOre != null ? formatPrice(rawPriceOre) : "–"}
-            </span>
-          </Badge>
+      <div className={className}>
+        <div data-swipe-ignore className={RAIL} role="group" aria-label={t("gradedPricesTitle")}>
           {teaser.map((tz) => (
-            <Badge key={tz.issuer} selected={false} onClick={sell} title={t("gradedProOnly")}>
-              <span className="flex items-center gap-1.5">
-                <IssuerMark issuer={tz.issuer as GradingIssuer} />
-                <span className="rounded-md border border-surface-border bg-surface-overlay px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">
-                  {formatGrade(tz.gradeTenths)}
-                </span>
+            <button
+              key={tz.issuer}
+              type="button"
+              onClick={sell}
+              title={t("gradedProOnly")}
+              className={cn(CHIP, CHIP_OFF)}
+            >
+              <span className="whitespace-nowrap text-[13px] font-semibold text-ink/85">
+                {issuerLabel(tz.issuer as GradingIssuer)} {formatGrade(tz.gradeTenths)}
               </span>
-              <span className="flex items-center gap-1 text-sm font-semibold text-holo-cyan">
-                <IconLock size={13} />
+              <span className="flex items-center gap-1.5 text-base font-bold text-ink">
+                <IconLock size={14} />
                 Pro
               </span>
-            </Badge>
+              <span className="whitespace-nowrap text-xs text-ink-muted">
+                {t("gradedSoldLabel")} · {t("gradedAskLabel")}
+              </span>
+            </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[11px] text-ink-faint">{t("gradedProHint")}</p>
       </div>
     );
   }
@@ -110,211 +112,126 @@ export function GradedCarousel({
   const gradeOf = (card: GradedIssuerCard) => active[card.issuer] ?? defaultGrade(card);
   const cellOf = (card: GradedIssuerCard) =>
     card.grades.find((g) => g.gradeTenths === gradeOf(card)) ?? card.grades[0];
+  const sheetCard = cards.find((c) => c.issuer === (sheetIssuer ?? lastSheetIssuer)) ?? null;
 
   return (
-    <div className="mt-4">
-      {/* data-swipe-ignore: rälsen äger sitt vågräta drag — utan den tolkar
+    <div className={className}>
+      {/* data-swipe-ignore: raden äger sitt vågräta drag — utan den tolkar
           produkt-overlayn svepet som "tillbaka" (samma som Tradera-skenan). */}
-      <div
-        data-swipe-ignore
-        className="-mx-2.5 flex snap-x gap-2 overflow-x-auto px-2.5 pb-1 lg:mx-0 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        role="group"
-        aria-label={t("gradedPricesTitle")}
-      >
-        <Badge selected={selected === null} onClick={() => onSelect(null)}>
-          <span className="text-[11px] font-semibold text-ink">{t("gradedRawCard")}</span>
-          <span className="text-sm font-semibold tabular-nums text-ink">
-            {rawPriceOre != null ? formatPrice(rawPriceOre) : "–"}
-          </span>
-        </Badge>
-
+      <div data-swipe-ignore className={RAIL} role="group" aria-label={t("gradedPricesTitle")}>
         {cards.map((card) => {
           const cell = cellOf(card);
-          const isSel = selected?.issuer === card.issuer && selected.gradeTenths === cell.gradeTenths;
+          const on = selected?.issuer === card.issuer;
+          const sold = cellSold(cell);
           return (
-            <Badge
+            <button
               key={card.issuer}
-              selected={isSel}
-              onClick={() => onSelect({ issuer: card.issuer, gradeTenths: cell.gradeTenths })}
+              type="button"
+              aria-pressed={on}
+              aria-haspopup={on ? "dialog" : undefined}
+              title={countsTitle(cell, t)}
+              onClick={() => {
+                if (on) {
+                  setSheetIssuer(card.issuer);
+                  setLastSheetIssuer(card.issuer);
+                } else {
+                  onSelect({ issuer: card.issuer, gradeTenths: cell.gradeTenths });
+                }
+              }}
+              className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
             >
-              <span className="flex items-center gap-1.5">
-                <IssuerMark issuer={card.issuer} />
-                {/* Betygsväljaren: egen knapp inne i badgen ⇒ arket. */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSheetFor(card);
-                  }}
-                  aria-label={t("gradedPickGrade", { issuer: ISSUER_LABELS[card.issuer] ?? card.issuer })}
-                  className="flex items-center gap-0.5 rounded-md border border-surface-border bg-surface-overlay px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink"
-                >
-                  {formatGrade(cell.gradeTenths)}
-                  <IconChevronDown size={11} className="text-ink-muted" />
-                </button>
+              <span
+                className={cn(
+                  "flex items-center gap-1 whitespace-nowrap text-[13px] font-semibold",
+                  on ? "text-holo-cyan" : "text-ink/85"
+                )}
+              >
+                {issuerLabel(card.issuer)} {formatGrade(cell.gradeTenths)}
+                {on && <IconChevronDown size={12} strokeWidth={2.6} />}
               </span>
-              <CellPrice cell={cell} />
-            </Badge>
+              <span
+                data-price
+                className={cn(
+                  "whitespace-nowrap text-base font-bold tabular-nums",
+                  sold ? "text-ink" : "text-ink-faint"
+                )}
+              >
+                {sold ? formatPrice(sold.medianOre) : "–"}
+              </span>
+              <span className="whitespace-nowrap text-xs text-ink-muted">
+                {cell.ask
+                  ? t("gradedChipAsk", { price: formatPrice(cell.ask.priceOre) })
+                  : sold
+                    ? t("gradedNoAsks")
+                    : t("gradedNoSold")}
+              </span>
+            </button>
           );
         })}
       </div>
-      <p className="mt-1.5 text-[11px] text-ink-faint">{t("gradedCarouselHint")}</p>
 
-      {/* Arket: bolagets alla betyg, båda källorna per rad. */}
-      <BottomSheet
-        open={sheetFor !== null}
-        title={sheetFor ? `${ISSUER_LABELS[sheetFor.issuer] ?? sheetFor.issuer} · ${t("gradedColGrade")}` : ""}
-        onClose={() => setSheetFor(null)}
+      {/* Betygen som rutnät — öppnas av ett tryck på den VALDA brickan. */}
+      <ProductDetailSheet
+        open={sheetIssuer !== null}
+        title={sheetCard ? t("gradedGridTitle", { issuer: issuerLabel(sheetCard.issuer) }) : t("gradedColGrade")}
         closeLabel={t("watchSheetClose")}
-        panelClassName="sm:mx-auto sm:max-w-md"
+        onClose={() => setSheetIssuer(null)}
       >
-        {sheetFor && (
-          // Bottenluft + safe-area: sista raden låg under skärmkanten på iPhone.
-          <div className="flex flex-col gap-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-            {sheetFor.grades.map((g) => {
-              const on = g.gradeTenths === gradeOf(sheetFor);
+        {sheetCard && (
+          <div className="grid grid-cols-4 gap-2">
+            {sheetCard.grades.map((g) => {
+              const on = g.gradeTenths === gradeOf(sheetCard);
+              const sold = cellSold(g);
               return (
                 <button
                   key={g.gradeTenths}
                   type="button"
                   aria-pressed={on}
+                  title={countsTitle(g, t)}
                   onClick={() => {
-                    setActive((prev) => ({ ...prev, [sheetFor.issuer]: g.gradeTenths }));
-                    onSelect({ issuer: sheetFor.issuer, gradeTenths: g.gradeTenths });
-                    setSheetFor(null);
+                    setActive((prev) => ({ ...prev, [sheetCard.issuer]: g.gradeTenths }));
+                    onSelect({ issuer: sheetCard.issuer, gradeTenths: g.gradeTenths });
+                    setSheetIssuer(null);
                   }}
                   className={cn(
-                    "grid grid-cols-[3rem_1fr_1fr] items-center gap-x-3 rounded-xl border px-3 py-2.5 text-left transition-colors",
-                    on ? "border-holo-cyan bg-holo-cyan/10" : "border-surface-border bg-surface hover:border-surface-border/80"
+                    "flex h-[68px] flex-col items-center justify-center gap-0.5 rounded-2xl border transition-colors",
+                    on ? CHIP_ON : CHIP_OFF
                   )}
                 >
-                  <span className="font-display text-lg font-semibold text-ink">{formatGrade(g.gradeTenths)}</span>
-                  {/* SÅLT: eBay UK och Tradera som två rader. Källan skrivs ut BARA
-                      när båda finns — annars går raderna inte att skilja; med en
-                      ensam källa räcker antalet (ägaren 2026-09-16), källan står i
-                      arkets underrubrik. */}
-                  <span className="min-w-0">
-                    {!g.saleEbay && !g.sale && <span className="text-sm text-ink-faint">–</span>}
-                    {g.saleEbay && (
-                      <span className="block">
-                        <span className="text-sm font-semibold text-holo-cyan">{formatPrice(g.saleEbay.medianOre)}</span>
-                        <span className="ml-1 text-[10px] text-ink-muted">
-                          {g.sale ? "eBay · " : ""}
-                          {t("gradedSampleCount", { count: g.saleEbay.count })}
-                        </span>
-                      </span>
-                    )}
-                    {g.sale && (
-                      <span className="block">
-                        <span className="text-sm font-semibold text-holo-cyan">{formatPrice(g.sale.medianOre)}</span>
-                        <span className="ml-1 text-[10px] text-ink-muted">
-                          {g.saleEbay ? "Tradera · " : ""}
-                          {t("gradedSampleCount", { count: g.sale.count })}
-                        </span>
-                      </span>
-                    )}
+                  <span className={cn("text-xl font-bold tabular-nums", on ? "text-holo-cyan" : "text-ink")}>
+                    {formatGrade(g.gradeTenths)}
                   </span>
-                  <span className="min-w-0">
-                    {g.ask ? (
-                      <>
-                        <span className="block text-sm font-semibold text-ink-muted">{formatPrice(g.ask.priceOre)}</span>
-                        <span className="block text-[11px] text-ink-muted">
-                          {t("gradedAskListingCount", { count: g.ask.listingCount })}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-sm text-ink-faint">–</span>
-                    )}
+                  <span className="whitespace-nowrap text-xs tabular-nums text-ink-muted">
+                    {sold ? formatPrice(sold.medianOre) : "–"}
                   </span>
                 </button>
               );
             })}
           </div>
         )}
-      </BottomSheet>
+      </ProductDetailSheet>
     </div>
   );
 }
 
-function Badge({
-  selected,
-  onClick,
-  children,
-  title,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-  title?: string;
-}) {
-  return (
-    <div
-      title={title}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-      className={cn(
-        "flex h-14 shrink-0 snap-start cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 transition-colors",
-        selected ? "border-holo-cyan bg-holo-cyan/10" : "border-surface-border bg-surface hover:border-surface-border/80"
-      )}
-    >
-      {children}
-    </div>
-  );
+/** Raden: svepbar, utan rullist, bleeder med sidans luft (10 px) på telefon. */
+const RAIL =
+  "-mx-2.5 flex gap-2 overflow-x-auto px-2.5 lg:mx-0 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+const CHIP =
+  "flex min-w-[104px] shrink-0 flex-col gap-0.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors";
+const CHIP_ON = "border-holo-cyan/50 bg-holo-cyan/10";
+const CHIP_OFF = "border-transparent bg-white/[0.06] hover:bg-white/[0.09]";
+
+function issuerLabel(issuer: GradingIssuer): string {
+  return ISSUER_LABELS[issuer] ?? issuer;
 }
 
-/** Badgens pris: SÅLT-medianen (eBay, annars Tradera), annars begärt MÄRKT "Till salu". */
-function CellPrice({ cell }: { cell: GradedGradeCell }) {
-  const t = useTranslations("Detail");
+/** "12 affärer · 4 annonser" — antalen bakom brickans tal (hovertext/skärmläsare). */
+function countsTitle(cell: GradedGradeCell, t: ReturnType<typeof useTranslations<"Detail">>): string | undefined {
   const sold = cellSold(cell);
-  if (sold) {
-    return (
-      <span className="text-sm font-semibold tabular-nums text-ink">
-        {formatPrice(sold.medianOre)}
-        <span className="ml-1 text-[10px] font-normal uppercase text-ink-muted">{t("gradedSoldLabel")}</span>
-      </span>
-    );
-  }
-  if (cell.ask) {
-    return (
-      <span className="text-sm font-semibold tabular-nums text-ink-muted">
-        {formatPrice(cell.ask.priceOre)}
-        <span className="ml-1 text-[10px] font-normal uppercase text-ink-faint">{t("gradedAskLabel")}</span>
-      </span>
-    );
-  }
-  return <span className="text-sm text-ink-faint">–</span>;
-}
-
-/**
- * Bolagens märken som FINNS som fil (public/grading-logos/, hämtade 2026-09-15 ur
- * bolagens egna sajter — referensbruk vid deras egna priser). Övriga får ett
- * ordmärke i text; listan hindrar en 404-begäran per okänt bolag och sida.
- */
-const LOGO_FILES: Partial<Record<GradingIssuer, string>> = {
-  PSA: "/grading-logos/psa.svg",
-  BGS: "/grading-logos/bgs.png",
-  CGC: "/grading-logos/cgc.png",
-  SGC: "/grading-logos/sgc.png",
-  ACE: "/grading-logos/ace.png",
-  TAG: "/grading-logos/tag.png",
-  RAUKCARD: "/grading-logos/raukcard.png",
-};
-
-/** Bolagets märke: filen om den finns, annars ett ordmärke. Höjd 14 px, bredd fri. */
-function IssuerMark({ issuer }: { issuer: GradingIssuer }) {
-  const label = ISSUER_LABELS[issuer] ?? issuer;
-  const wordmark = <span className="font-display text-[11px] font-black uppercase tracking-wide text-ink">{label}</span>;
-  const src = LOGO_FILES[issuer];
-  if (!src) return wordmark;
-  // Beckett och RaukCard är kvadratiska emblem — 14 px höga blir de prickar; 18 px där.
-  const cls = issuer === "BGS" || issuer === "RAUKCARD" ? "h-[18px]" : "h-3.5";
-  return <SafeImage src={src} alt={label} className={`${cls} w-auto max-w-[4.5rem] object-contain`} fallback={wordmark} />;
+  const parts = [
+    sold ? t("gradedSampleCount", { count: sold.count }) : null,
+    cell.ask ? t("gradedAskListingCount", { count: cell.ask.listingCount }) : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
 }

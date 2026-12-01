@@ -29,6 +29,31 @@ import { pickSponsoredOffer } from "@/lib/sponsored-offer";
 
 const CARD_SHOP_SWEDEN = "Cardshop Sweden";
 
+/**
+ * KORTVYNS UTSEENDE (KV-E10, ägarbeslut 2026-12-01) för butiksdelen.
+ *
+ * GLASPILLEN: "Till butik", "Visa alla butiker" och Tradera-sökningen är samma
+ * platta — ljus hinna, hårlinje, vit text. ⛔ Aldrig vit fyllning och aldrig turkos:
+ * sidan har EN vit knapp ("Lägg till i samling"), och turkos betyder valt/på.
+ */
+const GLASS_PILL =
+  "rounded-full border border-white/[0.12] bg-white/[0.08] font-semibold text-ink transition-colors hover:bg-white/[0.12]";
+/**
+ * `OfferClickButton` äger klicket (loggning + ny flik) och sin egen knappstil. Höljet
+ * klär om knappen till glaspillen utan att röra den komponenten; `:hover`-varianterna
+ * behövs för att slå knappens egna hover-klasser.
+ */
+const OFFER_BUTTON_SKIN = [
+  "[&_button]:h-10 [&_button]:rounded-full [&_button]:border-white/[0.12] [&_button]:bg-white/[0.08]",
+  "[&_button]:px-3.5 [&_button]:text-sm [&_button]:font-semibold [&_button]:text-ink",
+  "[&_button:hover]:border-white/[0.12] [&_button:hover]:bg-white/[0.12]",
+].join(" ");
+/** Butiksraden på telefon: hårlinje och 18 px hörn, ingen skugga. */
+const STORE_CARD = "flex items-center justify-between gap-3 rounded-[18px] border border-surface-border p-3";
+/** "Lägst"-märket: turkos text i en tunn turkos ram. */
+const LOWEST_TAG =
+  "shrink-0 rounded-[7px] border border-holo-cyan/50 px-1.5 py-px text-[11px] font-bold text-holo-cyan";
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface LiveRetailer {
@@ -251,6 +276,9 @@ export function LivePricePanel({
 
   // NM-engelska-kvalificeringen hör till Cardmarkets From-pris och får bara stå
   // där priset faktiskt kommer därifrån. Okänd källa → neutral rubrik.
+  // Källan står inte längre i parentes efter etiketten (ägaren 2026-12-01: "remove
+  // the (cardmarket) that's above the price") — "NM engelska" SÄGS bara om
+  // Cardmarkets pris, och butiksraden under namnger källan.
   //
   // Och den vinnande offern måste vara I LAGER: en slutsåld CM-offer bär en
   // UPPSKATTNING (prisjobben märker den så när `lowest_near_mint` saknas), och över
@@ -275,7 +303,7 @@ export function LivePricePanel({
     : change30 != null ? { pct: change30, suffix: t("monthChangeSuffix") } : null;
   return (
     <div className="mt-5">
-      <p className="text-xs text-ink-muted">{priceLabel}</p>
+      <p className="text-[13px] text-ink-muted">{priceLabel}</p>
       <div className="mt-0.5 flex items-center justify-between gap-3">
         <p
           data-price
@@ -312,19 +340,19 @@ export function LivePricePanel({
 }
 
 /**
- * Högsta/snitt som en dämpad fotnot under grafen — bara vid ≥ 2 prissatta offers
- * (med EN blir alla tre tal samma). Flyttad hit från prisblocket när arket
- * bantades: talen är ett komplement till kurvan, inte till priset.
+ * Högsta/snitt som en dämpad fotnot — bara vid ≥ 2 prissatta offers (med EN blir
+ * alla tre tal samma). Står UNDER butikslistan sedan KV-E10 (2026-12-01): talen är
+ * butikernas, och under kurvan står nu perioden och legenden.
  */
 export function LiveStatsFootnote({ className }: { className?: string }) {
   const t = useTranslations("Detail");
   const { stats } = useLivePricing();
   if (stats.offerCount < 2) return null;
   return (
-    <p className={cn("text-xs text-ink-faint", className)}>
-      {t("highestNow")} <span data-price className="font-medium text-ink-muted">{formatPrice(stats.highestPrice)}</span>
+    <p className={cn("text-[13px] text-ink-muted", className)}>
+      {t("highestNow")} <span data-price className="tabular-nums">{formatPrice(stats.highestPrice)}</span>
       <span className="mx-1.5" aria-hidden="true">·</span>
-      {t("avgPrice")} <span data-price className="font-medium text-ink-muted">{formatPrice(stats.avgPrice)}</span>
+      {t("avgPrice")} <span data-price className="tabular-nums">{formatPrice(stats.avgPrice)}</span>
     </p>
   );
 }
@@ -449,13 +477,13 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
 
   return (
     <>
-      <section className="mt-8 lg:mt-10">
+      <section className="mt-[30px] lg:mt-10">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-display text-[17px] font-semibold text-ink lg:text-xl">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-ink lg:text-xl">
             {t("storePrices")}
           </h2>
           {!pending && directOffers.length > 0 && (
-            <span className="text-xs text-ink-faint">
+            <span className="text-[13px] text-ink-muted">
               {t("storesTeaser", { count: directOffers.length, inStock: directOffers.filter((o) => o.stockStatus === "IN_STOCK").length })} · {t("storesSorted")}
             </span>
           )}
@@ -463,7 +491,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
         {pending ? (
           <div className="mt-4 space-y-3" aria-busy="true">
             {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-xl" />
+              <Skeleton key={i} className="h-[70px] w-full rounded-[18px]" />
             ))}
           </div>
         ) : directOffers.length === 0 ? (
@@ -474,17 +502,17 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
             description={t("noOffersDesc")}
           />
         ) : (
-          <div className="mt-4">
+          <div className="mt-3">
             {sponsoredOffer && (
               <div className="mb-4">
-                <div className="card-surface flex items-center justify-between gap-3 border-holo-cyan/25 p-3 pr-3.5">
+                <div className={STORE_CARD}>
                   <div className="flex min-w-0 items-center gap-3">
                     <RetailerLogo
                       name={sponsoredOffer.retailer.name}
                       logoUrl={sponsoredOffer.retailer.logoUrl}
                     />
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium leading-5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
                         <span className="truncate">{sponsoredOffer.retailer.name}</span>
                         {/* MÄRKNINGEN. Marknadsföringslagens reklamidentifiering och vårt
                             eget löfte kräver att den syns direkt vid raden — aldrig bara
@@ -494,17 +522,17 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                         </span>
                       </div>
                       <div className="mt-1 flex items-center gap-2">
-                        <span className="font-semibold tabular-nums">
+                        <span data-price className="font-bold tabular-nums">
                           {sponsoredOffer.price != null ? formatPrice(sponsoredOffer.price) : "–"}
                         </span>
                         <OfferStockBadge offer={sponsoredOffer} />
                       </div>
                       {sponsoredOffer.retailer.name === CARD_SHOP_SWEDEN && (
-                        <p className="mt-1 text-xs text-holo-cyan">{t("cardshopProOffer")}</p>
+                        <p className="mt-1 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
                       )}
                     </div>
                   </div>
-                  <div className="shrink-0">
+                  <div className={cn("shrink-0", OFFER_BUTTON_SKIN)}>
                     <OfferClickButton
                       slug={slug}
                       offerId={sponsoredOffer.id}
@@ -523,45 +551,39 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
             {directOffers.length > 0 && (
               <>
                 {/* Mobil: staplade kort (tabellen ryms inte utan sidoscroll).
-                    Butiksraden = variant 4 i produktvy-designen (ägarbeslut
-                    2026-09-05): kvadratisk 44 px-logga, namn + "Lägst"-tagg,
-                    pris + lagerbricka, "Till butik" till höger. */}
+                    Butiksraden: kvadratisk 44 px-logga, namn + "Lägst"-märke,
+                    pris + lagerbricka, glaspillen "Till butik" till höger. Den
+                    billigaste raden bär märket, inte en egen färgad ram (KV-E10). */}
                 <div className="space-y-2 sm:hidden">
                   {shownOffers.map((offer, i) => (
                     <div
                       key={offer.id}
                       style={i >= VISIBLE_OFFERS ? revealStyle(i - VISIBLE_OFFERS) : undefined}
-                      className={cn(
-                        "card-surface flex items-center justify-between gap-3 p-3 pr-3.5",
-                        offer.id === bestOfferId && "border-holo-cyan/45",
-                        i >= VISIBLE_OFFERS && REVEAL_CLASS
-                      )}
+                      className={cn(STORE_CARD, i >= VISIBLE_OFFERS && REVEAL_CLASS)}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <RetailerLogo name={offer.retailer.name} logoUrl={offer.retailer.logoUrl} />
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium leading-5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
                             <span className="truncate">{offer.retailer.name}</span>
-                            {offer.id === bestOfferId && (
-                              <span className="rounded-md bg-holo-cyan/[0.12] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.06em] text-holo-cyan">
-                                {t("lowestTag")}
-                              </span>
-                            )}
+                            {offer.id === bestOfferId && <span className={LOWEST_TAG}>{t("lowestTag")}</span>}
                             {affiliateIds.has(offer.retailerId) && <Badge>{t("adLink")}</Badge>}
                           </div>
                           <div className="mt-1 flex items-center gap-2">
-                            <span className="font-semibold tabular-nums">
+                            <span data-price className="font-bold tabular-nums">
                               {offer.price != null ? formatPrice(offer.price) : "–"}
                             </span>
                             <OfferStockBadge offer={offer} />
                           </div>
                           {offer.retailer.name === CARD_SHOP_SWEDEN && (
-                            <p className="mt-1 text-xs text-holo-cyan">{t("cardshopProOffer")}</p>
+                            <p className="mt-1 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
                           )}
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-2">
-                        <OfferClickButton slug={slug} offerId={offer.id} fallbackUrl={offer.url} label={offerLabel(offer.url)} />
+                        <span className={OFFER_BUTTON_SKIN}>
+                          <OfferClickButton slug={slug} offerId={offer.id} fallbackUrl={offer.url} label={offerLabel(offer.url)} />
+                        </span>
                         {isAdmin && (
                           <button
                             type="button"
@@ -602,15 +624,11 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                               <div>
                                 <span className="inline-flex flex-wrap items-center gap-2">
                                   <span className="font-medium">{offer.retailer.name}</span>
-                                  {offer.id === bestOfferId && (
-                                    <span className="rounded-md bg-holo-cyan/[0.12] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.06em] text-holo-cyan">
-                                      {t("lowestTag")}
-                                    </span>
-                                  )}
+                                  {offer.id === bestOfferId && <span className={LOWEST_TAG}>{t("lowestTag")}</span>}
                                   {affiliateIds.has(offer.retailerId) && <Badge>{t("adLink")}</Badge>}
                                 </span>
                                 {offer.retailer.name === CARD_SHOP_SWEDEN && (
-                                  <p className="mt-0.5 text-xs text-holo-cyan">{t("cardshopProOffer")}</p>
+                                  <p className="mt-0.5 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
                                 )}
                               </div>
                             </div>
@@ -623,12 +641,14 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                           </TD>
                           <TD className="text-right">
                             <div className="inline-flex items-center gap-2">
-                              <OfferClickButton
-                                slug={slug}
-                                offerId={offer.id}
-                                fallbackUrl={offer.url}
-                                label={offerLabel(offer.url)}
-                              />
+                              <span className={OFFER_BUTTON_SKIN}>
+                                <OfferClickButton
+                                  slug={slug}
+                                  offerId={offer.id}
+                                  fallbackUrl={offer.url}
+                                  label={offerLabel(offer.url)}
+                                />
+                              </span>
                               {isAdmin && (
                                 <button
                                   type="button"
@@ -658,7 +678,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                       setExpanded((v) => !v);
                     }}
                     aria-expanded={expanded}
-                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-surface-border px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-holo-cyan/60 hover:text-holo-cyan sm:w-auto"
+                    className={cn(GLASS_PILL, "mt-2 inline-flex h-12 w-full items-center justify-center gap-2 px-5 text-[15px] sm:mt-4 sm:w-auto")}
                   >
                     {expanded ? t("showFewerStores") : t("showAllStores", { count: hiddenCount })}
                     <IconChevronDown
@@ -690,7 +710,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
             href={traderaSearch!}
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="mt-4 inline-flex items-center gap-2 rounded-lg border border-surface-border px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-holo-cyan/60 hover:text-holo-cyan"
+            className={cn(GLASS_PILL, "mt-4 inline-flex h-11 items-center gap-2 px-4 text-sm")}
           >
             <IconStore size={16} /> {t("traderaSearchLink")}
           </a>

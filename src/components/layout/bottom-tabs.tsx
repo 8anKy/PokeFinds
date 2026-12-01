@@ -14,46 +14,70 @@ import { rubberBand } from "@/lib/swipe-gesture";
 import { UnseenDot } from "@/components/ui/unseen-dot";
 import {
   IconSearch,
-  IconPackage,
+  IconCards,
   IconCamera,
   IconMessage,
   IconMenu,
   type IconProps,
 } from "@/components/ui/icons";
 
-const TABS: { href: string; key: string; icon: (p: IconProps) => JSX.Element }[] = [
-  { href: "/produkter", key: "explore", icon: IconSearch },
-  { href: "/samling", key: "portfolio", icon: IconPackage },
-  { href: "/skanna", key: "scan", icon: IconCamera },
-  { href: "/community", key: "community", icon: IconMessage },
-  { href: "/mer", key: "more", icon: IconMenu },
+/**
+ * MENYRADEN = "ÖN" (ägarbeslut 2026-12-01, canvasens A · Ö): en rundad glasö mitt i nederkanten.
+ * Den plats man står på breddas och får sitt NAMN bredvid ikonen (turkos på en ljusare platta);
+ * de andra är bara ikoner. Förut var raden fem lika breda ikoner med en platta som gled.
+ *
+ * `label` är nyckeln i Nav-namnrymden. Samlingen heter "Samling" i raden (sidan heter så),
+ * inte "Portfölj" som den äldre nyckeln `portfolio` säger — därav den egna nyckeln.
+ */
+const TABS: { href: string; key: string; label: string; icon: (p: IconProps) => JSX.Element }[] = [
+  { href: "/produkter", key: "explore", label: "explore", icon: IconSearch },
+  { href: "/samling", key: "portfolio", label: "collection", icon: IconCards },
+  { href: "/skanna", key: "scan", label: "scan", icon: IconCamera },
+  { href: "/community", key: "community", label: "community", icon: IconMessage },
+  { href: "/mer", key: "more", label: "more", icon: IconMenu },
 ];
 
-/** Luft mellan markören och flikrutans kant (px) — se markörens kommentar nedan. */
-const MARKER_GAP = 5;
+/** Vilken flik ligger under fingret? Mäts mot flikarnas lägen när gesten BÖRJADE: den valda
+ *  fliken är bredare än de andra, så rutorna flyttar sig medan man drar — att mäta mot de
+ *  levande lägena hade fått träffgränserna att hoppa under fingret. */
+function tabAt(x: number, rects: DOMRect[]): number {
+  let best = 0;
+  let bestDistance = Infinity;
+  rects.forEach((rect, index) => {
+    if (x >= rect.left && x <= rect.right) {
+      best = index;
+      bestDistance = -1;
+    } else if (bestDistance >= 0) {
+      const distance = Math.abs(x - (rect.left + rect.width / 2));
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    }
+  });
+  return best;
+}
 
 export function BottomTabs() {
   const tNav = useTranslations("Nav");
   const pathname = usePathname();
   const router = useRouter();
-  const navRef = useRef<HTMLElement>(null);
-  const gesture = useRef<{ id: number; x: number; index: number; dragging: boolean; pathname: string; rect: DOMRect } | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const gesture = useRef<{ id: number; x: number; index: number; dragging: boolean; pathname: string; rect: DOMRect; tabs: DOMRect[] } | null>(null);
   const suppressClick = useRef(false);
-  const [preview, setPreview] = useState<{ index: number; position: number; edge: number; width: number } | null>(null);
+  const [preview, setPreview] = useState<{ index: number; edge: number; width: number } | null>(null);
   // Vilken flik trycket VALDE, tills rutten hunnit fram. Utan den hoppar
-  // markören tillbaka till den gamla fliken i väntan på navigeringen och glider
+  // plattan tillbaka till den gamla fliken i väntan på navigeringen och byter
   // först när sidan bytts — trycket kändes då som ett ryck i fel riktning.
   const [pending, setPending] = useState<number | null>(null);
   // Forumet (community v2) är grindat tills ägaren testat — se lib/community-v2-gate.ts.
   // Fliken byter mål/etikett Community → Forum bara för den som släpps in.
   const communityV2 = useCommunityV2();
   const tabs = communityV2
-    ? TABS.map((t) => (t.key === "community" ? { ...t, href: "/forum", key: "forum" } : t))
+    ? TABS.map((t) => (t.key === "community" ? { ...t, href: "/forum", key: "forum", label: "forum" } : t))
     : TABS;
   const activeIndex = tabs.findIndex((tab) => pathname === tab.href || pathname?.startsWith(`${tab.href}/`));
   const selectedIndex = preview?.index ?? pending ?? activeIndex;
-  // Markörens läge i flikar (kan vara brutet mitt i ett drag).
-  const markerPosition = preview?.position ?? pending ?? Math.max(0, activeIndex);
 
   function cancelGlide() {
     if (gesture.current) suppressClick.current = true;
@@ -77,24 +101,23 @@ export function BottomTabs() {
     suppressClick.current = true;
     event.currentTarget.setPointerCapture(event.pointerId);
     // Mät mot den stilla ramen, aldrig den töjda ytan: annars flyttar draget
-    // sina egna träffgränser och markören börjar darra vid ändarna.
+    // sina egna träffgränser och valet börjar darra vid ändarna.
     const rect = current.rect;
     if (event.clientY < rect.top - 24 || event.clientY > rect.bottom + 24 ||
         event.clientX < rect.left - 24 || event.clientX > rect.right + 24) {
       setPreview(null);
       return;
     }
-    const tabWidth = rect.width / tabs.length;
-    const rawPosition = (event.clientX - rect.left) / tabWidth - 0.5;
-    const position = Math.max(0, Math.min(tabs.length - 1, rawPosition));
-    const edge = Math.max(-12, Math.min(12, rubberBand((rawPosition - position) * tabWidth)));
-    const index = Math.round(position);
+    const overshoot = event.clientX < rect.left ? event.clientX - rect.left
+      : event.clientX > rect.right ? event.clientX - rect.right : 0;
+    const edge = Math.max(-12, Math.min(12, rubberBand(overshoot)));
+    const index = tabAt(event.clientX, current.tabs);
     if (index !== current.index) hapticGlide();
     current.index = index;
-    setPreview({ index, position, edge, width: rect.width });
+    setPreview({ index, edge, width: rect.width });
   }
   // Tab-baren visas alltid (in- som utloggad) — den är appens primära navigering.
-  // Skyddade tabbar (Portfölj/Skanna) skickar utloggade till login via middleware.
+  // Skyddade tabbar (Samling/Skanna) skickar utloggade till login via middleware.
 
   // iOS-tangentbordet flyttar position:fixed-element när det öppnas → göm tab-baren
   // medan tangentbordet är uppe. visualViewport krymper när tangentbordet visas
@@ -128,15 +151,17 @@ export function BottomTabs() {
       {/* Klarering: fixed nav överlappar sidans botten — denna spacer ger
           scroll-utrymme så sista innehållet inte göms (ersätter layoutens pb-20). */}
       {!hideSpacer && <div aria-hidden className="h-[var(--bottom-tabs-space)] lg:hidden" />}
+      {/* Höljet spänner över hela bredden men släpper igenom tryck: ön i mitten är bara så
+          bred som sitt innehåll, och sidan bredvid den ska gå att trycka på. */}
       <nav
-        ref={navRef}
         aria-label="Huvudnavigering"
-        className="fixed inset-x-[18px] bottom-[calc(0.5rem_+_env(safe-area-inset-bottom))] z-40 mx-auto h-14 max-w-[420px] lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(0.5rem_+_env(safe-area-inset-bottom))] z-40 flex h-14 justify-center px-2.5 lg:hidden"
       >
       <ul
+        ref={listRef}
         data-drag-surface
         className={cn(
-          "relative flex h-full touch-none select-none items-stretch rounded-full border border-ink/20 bg-surface/70 shadow-lg shadow-surface/60 backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-500 ease-spring motion-reduce:!transform-none motion-reduce:transition-none [-webkit-touch-callout:none]",
+          "pointer-events-auto relative flex h-full max-w-full touch-none select-none items-center gap-0.5 rounded-full border border-ink/20 bg-surface/70 p-1.5 shadow-lg shadow-surface/60 backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-500 ease-spring motion-reduce:!transform-none motion-reduce:transition-none [-webkit-touch-callout:none]",
           preview && "duration-75 ease-out"
         )}
         style={{ transform: preview
@@ -146,14 +171,15 @@ export function BottomTabs() {
           if (!event.isPrimary) { cancelGlide(); return; }
           if (event.button !== 0) return;
           suppressClick.current = false;
-          const rect = navRef.current!.getBoundingClientRect();
-          const index = Math.min(tabs.length - 1, Math.max(0,
-            Math.floor((event.clientX - rect.left) / (rect.width / tabs.length))));
-          // ⛔ Markören flyttas INTE av att man sätter ner fingret: den ska glida
-          // dit vid SLÄPPET. Draget tar över först när fingret rört sig (moveGlide).
+          const list = listRef.current!;
+          const rect = list.getBoundingClientRect();
+          const tabRects = Array.from(list.querySelectorAll<HTMLElement>("[data-tab]"), (el) => el.getBoundingClientRect());
+          const index = tabAt(event.clientX, tabRects);
+          // ⛔ Valet flyttas INTE av att man sätter ner fingret: det ska byta
+          // vid SLÄPPET. Draget tar över först när fingret rört sig (moveGlide).
           const start = pending ?? (activeIndex >= 0 ? activeIndex : index);
-          gesture.current = { id: event.pointerId, x: event.clientX, index: start, dragging: false, pathname, rect };
-          setPreview({ index: start, position: start, edge: 0, width: rect.width });
+          gesture.current = { id: event.pointerId, x: event.clientX, index: start, dragging: false, pathname, rect, tabs: tabRects };
+          setPreview({ index: start, edge: 0, width: rect.width });
         }}
         onPointerMove={moveGlide}
         onPointerUp={(event) => {
@@ -169,8 +195,7 @@ export function BottomTabs() {
             // Touch väljer därför på pointerup; undertryck ett eventuellt click
             // så samma tryck inte ger två navigeringar eller två haptik-tick.
             suppressClick.current = true;
-            const index = Math.max(0, Math.min(tabs.length - 1,
-              Math.floor((event.clientX - rect.left) / (rect.width / tabs.length))));
+            const index = tabAt(event.clientX, current.tabs);
             if (index !== activeIndex) {
               if (!current.dragging) hapticTick();
               setPending(index);
@@ -198,26 +223,16 @@ export function BottomTabs() {
           }
         }}
       >
-        {/* Markören är MARGINALSATT i sin flikruta (MARKER_GAP px på var sida), så
-            den aldrig ligger dikt an mot barens kant i vila — kanten är en ram,
-            inte en vägg. Bredden krymps med 2×gap och läget räknas därför mot
-            (100% + 2×gap) = en hel flikruta, så mitten fortfarande är flikens mitt. */}
-        <li aria-hidden className={cn(
-          "pointer-events-none absolute inset-y-1 left-0 rounded-full border border-ink/10 bg-ink/20 transition-[transform,opacity] duration-300 ease-out-soft motion-reduce:transition-none",
-          selectedIndex < 0 && "opacity-0",
-          preview && "duration-75"
-        )} style={{
-          width: `calc(${100 / tabs.length}% - ${MARKER_GAP * 2}px)`,
-          transform: `translateX(calc(${markerPosition} * (100% + ${MARKER_GAP * 2}px) + ${MARKER_GAP}px))`,
-        }} />
         {tabs.map((t, index) => {
           const active = pathname === t.href || pathname?.startsWith(`${t.href}/`);
           const highlighted = index === selectedIndex;
+          const label = tNav(t.label);
           return (
-            <li key={t.href} className="relative min-w-0 flex-1">
+            <li key={t.href} data-tab className="min-w-0">
               <Link
                 href={t.href}
                 data-tour={`tab-${t.key}`}
+                aria-label={label}
                 aria-current={active ? "page" : undefined}
                 // Taktil kvittens på flikbytet. ⛔ BARA när fliken FAKTISKT
                 // byts: ett tryck på den flik man redan står på navigerar
@@ -230,17 +245,13 @@ export function BottomTabs() {
                   setPending(index);
                 }}
                 className={cn(
-                  "group flex h-full items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan motion-reduce:transition-none",
-                  highlighted ? "text-holo-cyan" : "text-ink-muted hover:text-ink"
+                  // Den valda platsen: ljusare platta, luft runt om och namnet bredvid ikonen.
+                  // Bredden växer med namnet (max-width nedan) — plattan följer av sig själv.
+                  "group flex h-11 min-w-[2.75rem] items-center justify-center rounded-full transition-[background-color,color,padding,gap] duration-300 ease-out-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-holo-cyan motion-reduce:transition-none",
+                  highlighted ? "gap-2 bg-ink/15 px-4 text-holo-cyan" : "gap-0 px-0 text-ink-muted hover:text-ink"
                 )}
               >
-                {/* Den gemensamma markören följer fingret över hela flikraden. */}
-                <span
-                  className={cn(
-                    "relative flex h-8 w-10 items-center justify-center rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                    preview && highlighted && "scale-110"
-                  )}
-                >
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center">
                   <t.icon
                     size={24}
                     className={cn(
@@ -248,9 +259,17 @@ export function BottomTabs() {
                       active && !preview && "motion-safe:animate-tab-pop"
                     )}
                   />
-                  {(t.key === "community" || t.key === "forum") && <UnseenDot section="community" className="right-1.5 top-0.5" />}
+                  {(t.key === "community" || t.key === "forum") && <UnseenDot section="community" className="right-0.5 top-0.5" />}
                 </span>
-                <span className="sr-only">{tNav(t.key)}</span>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "overflow-hidden whitespace-nowrap text-sm font-semibold transition-[max-width,opacity] duration-300 ease-out-soft motion-reduce:transition-none",
+                    highlighted ? "max-w-[7rem] opacity-100" : "max-w-0 opacity-0"
+                  )}
+                >
+                  {label}
+                </span>
               </Link>
             </li>
           );

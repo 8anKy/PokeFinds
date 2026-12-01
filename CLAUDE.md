@@ -14,6 +14,24 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
+- **MENYRAD, TILLÄGGSARK OCH KORTVY I NYA UTSEENDET SEDAN 2026-12-01 (ägarbeslut, släppt för alla i ett svep)**:
+  (1) **Menyraden = "Ön"**: platsen man står på breddas och får sitt namn (`bottom-tabs.tsx`, regler i `ui-shell.md`).
+  (2) **Tilläggsarket = "5b-K2"** (`collection-quick-add-popover.tsx`): bild + pris, Rått/Graderat och skick som ord, små
+  knappar för version/pärm/köpt för, antal bredvid den vita knappen. ⛔ Ingen text under priset utom när ett graderat
+  kort saknar graderat pris; aldrig "≈". (3) **Kortvyn = "KV-E10"** (`product-detail-view.tsx` m.fl., telefon + bred
+  skärm): raden över priset utan källa i parentes; graderat = en rad BRICKOR över kurvan (bolag + betyg, sålt pris,
+  lägsta till salu) — tryck = betygets kurva ERSÄTTER kurvan, tryck på vald = betygen som rutnät, krysset vid rubriken
+  = tillbaka till ograderat; källorna väljs i arket "Visa i kurvan" (en eller flera i SAMMA kurva) bakom en liten knapp.
+  ⛔ **Kurvan har EN FÄRG PER SORTS KÄLLA** (ägaren, går före en-accent-regeln för just linjerna): Cardmarket turkos,
+  annonser/"till salu" bärnsten `#d9890b`, sålt violett `#8b7cf6` — tokens `chart.*` = `SOURCE_COLORS` (vaktat av
+  `brand-color-sync.test.ts`; Tradera-knappens färg följde med till bärnstenen). **Bevaka-arket** har prisfall med
+  målpris (Varje prisfall / −5 / −10 / −20 % / Eget pris — procenten fyller samma `targetPrice`), **"Något fel?"** är
+  rutor två i bredd. Bred skärm: arken blir panelen till höger (Samlingens mönster). `PAGE_EPOCH` 21 → 22.
+  ⚠️ Antalet affärer står inte längre UT på graderade priser (bara i `title`) — ägaren godkände brickorna så; säg till
+  honom om det ska tillbaka. ⚠️ Provat lokalt med låtsad data (inga lokala produkter), inte på telefon och inte den
+  riktiga breda produktsidan. Prov: `work/autoscan/e2e-{meny,kortvy,kv-sheets,lagg-till-k2}.mjs`.
+- **GLID OCH SVEP BARA PÅ TELEFON SEDAN 2026-12-01** (ägaren: produkten gled in på datorn): bredden avgör först
+  (`lib/swipe-navigation.ts`), regler i `ui-shell.md`.
 - **SAMLINGEN ÄR EN NY YTA FÖR TELEFON OCH BRED SKÄRM SEDAN 2026-12-01 — GAMLA VYN ÄR BORTTAGEN (ägarbeslut)**:
   upplägg B-2 från canvasen. Telefon: pärmen som en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe
   vid värdet. Bred skärm: pärmarna i en vänsterspalt, sex kort i bredd, arken som en panel till höger — sajtens

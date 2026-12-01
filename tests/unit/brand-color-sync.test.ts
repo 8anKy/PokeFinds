@@ -50,3 +50,26 @@ describe("Traderas färg är samma i grafen och i knappen", () => {
     expect(token()).not.toBe("#2dd4bf");
   });
 });
+
+/**
+ * Prisgrafens källfärger (kortvyn KV-E10, ägarbeslut 2026-12-01) bor också på två
+ * ställen: `SOURCE_COLORS` (hex till diagrambiblioteket) och tokens `chart.*`
+ * (rutorna i legenden och arket "Visa i kurvan"). En ruta i en annan ton än sin
+ * linje gör legenden till en lögn.
+ */
+describe("Prisgrafens källfärger är samma i linjerna och i legendens rutor", () => {
+  const CARD = "src/components/features/product-price-card.tsx";
+  const pairs: [source: string, token: string][] = [
+    ["cardmarket", "market"],
+    ["cardtrader", "neutral"],
+    ["tradera", "ask"],
+    ["ebay", "ask"],
+    ["traderaSold", "sold"],
+    ["ebaySold", "sold"],
+  ];
+  it.each(pairs)("%s ritas i chart.%s", (source, token) => {
+    const line = readHex(CARD, new RegExp(`\\b${source}:\\s*"(#[0-9a-fA-F]{6})"`));
+    const swatch = readHex("tailwind.config.ts", new RegExp(`chart:\\s*\\{[^}]*\\b${token}:\\s*"(#[0-9a-fA-F]{6})"`));
+    expect(swatch).toBe(line);
+  });
+});
