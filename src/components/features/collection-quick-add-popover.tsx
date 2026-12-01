@@ -141,6 +141,9 @@ const ISSUER_LABEL: Record<string, string> = { Beckett: "BGS" };
 /** Tidigaste valbara köpdag när setets släppdatum är okänt (första TCG-släppet). */
 const EARLIEST_DATE = "1996-10-20";
 
+/** Arket glider upp på 0,28 s (`animate-slide-up`); svar som kommer under tiden väntar så här länge. */
+const SHEET_SETTLE_MS = 320;
+
 /**
  * Tryckningarna arket låter användaren välja mellan: produkten själv FÖRST (förvald),
  * sedan syskonen som har ett id (äldre cachade payloads saknar det ⇒ de hoppas över).
@@ -244,6 +247,8 @@ export function CollectionQuickAddPopover({
   const [createOpen, setCreateOpen] = useState(false);
 
   const slug = product?.slug;
+  /** Löses upp när arket glidit färdigt — se utgångsläget nedan. */
+  const settledRef = useRef<Promise<void>>(Promise.resolve());
 
   // Utgångsläget varje gång arket öppnas: rått, NM, 1 ex, inget pris. Pärmen MINNS —
   // den som fyller "Byteshögen" vill inte välja om per kort.
@@ -261,8 +266,14 @@ export function CollectionQuickAddPopover({
     setPicked(null);
     setPicker(null);
     let active = true;
+    // ⛔ Inget svar får rita om arket MEDAN det glider upp (ägaren 2026-12-01: "a bit laggy"): pärmar,
+    // konto, tryckningar och "Du har redan" kom mitt i rörelsen och flyttade om innehållet ruta för ruta.
+    // Frågorna skickas direkt, men svaren läggs in först när arket står stilla.
+    const settled = new Promise<void>((resolve) => window.setTimeout(resolve, SHEET_SETTLE_MS));
+    settledRef.current = settled;
     loadPortfolios()
-      .then((p) => {
+      .then(async (p) => {
+        await settled;
         if (!active) return;
         setPortfolios(p.portfolios);
         setCanCreate(p.canCreate);
@@ -270,12 +281,18 @@ export function CollectionQuickAddPopover({
       })
       .catch(() => undefined);
     if (hasAuthHint()) {
-      void getSharedSession().then((s) => active && setIsPro(!!s?.user?.isPro));
+      void getSharedSession().then(async (s) => {
+        await settled;
+        if (active) setIsPro(!!s?.user?.isPro);
+      });
     }
     if (slug) {
       fetch(`/api/products/${slug}/detail`)
         .then((r) => (r.ok ? (r.json() as Promise<DetailSlice>) : null))
-        .then((d) => active && d && setDetail(d))
+        .then(async (d) => {
+          await settled;
+          if (active && d) setDetail(d);
+        })
         .catch(() => undefined);
     }
     return () => {
@@ -309,7 +326,10 @@ export function CollectionQuickAddPopover({
     let active = true;
     fetch(`/api/collection/owned?productId=${encodeURIComponent(selectedProductId)}`)
       .then((r) => (r.ok ? (r.json() as Promise<OwnedSummary>) : null))
-      .then((o) => active && setOwned(o))
+      .then(async (o) => {
+        await settledRef.current;
+        if (active) setOwned(o);
+      })
       .catch(() => undefined);
     return () => {
       active = false;
@@ -439,12 +459,14 @@ export function CollectionQuickAddPopover({
           imageUrl ? (
             // Kortets konst som ett mjukt sken bakom arkets överdel, tonat ned i arkets egen yta.
             <div className="absolute inset-x-0 top-0 h-[200px] overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imageUrl}
-                alt=""
-                className="absolute -left-[40%] -top-[60%] w-[180%] max-w-none opacity-[0.32] blur-[60px] saturate-[1.4]"
-              />
+              {/* ⛔ Skenet ritas LITET och skalas upp tio gånger (ägaren 2026-12-01: arket hackade när det
+                  gled upp). En 60 px-oskärpa över en yta större än arket fick räknas om medan arket rörde
+                  sig; samma sken ur en hundradel så många bildpunkter (6 px oskärpa × 10) kostar nästan
+                  ingenting. `will-change` håller ytan liten i stället för att rita om den i full storlek. */}
+              <div className="absolute -left-[40%] -top-[120px] w-[18%] origin-top-left scale-[10] will-change-transform">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={imageUrl} alt="" className="block w-full max-w-none opacity-[0.32] blur-[6px] saturate-[1.4]" />
+              </div>
               <div
                 className="absolute inset-0"
                 style={{
