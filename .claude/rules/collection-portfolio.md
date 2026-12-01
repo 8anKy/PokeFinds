@@ -26,7 +26,9 @@ gästsidan med fördelslistan) är BORTTAGEN — det finns ingen spak och ingen 
   **Telefon**: pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal
   under (periodens förändring | Vinst — tryck öppnar uppdelningen), top movers, sök + sortering + Välj, tre kort
   i bredd med värde och vinst per kort (kr + procent). **Bred skärm (lg)**: pärmarna i en vänsterspalt, värdet
-  bredvid kurvan, top movers på verktygsraden, sex kort i bredd, Välj flera = en rad som svävar nederst.
+  bredvid kurvan, periodens förändring + Vinst till höger på verktygsraden (⛔ inga top movers på bred skärm,
+  ägaren 2026-12-01), sex kort i bredd, Välj flera = en rad som svävar nederst — krysset (överst och i raden)
+  eller Esc lämnar läget.
   ⛔ Sajtens sidhuvud är ORÖRT på bred skärm (ägaren: "the layout stays the same … in the header"); på telefonen
   göms det (`data-mobile-site-header` + en `<style>` i sidan och i `loading.tsx` — skelettet ritas innan sidan
   vet vem som tittar, och ett skelett i en annan form blinkar förbi).
