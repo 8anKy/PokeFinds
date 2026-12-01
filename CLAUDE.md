@@ -14,14 +14,13 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
-- **NYA SAMLINGEN PÅ MOBIL ÄR BYGGD, BARA FÖR ÄGAREN TILLS HAN SLÄPPER DEN (2026-12-01)**: förhandsvisning `SAMLING_V2`
-  (admin + `FEATURE_PREVIEW_EMAILS`; släpp = `FEATURE_SAMLING_V2_PUBLIC=1` i Railway). Upplägg B-2 från canvasen: pärmen som
-  en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe vid värdet, kortets ark (skick, köpt för, gradering,
-  pärm, visa produkt, sälj, ta bort — sparas när arket stängs), favoritstjärna + "Favoriter först" (`CollectionItem.favorite`).
-  Bred skärm och alla utan förhandsvisningen har gamla vyn. **Samla utan konto** är byggt i samma förhandsvisning: gästens
-  skannade kort sparas på telefonen (aldrig på servern) och flyttas in i kontot vid inloggning; prova som gäst med
-  `/samling?v2=1`. Kvar: ägarens telefonprov, sedan släpp.
-  Regler: `.claude/rules/collection-portfolio.md` överst.
+- **NYA SAMLINGEN PÅ MOBIL + SAMLA UTAN KONTO ÄR SLÄPPTA FÖR ALLA SEDAN 2026-12-01 (ägarbeslut)**: `FEATURE_SAMLING_V2_PUBLIC=1`
+  i Railway (står i `.railway/railway.ts`; ta bort variabeln = gamla vyn och gamla gästsidan tillbaka, ingen kodändring).
+  Upplägg B-2 från canvasen: pärmen som en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe vid värdet,
+  kortets ark (skick, köpt för, gradering, pärm, visa produkt, sälj, ta bort — sparas när arket stängs), favoritstjärna +
+  "Favoriter först" (`CollectionItem.favorite`). Bred skärm har gamla vyn kvar. **Samla utan konto**: gästens skannade kort
+  sparas på telefonen (aldrig på servern) och flyttas in i kontot vid inloggning. ⚠️ Provat lokalt vid släppet, inte på
+  telefon — ägarens första intryck och loggarna ska läsas. Regler: `.claude/rules/collection-portfolio.md` överst.
 - **NYA SÄLJFLÖDET (TRADERA) ÄR SLÄPPT FÖR ALLA SEDAN 2026-11-30 (ägarbeslut)**: `FEATURE_SELL_FLOW_PUBLIC=1` i Railway
   (ta bort variabeln = gamla säljarket tillbaka). "Sälj på Tradera" i skannerns granskning → var för sig / tillsammans /
   blanda → listan → alla annonser läggs upp i tur och ordning (`scanner-v2-sell.tsx`, `lib/sell-flow.ts`, `lib/tradera-group.ts`).

@@ -15,7 +15,7 @@ paths:
   - "src/app/api/portfolios/**"
   - "src/components/features/portfolio-*.tsx"
 ---
-# Nya samlingen på mobil (2026-12-01, förhandsvisning `SAMLING_V2`)
+# Nya samlingen på mobil (2026-12-01, släppt för alla samma dag: `FEATURE_SAMLING_V2_PUBLIC=1`)
 
 Ägaren valde upplägg **B-2** på canvasen (raden "Samlingen", källor `work/app-redesign-canvas/tpl/col.*`):
 pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal under
