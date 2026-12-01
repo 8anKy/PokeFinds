@@ -130,6 +130,8 @@ export interface CollectionItemInput {
   imageUrl?: string;
   /** Pärm: undefined = rör inte (ny post ⇒ standardpärmen), null = standardpärmen. */
   portfolioId?: string | null;
+  /** Favoritmärkt (stjärnan i samlingen). */
+  favorite?: boolean;
 }
 
 export async function addCollectionItem(userId: string, input: CollectionItemInput) {

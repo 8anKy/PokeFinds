@@ -83,6 +83,8 @@ export interface CollectionRow {
   portfolioId: string | null;
   /** Förseglad produkt (ingen kortrad): två skick, ingen gradering. */
   sealed: boolean;
+  /** Favoritmärkt (stjärnan i nya samlingen). */
+  favorite?: boolean;
 }
 
 interface CardHit {

@@ -16,7 +16,8 @@
 /** APP_TOUR = appens guidade tur (lib/app-tour.ts), öppnas för alla med `FEATURE_APP_TOUR_PUBLIC=1`. */
 /** SCANNER_V2 = skannerns nya utseende (components/features/scanner-v2.tsx), steg för steg tills ägaren släpper det. */
 /** SELL_FLOW = nya säljflödet ur skannern (components/features/scanner-v2-sell.tsx): alla korten → var för sig/tillsammans/blanda → listan. */
-export type PreviewFeature = "SCAN_COUNTER" | "PUSH_TO_STORE" | "APP_TOUR" | "ONE_PIECE" | "SCANNER_V2" | "SELL_FLOW";
+/** SAMLING_V2 = samlingens nya utseende på mobil (samling/samling-v2*.tsx): pärmknapp, tre kort i bredd, kortets ark, favoritstjärna. */
+export type PreviewFeature = "SCAN_COUNTER" | "PUSH_TO_STORE" | "APP_TOUR" | "ONE_PIECE" | "SCANNER_V2" | "SELL_FLOW" | "SAMLING_V2";
 
 const ADMIN_ROLES = new Set(["ADMIN", "SUPERADMIN"]);
 

@@ -1325,6 +1325,8 @@ model CollectionItem {
   traderaQuantity Int?
   /// Vilken pärm posten ligger i. NULL = standardpärmen (se `Portfolio`).
   portfolioId    String?
+  /// Favoritmärkt av ägaren (stjärnan i samlingen). Bara visning och sortering, aldrig värde.
+  favorite       Boolean       @default(false)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

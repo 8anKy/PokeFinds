@@ -42,6 +42,8 @@ export interface PriceChartProps {
   /** Avskalad variant (portfölj): döljer rutnät + y-axelns siffror, behåller
    *  linje/datum/endpoint/tooltip. Y-domänen skalas fortfarande till datat. */
   minimal?: boolean;
+  /** Grafens höjd i px (standard 300). Nya samlingen ritar en lägre kurva under värdet. */
+  height?: number;
   /**
    * Produktvyns ark (2026-09-05): döljer rutnät + y-axelns siffror men BEHÅLLER
    * datumaxeln; högsta/lägsta i fönstret ritas som två svaga guidelinjer med
@@ -337,6 +339,7 @@ export function PriceChart({
   className,
   monthly = false,
   minimal = false,
+  height = 300,
   quiet = false,
   emptyDescription,
 }: PriceChartProps) {
@@ -391,7 +394,8 @@ export function PriceChart({
   if (data.length === 1) {
     return (
       <div
-        className={`flex h-[300px] flex-col items-center justify-center text-center ${className ?? ""}`}
+        className={`flex flex-col items-center justify-center text-center ${className ?? ""}`}
+        style={{ height }}
       >
         <p className="text-xs text-ink-muted">
           {t("chartLatest")} ·{" "}
@@ -454,7 +458,7 @@ export function PriceChart({
     // touch-props, men wrappern är en vanlig DOM-nod. `onMouseLeave` fyras inte
     // av ett lyft finger, så utan den här skulle markören bli kvar efter draget.
     <div className={className} onTouchEnd={endScrub} onTouchCancel={endScrub}>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={height}>
         <AreaChart
           data={data}
           margin={{ top: 12, right: 30, bottom: 0, left: 0 }}
