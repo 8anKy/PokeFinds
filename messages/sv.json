@@ -406,6 +406,7 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "guestRemove": "Ta bort",
     "guestTitle": "Se vad din samling är värd",
     "guestBody": "Skanna dina kort så räknar vi ut värdet och följer det över tid.",
     "guestScan": "Skanna ditt första kort",
