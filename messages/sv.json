@@ -406,6 +406,14 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "guestTitle": "Se vad din samling är värd",
+    "guestBody": "Skanna dina kort så räknar vi ut värdet och följer det över tid.",
+    "guestScan": "Skanna ditt första kort",
+    "guestLocalTitle": "Sparas bara på den här telefonen",
+    "guestLocalBody": "Skapa ett konto så följer samlingen med dig, och värdet följs över tid.",
+    "guestCards": "{count} kort",
+    "guestValuedAt": "Värdet när kortet lades till",
+    "guestImported": "{count, plural, one {# kort flyttat till din samling} other {# kort flyttade till din samling}}",
     "allBinders": "Alla pärmar",
     "objects": "{count} objekt",
     "setsCount": "{count} set",

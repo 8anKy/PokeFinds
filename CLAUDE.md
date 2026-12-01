@@ -18,7 +18,9 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
   (admin + `FEATURE_PREVIEW_EMAILS`; släpp = `FEATURE_SAMLING_V2_PUBLIC=1` i Railway). Upplägg B-2 från canvasen: pärmen som
   en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe vid värdet, kortets ark (skick, köpt för, gradering,
   pärm, visa produkt, sälj, ta bort — sparas när arket stängs), favoritstjärna + "Favoriter först" (`CollectionItem.favorite`).
-  Bred skärm och alla utan förhandsvisningen har gamla vyn. Kvar: samla utan konto (ägaren har sagt ja), ägarens telefonprov.
+  Bred skärm och alla utan förhandsvisningen har gamla vyn. **Samla utan konto** är byggt i samma förhandsvisning: gästens
+  skannade kort sparas på telefonen (aldrig på servern) och flyttas in i kontot vid inloggning; prova som gäst med
+  `/samling?v2=1`. Kvar: ägarens telefonprov, sedan släpp.
   Regler: `.claude/rules/collection-portfolio.md` överst.
 - **NYA SÄLJFLÖDET (TRADERA) ÄR SLÄPPT FÖR ALLA SEDAN 2026-11-30 (ägarbeslut)**: `FEATURE_SELL_FLOW_PUBLIC=1` i Railway
   (ta bort variabeln = gamla säljarket tillbaka). "Sälj på Tradera" i skannerns granskning → var för sig / tillsammans /

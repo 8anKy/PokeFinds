@@ -46,6 +46,7 @@ import { ScanReviewV2 } from "@/components/features/scanner-v2-review";
 import { ScanSearchV2 } from "@/components/features/scanner-v2-search";
 import { ScanTipsV2 } from "@/components/features/scanner-v2-tips";
 import { scanValueOre } from "@/lib/scan-value";
+import { addGuestItems, guestCollectPreview, loadGuestCollection, saveGuestCollection, type GuestItem } from "@/lib/guest-collection";
 import { readNumberStripNative, warmUpLocalNumberReader } from "@/lib/on-device-number";
 import { readLangHint, rememberLangHint } from "@/lib/scan-language-hint";
 import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
@@ -203,6 +204,8 @@ interface ScanQuota {
   counter?: boolean;
   /** Skannerns nya utseende (förhandsvisning SCANNER_V2, components/features/scanner-v2.tsx). */
   v2?: boolean;
+  /** Gästen får spara korten på telefonen (förhandsvisning SAMLING_V2, lib/guest-collection.ts). */
+  collect?: boolean;
   /** Nya säljflödet (förhandsvisning SELL_FLOW, components/features/scanner-v2-sell.tsx). */
   sellFlow?: boolean;
 }
@@ -2954,7 +2957,36 @@ function Scanner() {
   }
 
   async function addAll() {
-    if (matched.length === 0 || guestBounced()) return;
+    if (matched.length === 0) return;
+    // SAMLA UTAN KONTO (ägarbeslut 2026-12-01): gästens kort sparas på telefonen och flyttas in i
+    // kontot vid inloggning. Inget skrivs till servern. Utan påslaget gäller kontoarket som förut.
+    if (quota?.guest && v2On && (quota.collect || guestCollectPreview())) {
+      setAddingAll(true);
+      const addedAt = new Date().toISOString();
+      const items: GuestItem[] = matched.map((scan) => ({
+        id: `g-${addedAt}-${scan.id}`,
+        cardId: scan.match!.cardId,
+        productId: scan.match!.productId,
+        name: scan.match!.name,
+        setName: scan.match!.setName || null,
+        imageUrl: scan.match!.imageUrl,
+        slug: scan.match!.slug,
+        condition: scan.condition,
+        language: scanLanguage(scan),
+        gradingCompany: scan.gradingCompany && scan.grade ? scan.gradingCompany : "",
+        grade: scan.gradingCompany && scan.grade ? scan.grade : "",
+        quantity: scan.quantity,
+        valueOre: scanValueOre(scan.match!.estimatedValue, scan.condition, !!(scan.gradingCompany && scan.grade)).ore,
+        addedAt,
+      }));
+      saveGuestCollection(addGuestItems(loadGuestCollection(), items));
+      // Buntens rörelse i granskningen följer sparandet — ge den tid att spelas.
+      await new Promise((r) => window.setTimeout(r, 700));
+      setAddingAll(false);
+      setAddedCount(items.length);
+      return;
+    }
+    if (guestBounced()) return;
     setAddingAll(true);
     const created = await addMatchedToCollection();
     const ok = created.length;
