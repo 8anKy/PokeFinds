@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { EDGE_ZONE_PX, lockAxis, resolveBackSwipe } from "@/lib/swipe-gesture";
+import { isWideScreen } from "@/lib/swipe-navigation";
 import {
   consumeRouteSwipeSnapshot,
   getRouteSwipeSnapshot,
@@ -198,6 +199,9 @@ export function SwipeBack({
 
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
+      // Bakåtsvepet hör till telefonen: på bred skärm ligger sidan i dokumentflödet
+      // (lg:static) och en pekskärm ska inte kunna dra den åt sidan.
+      if (isWideScreen()) return;
       const t = e.touches[0];
       if (t.clientX > EDGE_ZONE_PX) return;
       if ((e.target as HTMLElement | null)?.closest?.("[data-swipe-ignore]")) return;

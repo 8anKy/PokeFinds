@@ -11,6 +11,7 @@ import {
   overlayIsElevated,
 } from "@/lib/product-overlay-open";
 import { resolveBackSwipe } from "@/lib/swipe-gesture";
+import { isWideScreen } from "@/lib/swipe-navigation";
 import {
   hideUnderlayLayers,
   pageMotionTransition,
@@ -166,6 +167,7 @@ export function ProductOverlayHost() {
     if (!window.matchMedia("(pointer: coarse)").matches) return;
 
     const onPointerDown = (e: PointerEvent) => {
+      if (isWideScreen()) return;
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as
         | HTMLAnchorElement
         | null;
@@ -184,6 +186,9 @@ export function ProductOverlayHost() {
       if (!a) return;
       const href = a.getAttribute("href");
       const s = productSlug(href);
+      // Bred skärm (även med pekskärm) öppnar produkten som en vanlig sida: glidet och
+      // svepet hör till telefonen — se lib/swipe-navigation.ts.
+      if (s && isWideScreen()) return;
       if (s) {
         e.preventDefault();
         e.stopPropagation();

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { isSwipeBackDestination, normalizeSwipePathname } from "@/lib/swipe-back-routes";
+import { hasSwipeNavigation } from "@/lib/swipe-navigation";
 
 interface RouteSwipeSnapshot {
   destination: string;
@@ -145,6 +146,9 @@ export function cloneSwipeShell(): { shell: HTMLElement; top: number } | null {
 export function captureRouteSwipeSnapshot(destination: string) {
   const normalizedDestination = normalizeSwipePathname(destination);
   if (!isSwipeBackDestination(normalizedDestination)) return;
+  // Ingen kopia = ingen inglidning. Bred skärm byter sida som en webbsida, även med
+  // pekskärm (lib/swipe-navigation.ts) — och slipper dessutom klona sidan i onödan.
+  if (!hasSwipeNavigation()) return;
   // Ett tryck ger både touchstart och pointerdown: kopiera sidan EN gång, inte två.
   const pending = (window as SwipeWindow)[SNAPSHOT_KEY];
   const now = performance.now();
