@@ -5,6 +5,8 @@
  * bundle (det bor redan globalt i root-layouten). ProductOverlayHost registrerar
  * sin open()-funktion; klick-delegeringen sköter vanliga produktlänkar.
  */
+import { isWideScreen } from "@/lib/swipe-navigation";
+
 let handler: ((slug: string) => void) | null = null;
 
 export function registerOverlayOpen(fn: ((slug: string) => void) | null): void {
@@ -36,6 +38,8 @@ export function notifyProductOverlayOpen(): void {
 export function openProductOverlay(slug: string): boolean {
   if (!handler || typeof window === "undefined") return false;
   if (!window.matchMedia("(pointer: coarse)").matches) return false;
+  // Bred skärm navigerar till sidan, även med pekskärm — se lib/swipe-navigation.ts.
+  if (isWideScreen()) return false;
   handler(slug);
   return true;
 }

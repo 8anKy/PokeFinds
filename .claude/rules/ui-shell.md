@@ -150,6 +150,13 @@ paths:
   riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
   under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
   `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.
+- **GLID OCH SVEP BARA PÅ TELEFON (ägarbeslut 2026-12-01)**: bred skärm (`lg`, 1024 px) byter sida som en webbsida —
+  även med pekstöd. Felet: domen frågade bara efter touch (`pointer: coarse` / `navigator.maxTouchPoints > 0`), så en
+  dator med pekskärm fick inglidningen och produkt-overlayn. Domen bor i `lib/swipe-navigation.ts`
+  (`swipeNavigationAllowed`, testad) och läses vid HÄNDELSEN på fyra ställen: kopian (`captureRouteSwipeSnapshot` —
+  ingen kopia = ingen inglidning), `openProductOverlay`, overlayns klickfångst och SwipeBacks touchstart.
+  ⛔ Ny glid-/svepyta ⇒ samma dom, aldrig ett eget touch-prov. Prov: `work/autoscan/e2e-desktop-no-swipe.mjs`
+  (bred skärm med pekstöd + telefon; faller på koden före ändringen).
 - **SVEPETS FLYT (2026-11-30, ägaren: "a little laggy and low fps" Utforska → produkt → tillbaka; han BAD om passet)**.
   Utseendet är oförändrat (samma parallax, rundad kant, oskärpa); det som ändrades är arbetet bakom. ⛔ Håll kvar:
   (1) **Kopian tar bara med det som syns** (`cloneVisible` i `route-swipe-snapshot.tsx`): kort/rader utanför skärmen
