@@ -9,21 +9,19 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 
 describe("säljflödet från samlingen", () => {
-  const grid = read("src/app/[locale]/(portfolio)/samling/mobile-collection-grid.tsx");
-  const page = read("src/app/[locale]/(portfolio)/samling/page.tsx");
+  const grid = read("src/app/[locale]/(portfolio)/samling/samling-v2.tsx");
   const flow = read("src/components/features/scanner-v2-sell.tsx");
   const sheet = read("src/components/features/scanner-v2-chrome.tsx");
 
-  it("samlingen öppnar samma flöde som skannern, bakom samma spak", () => {
-    expect(page).toContain('previewAllowedFor("SELL_FLOW", session.user)');
+  it("samlingen öppnar samma flöde som skannern", () => {
     expect(grid).toContain('source="collection"');
     expect(grid).toContain('import("@/components/features/scanner-v2-sell")');
     // Väljläget: flera kort på en gång.
-    expect(grid).toContain('ts("sfSellPicked", { count: selectedGroups.length })');
+    expect(grid).toContain('ts("sfSellPicked", { count: pickedGroups.length })');
   });
 
   it("det som redan ligger ute i alla exemplar går aldrig in i flödet; förseglat gör det", () => {
-    const start = grid.slice(grid.indexOf("const startSell"), grid.indexOf("[toast, ts]"));
+    const start = grid.slice(grid.indexOf("const startSell"), grid.indexOf("const sellLot"));
     expect(start).toContain("it.copies.some((c) => !c.listed)");
     expect(start).not.toContain("isSingle");
   });

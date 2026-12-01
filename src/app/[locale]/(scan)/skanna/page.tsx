@@ -204,7 +204,7 @@ interface ScanQuota {
   counter?: boolean;
   /** Skannerns nya utseende (förhandsvisning SCANNER_V2, components/features/scanner-v2.tsx). */
   v2?: boolean;
-  /** Gästen får spara korten på telefonen (förhandsvisning SAMLING_V2, lib/guest-collection.ts). */
+  /** Gästen får spara korten på telefonen (lib/guest-collection.ts). Alltid sant sedan 2026-12-01. */
   collect?: boolean;
   /** Nya säljflödet (förhandsvisning SELL_FLOW, components/features/scanner-v2-sell.tsx). */
   sellFlow?: boolean;

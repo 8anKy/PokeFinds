@@ -15,38 +15,46 @@ paths:
   - "src/app/api/portfolios/**"
   - "src/components/features/portfolio-*.tsx"
 ---
-# Nya samlingen på mobil (2026-12-01, släppt för alla samma dag: `FEATURE_SAMLING_V2_PUBLIC=1`)
+# Samlingen: EN yta för telefon och bred skärm (2026-12-01)
 
-Ägaren valde upplägg **B-2** på canvasen (raden "Samlingen", källor `work/app-redesign-canvas/tpl/col.*`):
-pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal under
-(förändringen för vald period | Vinst — tryck öppnar uppdelningen), top movers, sök + sortering + Välj,
-tre kort i bredd med värde och vinst per kort (kr + procent), tryck på ett kort = KORTETS ARK.
+Ägaren valde upplägg **B-2** på canvasen (raderna "Samlingen" och "Samlingen på bred skärm", källor
+`work/app-redesign-canvas/tpl/col.*`). Den gamla vyn (rutnät med Sälj-knappar, nyckeltalskort, pärmbrickor,
+gästsidan med fördelslistan) är BORTTAGEN — det finns ingen spak och ingen andra yta att hålla i takt.
 
-- ⛔ **HELA YTAN RITAS AV `samling-v2.tsx`** (+ `samling-v2-card-sheet.tsx`, ren logik i `samling-v2-logic.ts`).
-  Sidan gömmer gamla vyn under `lg` när förhandsvisningen är på och gömmer sajtrubriken på telefonen
-  (`data-mobile-site-header` i AppShell + en `<style>` i sidan). Gammalt och nytt ritas aldrig ihop.
-  Bred skärm har gamla vyn kvar. Släpp för alla = `FEATURE_SAMLING_V2_PUBLIC=1` i Railway (+ `.railway/railway.ts`).
+- ⛔ **HELA YTAN RITAS AV `samling-v2.tsx`** (+ `samling-v2-card-sheet.tsx`, `samling-v2-panel.tsx`, ren logik i
+  `samling-v2-logic.ts`, raderna byggs av `toCollectionRows` i `collection-row.ts`).
+  **Telefon**: pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal
+  under (periodens förändring | Vinst — tryck öppnar uppdelningen), top movers, sök + sortering + Välj, tre kort
+  i bredd med värde och vinst per kort (kr + procent). **Bred skärm (lg)**: pärmarna i en vänsterspalt, värdet
+  bredvid kurvan, top movers på verktygsraden, sex kort i bredd, Välj flera = en rad som svävar nederst.
+  ⛔ Sajtens sidhuvud är ORÖRT på bred skärm (ägaren: "the layout stays the same … in the header"); på telefonen
+  göms det (`data-mobile-site-header` + en `<style>` i sidan och i `loading.tsx` — skelettet ritas innan sidan
+  vet vem som tittar, och ett skelett i en annan form blinkar förbi).
+- ⛔ **ARK I TELEFONEN = PANEL TILL HÖGER PÅ BRED SKÄRM** (`SamlingSheet`): samma innehåll, bara platsen skiljer.
+  Lagret (`SamlingSheetLayer`) tar bara emot tryck när något är öppet — `pointer-events` ÄRVS, och `V2Sheet`s
+  bakgrund sätter ingen egen när den är öppen. På bred skärm börjar lagret under sidhuvudet.
 - ⛔ **KORTETS ARK HAR INGEN SPARA-KNAPP**: ändringarna (skick, köpt för, gradering, pärm, borttagning) skrivs
-  när arket stängs, med samma `planCopyEdits` som exemplararket. Pärmen är KÖPETS (alla exemplar ur samma
-  köp följer med). Stjärnan skrivs direkt. "Redigera" i väljläget öppnar samma ark för allt som valts.
-- ⛔ **Arken ligger i ett eget lager (`data-samling-sheets`)** som bara tar emot tryck när ett ark är öppet —
-  `pointer-events` ÄRVS, och `V2Sheet`s bakgrund sätter ingen egen när den är öppen.
+  när arket stängs, med samma `planCopyEdits` som förr. Pärmen är KÖPETS (alla exemplar ur samma köp följer
+  med). Stjärnan skrivs direkt. "Redigera" i väljläget öppnar samma ark för allt som valts.
 - **FAVORITER** = `CollectionItem.favorite` (migration `20261201100000`), per KÖP i databasen men per VARA i
   ytan (stjärnan sätter alla köp av samma kort). Bara visning + sorteringen "Favoriter först", aldrig värde.
-  Följer med när ett exemplar bryts ut till ett eget köp.
 - **Belopp**: hela kronor från 100 kr, ören under det (`v2Price`) — bara visning, allt räknas i öre.
   Värdet i arket följer skicket medan man ändrar (`liveUnitValue`, samma procenttabeller).
-- Prov: `work/autoscan/e2e-samling-v2.mjs` (riktiga sidan, lokal provsamling). `tests/unit/samling-v2-logic.test.ts`.
-- **SAMLA UTAN KONTO (2026-12-01, tavlorna G-B/G-C)**: en gäst som skannat kort får behålla dem PÅ TELEFONEN
+- **SETSIDAN I SAMLINGEN** = `/samling/set/<setets id>` (`set/[id]/page.tsx` + `samling-set-view.tsx`), öppnas
+  från fliken Set: varje kort i nummerordning, de man HAR i färg och de man SAKNAR gråa; Alla · Har · Saknar;
+  Kort · Master set (en ruta per tryckning vi listar, RH = reverse holo). Talen är `getSetCompletion` — samma
+  som stapeln på `/sets/[id]`. Ett kort man har öppnar kortets ark, ett man saknar öppnar kortvyn. Rutten står
+  i `lib/subpage-routes.ts` och `lib/swipe-back-routes.ts` (sidbytet). Den publika `/sets/[id]` är orörd.
+- **SAMLA UTAN KONTO** (tavlorna G-B/G-C): en gäst som skannat kort får behålla dem PÅ TELEFONEN
   (`lib/guest-collection.ts`, localStorage `foilio:guest-collection:v1`). ⛔ Inget skrivs till servern för en
-  gäst — inga rader, ingen databasväckning; värdet är ögonblicksbilden från skanningen. Skannerns "Lägg till"
-  sparar lokalt när kvotsvaret bär `collect` (i stället för kontoarket); `/samling` utloggad ritar
-  `samling-guest.tsx`: exempelkort + "Skanna ditt första kort" utan kort (G-B), gästens kort + "Sparas bara på
-  den här telefonen" med kort (G-C). ⛔ Exemplet är bara kortBILDER — aldrig ett påhittat värde eller en kurva.
-  `GuestCollectionImport` (rot-layouten) flyttar in korten i kontot vid inloggning, ett i taget, och tömmer
-  listan allteftersom (ett avbrott dubblerar inget). Påslaget: `FEATURE_SAMLING_V2_PUBLIC=1` för alla, eller
-  `/samling?v2=1` per enhet (`?v2=0` av). Prov: `work/autoscan/e2e-samling-gast.mjs` + sista delen av
-  `e2e-free.mjs`; `tests/unit/guest-collection.test.ts`.
+  gäst; värdet är ögonblicksbilden från skanningen. Skannerns "Lägg till" sparar lokalt för gäst (kvotsvaret
+  bär `collect`); `/samling` utloggad ritar `samling-guest.tsx`. ⛔ Exemplet bakom rubriken är bara kortBILDER —
+  aldrig ett påhittat värde. `GuestCollectionImport` (rot-layouten) flyttar in korten vid inloggning.
+- ⛔ **BORTTAGET MED GAMLA VYN (ägaren bad om att den togs bort)**: "Lägg till manuellt" (bred skärm, med fritext
+  och inköpsdatum) — kort läggs till via Utforska eller skannern. "Exportera CSV" finns kvar i vänsterspalten.
+  `FEATURE_SAMLING_V2_PUBLIC` läses inte längre (variabeln ligger kvar i Railway + `railway.ts` tills den städas).
+- Prov (riktiga sidan, lokal provsamling): `work/autoscan/e2e-samling-v2.mjs` (telefon), `e2e-samling-set.mjs`
+  (bred skärm + setsidan), `e2e-samling-gast.mjs` (gäst). Enhetstest: `samling-v2-logic`, `guest-collection`.
 
 # Pärmar: EN samling, flera etiketter (2026-09-21)
 

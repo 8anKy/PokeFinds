@@ -209,13 +209,15 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
-- **NYA SAMLINGEN PÅ MOBIL + SAMLA UTAN KONTO ÄR SLÄPPTA FÖR ALLA SEDAN 2026-12-01 (ägarbeslut)**: `FEATURE_SAMLING_V2_PUBLIC=1`
-  i Railway (står i `.railway/railway.ts`; ta bort variabeln = gamla vyn och gamla gästsidan tillbaka, ingen kodändring).
-  Upplägg B-2 från canvasen: pärmen som en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe vid värdet,
-  kortets ark (skick, köpt för, gradering, pärm, visa produkt, sälj, ta bort — sparas när arket stängs), favoritstjärna +
-  "Favoriter först" (`CollectionItem.favorite`). Bred skärm har gamla vyn kvar. **Samla utan konto**: gästens skannade kort
-  sparas på telefonen (aldrig på servern) och flyttas in i kontot vid inloggning. ⚠️ Provat lokalt vid släppet, inte på
-  telefon — ägarens första intryck och loggarna ska läsas. Regler: `.claude/rules/collection-portfolio.md` överst.
+- **SAMLINGEN ÄR EN NY YTA FÖR TELEFON OCH BRED SKÄRM SEDAN 2026-12-01 — GAMLA VYN ÄR BORTTAGEN (ägarbeslut)**:
+  upplägg B-2 från canvasen. Telefon: pärmen som en knapp, tre kort i bredd med värde och vinst per kort, vinsten uppe
+  vid värdet. Bred skärm: pärmarna i en vänsterspalt, sex kort i bredd, arken som en panel till höger — sajtens
+  sidhuvud orört. Kortets ark (skick, köpt för, gradering, pärm, visa produkt, sälj, ta bort — sparas när arket stängs),
+  favoritstjärna + "Favoriter först" (`CollectionItem.favorite`). **Setsidan i samlingen** (`/samling/set/<id>`): varje
+  kort i setet, de man har i färg och de man saknar gråa, Kort/Master set. **Samla utan konto**: gästens skannade kort
+  sparas på telefonen (aldrig på servern) och flyttas in i kontot vid inloggning. Borttaget med gamla vyn: "Lägg till
+  manuellt" på bred skärm. ⚠️ Provat lokalt, inte på telefon — läs ägarens första intryck och loggarna.
+  Regler: `.claude/rules/collection-portfolio.md` överst.
 - **NYA SÄLJFLÖDET (TRADERA) ÄR SLÄPPT FÖR ALLA SEDAN 2026-11-30 (ägarbeslut)**: `FEATURE_SELL_FLOW_PUBLIC=1` i Railway
   (ta bort variabeln = gamla säljarket tillbaka). "Sälj på Tradera" i skannerns granskning → var för sig / tillsammans /
   blanda → listan → alla annonser läggs upp i tur och ordning (`scanner-v2-sell.tsx`, `lib/sell-flow.ts`, `lib/tradera-group.ts`).

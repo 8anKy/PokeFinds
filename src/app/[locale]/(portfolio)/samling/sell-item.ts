@@ -1,5 +1,5 @@
 import type { SellItem } from "@/components/features/sell-sheet";
-import type { CollectionRow } from "./collection-client";
+import type { CollectionRow } from "./collection-row";
 
 /**
  * Samlingsrad → säljarkets indata. Arket vet med flit ingenting om

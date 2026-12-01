@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * SAMLINGEN I NYA UTSEENDET (mobil) — canvasens rad "Samlingen", ägarbeslut 2026-12-01:
+ * SAMLINGEN — canvasens rad "Samlingen", ägarbeslut 2026-12-01:
  * upplägg B-2 (pärmen som en knapp, tre kort i bredd, vinsten uppe vid värdet), kortets ark,
  * favoritstjärnan och vinsten per kort (kr + procent).
  *
- * ⛔ HELA YTAN RITAS HÄR, som på tavlan. Gamla vyn (`mobile-collection-grid.tsx` + sidans egna
- *    sektioner) ritas bara när förhandsvisningen `SAMLING_V2` är av — de två blandas aldrig.
+ * ⛔ HELA YTAN RITAS HÄR, telefon och bred skärm (lg: pärmarna i en vänsterspalt, värdet bredvid
+ *    kurvan, sex kort i bredd, arken som en panel till höger — sajtens sidhuvud är orört). Den gamla
+ *    vyn är borttagen sedan 2026-12-01; det finns ingen andra yta att hålla i takt.
  * ⛔ Logiken är den gamla: poster grupperas med `groupCollectionLots`, sökningen är
  *    `filterCollectionRows`, exemplaren viks ihop med `planCopyEdits` (i kortets ark), pärmarna
  *    skrivs mot samma API. Bara ytan är ny.
@@ -23,7 +24,7 @@ import { formatPercent } from "@/lib/format";
 import { PriceChartLazy } from "@/components/features/price-chart-lazy";
 import { GradedSlab } from "@/components/features/graded-slab";
 import { ShareCardPanel } from "@/components/features/share-card-panel";
-import { V2Sheet } from "@/components/features/scanner-v2-chrome";
+import { SamlingSheet as V2Sheet, SamlingSheetLayer, useIsWide } from "./samling-v2-panel";
 import { renderCollectionShareCard } from "@/lib/share-card";
 import { shareChangeOverDays, shareChartWindow } from "@/lib/share-card-data";
 import { collectionGrading, gradeNumber } from "@/lib/graded-slab";
@@ -36,7 +37,7 @@ import { useCommunityV2 } from "@/lib/use-community-v2";
 import type { SellItem } from "@/components/features/sell-sheet";
 import type { SetPortfolioRow } from "@/services/set-portfolio";
 import type { SaleRow } from "@/services/sales";
-import type { CollectionRow } from "./collection-client";
+import type { CollectionRow } from "./collection-row";
 import { groupCollectionLots, groupProfit, groupUnitValue } from "./profit";
 import { filterCollectionRows, sortCollectionGroups, type CollectionSort } from "./collection-filter";
 import { SET_SORTS, sortSetRows, type SetMeasure, type SetSort } from "./set-progress-sort";
@@ -73,6 +74,8 @@ const lotsOldestFirst = (lots: readonly CollectionRow[]) => {
   return [...lots].sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0));
 };
 const signKr = (ore: number) => `${ore < 0 ? "−" : "+"}${formatPrice(Math.abs(ore))}`;
+/** Procent med FAST mellanslag: tecknet får aldrig hamna på en egen rad. */
+const pctText = (value: number) => formatPercent(value).replace(/\s%$/, "\u00a0%");
 /**
  * Sålt-flikens nyckeltal. Samma räkning som `salesSummary` i services/sales — den filen drar in
  * databasen och får inte importeras i en klientkomponent, därför står aritmetiken här.
@@ -109,6 +112,8 @@ export interface SamlingV2Props {
   shareTop: { imageUrl: string | null; fallbackImageUrl: string | null; shape: "card" | "box" }[];
   setRows: SetPortfolioRow[];
   sales: SaleRow[];
+  /** CSV-importen är öppen (`COLLECTION_IMPORT_PUBLIC`). */
+  importEnabled?: boolean;
 }
 
 function Chevron({ size = 18 }: { size?: number }) {
@@ -187,6 +192,7 @@ export function SamlingV2(props: SamlingV2Props) {
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const wide = useIsWide();
 
   const openSheet = (k: SheetKind) => {
     setSheet(k);
@@ -401,7 +407,7 @@ export function SamlingV2(props: SamlingV2Props) {
   // ⛔ pointer-events ÄRVS: arkens bakgrund (tryck utanför = stäng) måste få ta emot tryck när ett ark
   // är öppet, och lagret får inte ligga i vägen för sidan när inget är det.
   const sheets = (
-    <div className={`fixed inset-0 z-[70] lg:hidden ${sheetOpen || cardLots ? "" : "pointer-events-none"}`} data-samling-sheets>
+    <SamlingSheetLayer active={sheetOpen || !!cardLots}>
       {/* val: sortering */}
       <V2Sheet open={sheetOpen && (sheet === "sort" || sheet === "setsort")} title={sheet === "setsort" ? tset("sortLabel") : tc("sortLabel")} closeLabel={tp("close")} onClose={closeSheet}>
         <div className="flex flex-col">
@@ -605,14 +611,89 @@ export function SamlingV2(props: SamlingV2Props) {
           if (res.changed) router.refresh();
         }}
       />
-    </div>
+    </SamlingSheetLayer>
   );
 
   return (
-    <div className="-mt-3 px-1.5 pb-6 lg:hidden" data-samling-v2>
+    <div className="-mt-3 px-1.5 pb-6 lg:mt-0 lg:flex lg:gap-11 lg:px-0" data-samling-v2>
+      {/* BRED SKÄRM: pärmarna ligger framme i en vänsterspalt (telefonen har dem bakom knappen överst). */}
+      <aside className="sticky top-24 hidden w-[232px] flex-none self-start lg:block" data-samling-aside>
+        <div className="px-3 text-[13px] text-[#a1a1aa]">{t("binders")}</div>
+        <div className="mt-2 flex flex-col gap-0.5">
+          {many && (
+            <button type="button" onClick={() => goBinder(null)} className="flex h-[52px] flex-col justify-center gap-0.5 rounded-[14px] px-3 text-left hover:bg-white/[0.04]" style={{ background: !selected ? "rgba(255,255,255,0.07)" : undefined }}>
+              <span className="truncate text-[15px] font-semibold" style={{ color: !selected ? "#fafafa" : "#d4d4d8" }}>
+                {t("allBinders")}
+              </span>
+              <span className="text-xs text-[#a1a1aa]">{tp("itemCount", { count: portfolios.reduce((a, p) => a + p.itemCount, 0) })}</span>
+            </button>
+          )}
+          {portfolios.map((p) => {
+            const on = many ? selected?.id === p.id : true;
+            return (
+              <div key={p.id} className="flex h-[52px] items-center rounded-[14px] pl-3 pr-1 hover:bg-white/[0.04]" style={{ background: on ? "rgba(255,255,255,0.07)" : undefined }}>
+                <button type="button" onClick={() => goBinder(many ? p.id : null)} className="flex h-[52px] min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
+                  <span className="truncate text-[15px] font-semibold" style={{ color: on ? "#fafafa" : "#d4d4d8" }}>
+                    {p.name}
+                  </span>
+                  <span className="truncate text-xs text-[#a1a1aa]">
+                    {tp("itemCount", { count: p.itemCount })} · {p.isPublic ? t("onProfile") : t("private")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={tp("manageAria", { name: p.name })}
+                  onClick={() => {
+                    setManage({ id: p.id, name: p.name, isPublic: p.isPublic, del: false });
+                    openSheet("manage");
+                  }}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#a1a1aa] hover:bg-white/[0.06]"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor" }}>
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                  </svg>
+                </button>
+              </div>
+            );
+          })}
+          <button type="button" onClick={startNewBinder} className="flex h-12 items-center gap-2.5 rounded-[14px] px-3 text-left text-[15px] font-semibold text-[#d4d4d8] hover:bg-white/[0.04]">
+            <Plus size={18} />
+            <span className="flex-1">{tp("newBinder")}</span>
+            {!props.canCreatePortfolio && !isPro && (
+              <span className="flex h-[22px] items-center rounded-full border px-2 text-[11px] font-bold tracking-wide" style={{ color: TQ, borderColor: "rgba(45,212,191,0.5)" }}>
+                PRO
+              </span>
+            )}
+          </button>
+        </div>
+        {showShare && (
+          <button type="button" onClick={() => openSheet("share")} className={`mt-[18px] flex h-[46px] w-full items-center justify-center gap-2 rounded-full text-sm font-semibold ${GLASS}`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" }}>
+              <path d="M12 15V4m0 0L8 8m4-4 4 4" />
+              <path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+            </svg>
+            <span>{t("shareCollection")}</span>
+          </button>
+        )}
+        {/* Filen med hela samlingen — fanns bara på bred skärm i gamla vyn och ska finnas kvar. */}
+        {rows.length > 0 && (
+          <a href="/api/collection/export" className="mt-3 flex h-10 items-center justify-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa]">
+            {tc("exportCsv")}
+          </a>
+        )}
+        {props.importEnabled && (
+          <Link href="/samling/importera" className="flex h-10 items-center justify-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa]">
+            {tc("importCsv")}
+          </Link>
+        )}
+      </aside>
+
+      <div className="min-w-0 lg:flex-1">
       {/* överst: pärmen som en knapp + dela */}
-      <div className="flex h-11 items-center justify-between">
-        <button type="button" onClick={() => openSheet("binder")} className={`flex h-11 max-w-[250px] items-center gap-1.5 rounded-full pl-4 pr-3.5 text-[15px] font-semibold ${GLASS}`}>
+      <div className="flex h-11 items-center justify-between lg:hidden">
+        <button type="button" data-samling-binder-pill onClick={() => openSheet("binder")} className={`flex h-11 max-w-[250px] items-center gap-1.5 rounded-full pl-4 pr-3.5 text-[15px] font-semibold ${GLASS}`}>
           <span className="truncate">{binderLabel}</span>
           <Chevron />
         </button>
@@ -627,8 +708,8 @@ export function SamlingV2(props: SamlingV2Props) {
       </div>
 
       {/* flikar */}
-      <div className="mt-2.5 flex items-center justify-between border-b border-[#1f1f23]">
-        <div className="flex gap-3.5" role="tablist">
+      <div className="mt-2.5 flex items-center justify-between border-b border-[#1f1f23] lg:mt-0">
+        <div className="flex gap-3.5 lg:gap-[22px]" role="tablist">
           <Word on={tab === "samling"} onClick={() => setTab("samling")}>
             {tc("tabCollection")}
           </Word>
@@ -646,20 +727,21 @@ export function SamlingV2(props: SamlingV2Props) {
         <>
           {rows.length > 0 && (
             <>
-              {/* värdet */}
-              <div className="mt-6 flex flex-col items-center gap-2">
+              {/* värdet (bred skärm: värdet till vänster, kurvan till höger) */}
+              <div className="lg:mt-7 lg:flex lg:items-end lg:gap-10">
+              <div className="mt-6 flex flex-col items-center gap-2 lg:mt-0 lg:w-80 lg:flex-none lg:items-start">
                 <div className="text-[13px] text-[#a1a1aa]">{tc("totalValueLabel")}</div>
-                <div className="text-5xl font-bold leading-none tracking-[-0.035em] tabular-nums">{formatPrice(props.totalValue)}</div>
+                <div className="text-5xl font-bold leading-none tracking-[-0.035em] tabular-nums lg:text-[58px]">{formatPrice(props.totalValue)}</div>
                 {props.profit.has ? (
-                  <div className="mt-1 flex items-center">
-                    <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px]">
+                  <div className="mt-1 flex items-center lg:mt-2">
+                    <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px] lg:items-start lg:pl-0">
                       <span className="text-xs text-[#a1a1aa]">{periodText.charAt(0).toUpperCase() + periodText.slice(1)}</span>
                       <span className="text-base font-semibold tabular-nums" style={{ color: changeColor }}>
                         {changeText}
                       </span>
                     </button>
                     <span aria-hidden="true" className="h-[30px] w-px bg-[#2a2a2f]" />
-                    <button type="button" onClick={() => openSheet("profit")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px]">
+                    <button type="button" onClick={() => openSheet("profit")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px] lg:items-start">
                       <span className="text-xs text-[#a1a1aa]">{t("profit")}</span>
                       <span className="text-base font-semibold tabular-nums" style={{ color: props.profit.amount >= 0 ? TQ : "#e4e4e7" }}>
                         {signKr(props.profit.amount)}
@@ -672,10 +754,11 @@ export function SamlingV2(props: SamlingV2Props) {
                   </button>
                 )}
               </div>
-              <div className="-mx-4 mt-3.5">
-                <PriceChartLazy data={filtered} minimal height={132} emptyDescription={tc("valueChartEmpty")} />
+              <div className="lg:min-w-0 lg:flex-1">
+              <div className="-mx-4 mt-3.5 lg:mx-0 lg:mt-0">
+                <PriceChartLazy data={filtered} minimal height={wide ? 150 : 132} emptyDescription={tc("valueChartEmpty")} />
               </div>
-              <div className="mt-0.5 flex justify-between px-[18px]">
+              <div className="mt-0.5 flex justify-between px-[18px] lg:justify-end lg:gap-1.5 lg:px-0">
                 {RANGES.map((opt) => (
                   <Word key={opt.key} on={range === opt.key} onClick={() => pickRange(opt.key)} size={13} className="min-w-11 justify-center px-1.5">
                     {opt.key === "max" && !isPro ? (
@@ -688,12 +771,14 @@ export function SamlingV2(props: SamlingV2Props) {
                   </Word>
                 ))}
               </div>
+              </div>
+              </div>
 
-              {/* top movers */}
+              {/* top movers (telefonen: egen rad; bred skärm: på verktygsraden) */}
               {props.movers.length > 0 && !selectMode && !filterActive && (
                 <>
-                  <div className="mt-[26px] text-[17px] font-bold tracking-tight">{tc("topMovers")}</div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                  <div className="mt-[26px] text-[17px] font-bold tracking-tight lg:hidden">{tc("topMovers")}</div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5 lg:hidden">
                     {props.movers.map((m) => (
                       <button
                         key={m.id}
@@ -712,7 +797,7 @@ export function SamlingV2(props: SamlingV2Props) {
                           <span className="flex items-baseline gap-2 whitespace-nowrap">
                             <span className="min-w-0 truncate text-[15px] font-semibold tabular-nums">{m.value != null ? formatPrice(m.value) : "–"}</span>
                             <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
-                              {formatPercent(m.percent).replace(" %", " %")}
+                              {pctText(m.percent)}
                             </span>
                           </span>
                         </span>
@@ -724,8 +809,8 @@ export function SamlingV2(props: SamlingV2Props) {
 
               {/* sök · sortera · välj */}
               {!selectMode && (
-                <div className="mt-6 flex items-center gap-2.5">
-                  <div className="relative min-w-0 flex-1">
+                <div className="mt-6 flex items-center gap-2.5 lg:mt-8 lg:gap-3">
+                  <div className="relative min-w-0 flex-1 lg:w-[340px] lg:flex-none">
                     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="absolute left-4 top-[15px]" style={{ fill: "none", stroke: GREY, strokeWidth: 2, strokeLinecap: "round" }}>
                       <path d="M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM20 20l-3.5-3.5" />
                     </svg>
@@ -736,24 +821,53 @@ export function SamlingV2(props: SamlingV2Props) {
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder={t("search")}
                       aria-label={t("search")}
-                      className="h-12 w-full rounded-full border border-white/10 bg-white/[0.06] pl-11 pr-[86px] text-base outline-none placeholder:text-[#8b8b93]"
+                      className="h-12 w-full rounded-full border border-white/10 bg-white/[0.06] pl-11 pr-[86px] text-base outline-none placeholder:text-[#8b8b93] lg:pr-11"
                     />
                     {query && (
-                      <button type="button" onClick={() => setQuery("")} aria-label={tc("filterClear")} className="absolute right-[46px] top-1.5 flex h-9 w-9 items-center justify-center text-[#a1a1aa]">
+                      <button type="button" onClick={() => setQuery("")} aria-label={tc("filterClear")} className="absolute right-[46px] top-1.5 flex h-9 w-9 items-center justify-center text-[#a1a1aa] lg:right-1.5">
                         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" }}>
                           <path d="M6 6l12 12M18 6 6 18" />
                         </svg>
                       </button>
                     )}
-                    <button type="button" onClick={() => openSheet("sort")} aria-label={tc("sortLabel")} className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full text-[#e4e4e7]">
+                    <button type="button" onClick={() => openSheet("sort")} aria-label={tc("sortLabel")} className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full text-[#e4e4e7] lg:hidden">
                       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" }}>
                         <path d="M4 7h16M7 12h10M10 17h4" />
                       </svg>
                     </button>
                   </div>
-                  <button type="button" onClick={() => setSelectMode(true)} className="h-12 shrink-0 px-1 text-[15px] font-semibold text-[#e4e4e7]">
+                  {/* bred skärm: sorteringen som en egen knapp med sitt val utskrivet */}
+                  <button type="button" onClick={() => openSheet("sort")} className="hidden h-12 flex-none items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] pl-[18px] pr-3.5 text-sm font-semibold lg:flex">
+                    <span>{sortLabel(sort)}</span>
+                    <Chevron size={16} />
+                  </button>
+                  <button type="button" onClick={() => setSelectMode(true)} className="h-12 shrink-0 px-1 text-[15px] font-semibold text-[#e4e4e7] lg:px-2">
                     {tc("gridSelect")}
                   </button>
+                  {props.movers.length > 0 && !filterActive && (
+                    <div className="ml-auto hidden min-w-0 items-center gap-2.5 lg:flex">
+                      <span className="shrink-0 text-[13px] text-[#a1a1aa]">{tc("topMovers")}</span>
+                      {props.movers.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => m.slug && (openProductOverlay(m.slug) || router.push(`/produkter/${m.slug}`))}
+                          className="flex h-[46px] min-w-0 items-center gap-2 rounded-full bg-white/[0.05] pl-1.5 pr-3.5 text-left"
+                        >
+                          {m.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={m.imageUrl} alt="" loading="lazy" className="h-9 w-[26px] shrink-0 rounded-[3px] object-contain" />
+                          ) : (
+                            <span className="h-9 w-[26px] shrink-0 rounded-[3px] bg-white/[0.06]" />
+                          )}
+                          <span className="max-w-[110px] truncate text-[13px] font-semibold">{m.name}</span>
+                          <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
+                            {pctText(m.percent)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {filterActive && groups.length > 0 && <div className="mt-2.5 text-[13px] text-[#a1a1aa]">{tc("filterMatchCount", { count: groups.length, total: allGroups.length })}</div>}
@@ -767,7 +881,7 @@ export function SamlingV2(props: SamlingV2Props) {
               )}
 
               {/* korten: tre i bredd */}
-              <div className="mt-[18px] grid grid-cols-3 gap-x-2.5 gap-y-[18px]" style={{ paddingTop: selectMode ? 4 : 0 }}>
+              <div className="mt-[18px] grid grid-cols-3 gap-x-2.5 gap-y-[18px] lg:mt-[22px] lg:grid-cols-6 lg:gap-x-[18px] lg:gap-y-[26px]" style={{ paddingTop: selectMode ? 4 : 0 }}>
                 {groups.map((g) => {
                   const lot = g.lots[0];
                   const slab = lot.sealed ? null : collectionGrading(lot.gradingCompany, lot.grade);
@@ -851,14 +965,14 @@ export function SamlingV2(props: SamlingV2Props) {
 
           {/* tom pärm · tom samling */}
           {rows.length === 0 && selected && (
-            <div className="flex flex-col items-center pt-[90px]">
+            <div className="flex flex-col items-center pt-[90px] lg:mx-auto lg:max-w-md">
               <div aria-hidden="true" className="h-[123px] w-[88px] rounded-[7px] border-[1.5px] border-dashed border-white/25" />
               <div className="mt-[22px] text-[22px] font-bold tracking-tight">{t("binderEmptyTitle")}</div>
               <div className="mt-2 max-w-[290px] text-center text-[15px] leading-snug text-[#a1a1aa]">{t("binderEmptyBody")}</div>
             </div>
           )}
           {empty && !selected && (
-            <div className="flex flex-col items-center pt-[70px]">
+            <div className="flex flex-col items-center pt-[70px] lg:mx-auto lg:max-w-md">
               <div aria-hidden="true" className="relative h-[150px] w-[190px]">
                 <span className="absolute left-3 top-[18px] h-[117px] w-[84px] -rotate-[11deg] rounded-[7px] border-[1.5px] border-dashed border-white/20" />
                 <span className="absolute right-3 top-[18px] h-[117px] w-[84px] rotate-[11deg] rounded-[7px] border-[1.5px] border-dashed border-white/20" />
@@ -879,6 +993,7 @@ export function SamlingV2(props: SamlingV2Props) {
         </>
       )}
 
+      <div className="lg:max-w-[680px]">
       {/* set */}
       {tab === "set" &&
         (props.setRows.length === 0 ? (
@@ -926,7 +1041,7 @@ export function SamlingV2(props: SamlingV2Props) {
                 const total = measure === "master" ? s.printings : s.total;
                 const ratio = total ? Math.min(1, owned / total) : null;
                 return (
-                  <Link key={s.setId} href={`/sets/${s.setId}`} prefetch={false} className="flex h-[84px] items-center gap-3.5 border-b border-[#1f1f23] text-left">
+                  <Link key={s.setId} href={`/samling/set/${s.setId}`} prefetch={false} className="flex h-[84px] items-center gap-3.5 border-b border-[#1f1f23] text-left">
                     {s.logoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={s.logoUrl} alt="" loading="lazy" className="h-[46px] w-[84px] shrink-0 object-contain" />
@@ -1009,6 +1124,8 @@ export function SamlingV2(props: SamlingV2Props) {
           </>
         ))}
 
+      </div>
+
       {/* välj flera: överst + åtgärderna nederst */}
       {selectMode &&
         mounted &&
@@ -1042,6 +1159,30 @@ export function SamlingV2(props: SamlingV2Props) {
                 {pickedGroups.length ? ts("sfSellPicked", { count: pickedGroups.length }) : t("pickSome")}
               </button>
             </div>
+            <div className="fixed bottom-6 left-1/2 z-[35] hidden h-[72px] w-[min(880px,calc(100vw-80px))] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/[0.12] bg-[rgba(24,24,27,0.9)] pl-[22px] pr-3 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl lg:flex" data-samling-select-desk>
+              <span className="text-base font-semibold tabular-nums">{t("selected", { count: pickedGroups.length })}</span>
+              <button type="button" onClick={exitSelect} className="h-11 px-2.5 text-[15px] font-semibold text-[#a1a1aa]">
+                {tc("gridSelectCancel")}
+              </button>
+              <span className="flex-1" />
+              {many && (
+                <button type="button" disabled={pickedLots.length === 0} onClick={() => openSheet("move")} className={`h-12 px-5 text-[15px] ${GLASS_BTN}`} style={{ opacity: pickedLots.length ? 1 : 0.4 }}>
+                  {tp("move")}
+                </button>
+              )}
+              <button type="button" disabled={pickedLots.length === 0} onClick={() => setCardLots([...pickedLots])} className={`h-12 px-5 text-[15px] ${GLASS_BTN}`} style={{ opacity: pickedLots.length ? 1 : 0.4 }}>
+                {t("edit")}
+              </button>
+              <button
+                type="button"
+                disabled={pickedGroups.length === 0}
+                onClick={() => startSell(pickedGroups.map((g) => toSellItem(lotsOldestFirst(g.lots)[0], lotsOldestFirst(g.lots))))}
+                className="h-12 whitespace-nowrap rounded-full px-6 text-[15px] font-semibold"
+                style={pickedGroups.length ? { background: "#fafafa", color: "#0a0a0b" } : { background: "rgba(255,255,255,0.14)", color: GREY }}
+              >
+                {pickedGroups.length ? ts("sfSellPicked", { count: pickedGroups.length }) : t("pickSome")}
+              </button>
+            </div>
           </>,
           document.body
         )}
@@ -1063,6 +1204,7 @@ export function SamlingV2(props: SamlingV2Props) {
           />,
           document.body
         )}
+      </div>
     </div>
   );
 }
