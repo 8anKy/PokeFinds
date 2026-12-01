@@ -35,6 +35,7 @@ import { isSealedCollectionItem } from "@/lib/collection-labels";
 import { PortfolioBar, PortfolioManageButton } from "./portfolio-bar";
 import { CollectionShareButton } from "./collection-share-button";
 import { SamlingV2 } from "./samling-v2";
+import { SamlingGuest } from "./samling-guest";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,9 @@ export default async function CollectionPage({
 }) {
   const session = await auth();
   // Gäst: vad portföljen gör + Skapa konto/Logga in — ingen omdirigering (QA 2026-09-05).
-  if (!session?.user) return <GuestPortfolio />;
+  // Nya gästvyn (samla utan konto, korten sparas på telefonen) ritas när den är släppt för alla
+  // eller påslagen för enheten med /samling?v2=1 — annars den gamla sidan.
+  if (!session?.user) return <SamlingGuest publicOn={previewAllowedFor("SAMLING_V2", null)} fallback={<GuestPortfolio />} />;
   const userId = session.user.id;
   const t = await getTranslations("Collection");
 

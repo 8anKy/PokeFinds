@@ -406,6 +406,14 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "guestTitle": "See what your collection is worth",
+    "guestBody": "Scan your cards and we work out the value and follow it over time.",
+    "guestScan": "Scan your first card",
+    "guestLocalTitle": "Saved on this phone only",
+    "guestLocalBody": "Create an account and your collection follows you, with its value tracked over time.",
+    "guestCards": "{count, plural, one {# card} other {# cards}}",
+    "guestValuedAt": "Value when the card was added",
+    "guestImported": "{count, plural, one {# card moved to your collection} other {# cards moved to your collection}}",
     "allBinders": "All binders",
     "objects": "{count, plural, one {# item} other {# items}}",
     "setsCount": "{count, plural, one {# set} other {# sets}}",

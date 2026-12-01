@@ -22,6 +22,7 @@ import { StreakCelebrationHost } from "@/components/features/streak/streak-celeb
 import { HIDDEN_FEATURES } from "@/lib/hidden-features";
 import { UnseenRouteMarker } from "@/components/ui/unseen-dot";
 import { AppTour } from "@/components/features/app-tour";
+import { GuestCollectionImport } from "@/components/features/guest-collection-import";
 import { stripeCheckoutAdvertised } from "@/lib/stripe";
 import { PushManager } from "@/components/push-manager";
 import { ScrollReset } from "@/components/scroll-reset";
@@ -170,6 +171,8 @@ export default async function LocaleLayout({
             <BottomTabs />
             {/* Guidade turen (mobil, första besöket) — ritar inget förrän den startar. */}
             <AppTour />
+            {/* Kort som en gäst sparat på telefonen flyttas in i kontot vid inloggning. Ritar inget. */}
+            <GuestCollectionImport />
             {/* Paywall-arket: varje Pro-låst yta öppnar det PÅ PLATS via
                 openPaywall() (lib/paywall.ts) i stället för att navigera till
                 /priser. Portalas till <body>, så DOM-ordningen här är oviktig;

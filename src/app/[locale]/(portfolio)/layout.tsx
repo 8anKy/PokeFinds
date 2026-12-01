@@ -31,7 +31,10 @@ export default async function PortfolioLayout({
   }
   return (
     <div className="flex min-h-[calc(100dvh_-_var(--bottom-tabs-space)_-_env(safe-area-inset-top))] flex-col bg-surface lg:min-h-screen">
-      <SiteHeader />
+      {/* `contents` = ingen egen ruta. Nya gästvyn gömmer rubriken på telefonen (samling-guest.tsx). */}
+      <div className="contents" data-mobile-site-header>
+        <SiteHeader />
+      </div>
       <main className="flex-1 px-2.5 py-6 sm:px-6">{children}</main>
       <SiteFooter />
     </div>

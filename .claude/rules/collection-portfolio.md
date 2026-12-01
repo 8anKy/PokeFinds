@@ -37,8 +37,16 @@ tre kort i bredd med värde och vinst per kort (kr + procent), tryck på ett kor
 - **Belopp**: hela kronor från 100 kr, ören under det (`v2Price`) — bara visning, allt räknas i öre.
   Värdet i arket följer skicket medan man ändrar (`liveUnitValue`, samma procenttabeller).
 - Prov: `work/autoscan/e2e-samling-v2.mjs` (riktiga sidan, lokal provsamling). `tests/unit/samling-v2-logic.test.ts`.
-- **INTE BYGGT ÄN**: samla utan konto (tavlorna G-B/G-C: korten sparas på telefonen, flyttas in vid
-  registrering) — ägaren har sagt ja, egen omgång.
+- **SAMLA UTAN KONTO (2026-12-01, tavlorna G-B/G-C)**: en gäst som skannat kort får behålla dem PÅ TELEFONEN
+  (`lib/guest-collection.ts`, localStorage `foilio:guest-collection:v1`). ⛔ Inget skrivs till servern för en
+  gäst — inga rader, ingen databasväckning; värdet är ögonblicksbilden från skanningen. Skannerns "Lägg till"
+  sparar lokalt när kvotsvaret bär `collect` (i stället för kontoarket); `/samling` utloggad ritar
+  `samling-guest.tsx`: exempelkort + "Skanna ditt första kort" utan kort (G-B), gästens kort + "Sparas bara på
+  den här telefonen" med kort (G-C). ⛔ Exemplet är bara kortBILDER — aldrig ett påhittat värde eller en kurva.
+  `GuestCollectionImport` (rot-layouten) flyttar in korten i kontot vid inloggning, ett i taget, och tömmer
+  listan allteftersom (ett avbrott dubblerar inget). Påslaget: `FEATURE_SAMLING_V2_PUBLIC=1` för alla, eller
+  `/samling?v2=1` per enhet (`?v2=0` av). Prov: `work/autoscan/e2e-samling-gast.mjs` + sista delen av
+  `e2e-free.mjs`; `tests/unit/guest-collection.test.ts`.
 
 # Pärmar: EN samling, flera etiketter (2026-09-21)
 

@@ -19,7 +19,16 @@ export async function GET(req: Request) {
     if (actor.kind === "guest") {
       const { remaining, limit } = await getGuestQuota(actor.deviceId, actor.ip);
       // Gästen har ingen roll: nya skannern når hen först när den är släppt för alla (FEATURE_SCANNER_V2_PUBLIC).
-      return jsonOk({ remaining, limit, isPremium: false, guest: true, counter: false, v2: previewAllowedFor("SCANNER_V2", null) });
+      return jsonOk({
+        remaining,
+        limit,
+        isPremium: false,
+        guest: true,
+        counter: false,
+        v2: previewAllowedFor("SCANNER_V2", null),
+        // Samla utan konto: gästens kort sparas på telefonen (lib/guest-collection.ts).
+        collect: previewAllowedFor("SAMLING_V2", null),
+      });
     }
     const { user, deviceId } = actor;
     // Kvoten hämtas när skannern ÖPPNAS — väck motorn nu (den sover mellan passen) så att första
