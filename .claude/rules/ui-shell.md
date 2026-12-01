@@ -150,6 +150,14 @@ paths:
   riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
   under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
   `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.
+- **MENYRADEN = "ÖN" (ägarbeslut 2026-12-01, canvasens A · Ö)**: en rundad glasö mitt i nederkanten, bara så bred som
+  sitt innehåll. Platsen man står på breddas och får sitt NAMN bredvid ikonen (turkos på en ljusare platta); de andra
+  är bara ikoner (44 px). `components/layout/bottom-tabs.tsx`. ⛔ Höljet (`nav`) spänner över hela bredden men har
+  `pointer-events-none` — bara ön tar tryck, så sidan bredvid den går att trycka på. ⛔ Fingerdraget mäts mot flikarnas
+  lägen NÄR GESTEN BÖRJADE (`tabAt`): den valda fliken är bredare, så rutorna flyttar sig under draget. Höjden är
+  oförändrad (56 px) ⇒ `--bottom-tabs-space` orörd. Namnet i raden är `Nav.collection` ("Samling"), inte den äldre
+  `Nav.portfolio`. `data-tour="tab-<key>"` sitter kvar (turen + "+1"-animationen letar efter `tab-portfolio`).
+  Prov: `work/autoscan/e2e-meny.mjs` (390/360/320 px: ryms, rätt namn, ≥ 44 px, tryck byter sida).
 - **GLID OCH SVEP BARA PÅ TELEFON (ägarbeslut 2026-12-01)**: bred skärm (`lg`, 1024 px) byter sida som en webbsida —
   även med pekstöd. Felet: domen frågade bara efter touch (`pointer: coarse` / `navigator.maxTouchPoints > 0`), så en
   dator med pekskärm fick inglidningen och produkt-overlayn. Domen bor i `lib/swipe-navigation.ts`

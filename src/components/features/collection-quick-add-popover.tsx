@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -24,7 +24,6 @@ import {
   gradingPayload,
 } from "@/lib/graded-slab";
 import { gradedSoldValue, type GradedSalePoint } from "@/lib/graded-value";
-import { GradedSlab } from "@/components/features/graded-slab";
 import { FREE_PORTFOLIO_LIMIT, PRO_PORTFOLIO_LIMIT } from "@/lib/portfolio-limit";
 import { PortfolioCreateSheet } from "@/components/features/portfolio-sheets";
 import {
@@ -33,7 +32,7 @@ import {
   setLastPortfolioId,
   type PortfolioSummary,
 } from "@/lib/portfolios-client";
-import { IconCalendar, IconCards, IconCheck, IconPackage, IconPlus, IconX } from "@/components/ui/icons";
+import { IconCards, IconCheck, IconPackage, IconPlus } from "@/components/ui/icons";
 import type { GradedHistory } from "@/services/graded";
 
 export interface QuickAddDraft {
@@ -121,8 +120,22 @@ interface OwnedSummary {
 
 /** API:t (`/api/collection`) tar quantity 1..10000 — samma tak här, annars 400. */
 const MAX_QTY = 10000;
-/** Skicken i kamerans ordning: sämst till vänster, Near Mint förvalt. */
-const CONDITION_ROW = [...PRICED_CONDITIONS].reverse();
+/** Skickens kortnamn i ordraden (bäst först) — Cardmarkets förkortningar, lika på båda språken. */
+const CONDITION_SHORT: Record<PricedCondition, string> = {
+  MINT: "M",
+  NEAR_MINT: "NM",
+  EXCELLENT: "EX",
+  GOOD: "GD",
+  LIGHT_PLAYED: "LP",
+  PLAYED: "PL",
+  POOR: "PO",
+};
+/** Knapptextens snittbredd per tecken i em (halvfet, tabellsiffror) — mätt ~0,45, med marginal. */
+const CTA_CHAR_EM = 0.48;
+/** Arkets yta: samma mörka platta och rundning som appens övriga nya ark. */
+const SHEET_PANEL = "w-full rounded-t-[28px] bg-[#121214]";
+/** Bred skärm utan egen klass från anroparen: samma smala, centrerade ark som produktsidan ger. */
+const WIDE_PANEL = "sm:mx-auto sm:max-w-md";
 /** Visningsnamn per lagrat bolag — "Beckett" lagras som förut men heter BGS i raden. */
 const ISSUER_LABEL: Record<string, string> = { Beckett: "BGS" };
 /** Tidigaste valbara köpdag när setets släppdatum är okänt (första TCG-släppet). */
@@ -178,15 +191,20 @@ function parseIsoDay(iso: string | null | undefined): Ymd | null {
 type DateChoice = "today" | "yesterday" | "week" | "pick";
 
 /**
- * TILLÄGGSARKET (designpasset 2026-10-25, "v5"): kortets konst suddig som bakgrund,
- * kortet lutat med foliereflex (eller i sin slab), värdet stort, skick/bolag/betyg
- * som kamerans lägesrad, och fyra rutor som alltid syns — antal, köpt för, version,
- * pärm. Med ett inköpspris visas köpdatum (valfritt, idag förvalt) och raden mot
- * marknaden. Version, pärm och datum väljs i ark som glider upp (samma BottomSheet).
+ * TILLÄGGSARKET — upplägg "5b-K2" (ägarbeslut 2026-12-01). Uppifrån och ned: kortets konst
+ * som ett mjukt sken bakom arkets överdel; bilden (kortet lätt lutat) med Rått | Graderat,
+ * namnet och värdet bredvid; EN rad skickord (graderat: bolag + betyg som två rullande
+ * ordrader); en rad små glaschips (version, pärm, köpt för); med ett inköpspris datumorden
+ * och vinsten mot värdet; "Du har redan …"; sist antalet bredvid den enda vita knappen.
+ *
+ * ⛔ TEXTREGLER (ägaren): ingen rad under priset för råa kort, förseglat eller ett graderat
+ *    kort som HAR ett graderat pris — bara när graderat pris saknas. Inget "≈" någonstans,
+ *    ingen annan hjälptext. En accent: turkos bara på det valda, exakt en vit knapp.
  *
  * Datat: payloaden hämtas när arket öppnas från ett rutnät (produktsidan skickar
  * tryckningarna direkt). ⛔ Graderat värde = SÅLT, samma dom som samlingen
- * (`gradedSoldValue`), och bara för Pro — gratis ser det ograderade värdet märkt.
+ * (`gradedSoldValue`), och bara för Pro — gratis ser det ograderade värdet.
+ * Version, pärm och datum väljs i ark som glider upp (samma BottomSheet).
  */
 export function CollectionQuickAddPopover({
   open,
@@ -332,19 +350,8 @@ export function CollectionQuickAddPopover({
   const gradingLabel = `${ISSUER_LABEL[company] ?? company} ${grade}`;
   const estimated = graded && soldValue == null;
   const unit = sealed ? headline : graded ? (soldValue?.valueOre ?? nm) : rawRow.ore;
-  const caption: { text: string; warn?: boolean } = sealed
-    ? { text: t("addCaptionSealed") }
-    : graded
-      ? soldValue
-        ? { text: t("addCaptionSold", { count: soldValue.count, grading: gradingLabel }) }
-        : !isPro
-          ? { text: t("addCaptionGradedPro") }
-          : { text: t("addCaptionNoSales", { grading: gradingLabel }), warn: true }
-      : rawRow.source === "headline"
-        ? { text: t("addCaptionMarket", { condition: tCond(condition) }) }
-        : rawRow.source === "estimate"
-          ? { text: t("addCaptionEstimate", { condition: tCond(condition) }) }
-          : { text: t("addCaptionNone", { condition: tCond(condition) }) };
+  /** Raden under priset — BARA när ett graderat kort saknar graderat pris (ägarbeslut 2026-12-01). */
+  const note = graded && soldValue == null ? (isPro ? t("addCaptionNoSales", { grading: gradingLabel }) : t("addCaptionGradedPro")) : null;
 
   const parsed = parseKronorToOre(priceText);
   const priceInvalid = parsed.kind === "invalid";
@@ -363,7 +370,8 @@ export function CollectionQuickAddPopover({
 
   const ownedLine = (() => {
     if (!owned || owned.total === 0) return null;
-    if (owned.groups.length !== 1) return t("ownedTotal", { count: owned.total });
+    const text = t("ownedTotal", { count: owned.total });
+    if (owned.groups.length !== 1) return { text, sub: null };
     const g = owned.groups[0];
     const what = g.gradingCompany && g.grade
       ? `${ISSUER_LABEL[g.gradingCompany] ?? g.gradingCompany} ${g.grade}`
@@ -371,13 +379,8 @@ export function CollectionQuickAddPopover({
         ? null
         : tCond(g.condition);
     const where = portfolios.length > 1 ? portfolioName(g.portfolioId) : null;
-    return t("ownedDetail", {
-      count: owned.total,
-      what: what ?? "",
-      where: where ?? "",
-      hasWhat: what ? "yes" : "no",
-      hasWhere: where ? "yes" : "no",
-    });
+    const sub = [what, where].filter(Boolean).join(" · ");
+    return { text, sub: sub || null };
   })();
 
   const step = (delta: number) => setQuantity((q) => Math.min(MAX_QTY, Math.max(1, (q || 1) + delta)));
@@ -412,14 +415,16 @@ export function CollectionQuickAddPopover({
 
   const title = detail?.title ?? product?.title ?? "";
   const imageUrl = detail?.imageUrl ?? product?.imageUrl ?? null;
-  const ctaPrice = total != null ? `${estimated ? "≈ " : ""}${formatPrice(total)}` : null;
   const cta = [
     quantity > 1 ? t("addCtaN", { count: quantity }) : t("quickAddConfirm"),
-    ...(ctaPrice ? [ctaPrice] : []),
+    ...(total != null ? [formatPrice(total)] : []),
   ].join(" · ");
+  const gain = diff != null ? diff * Math.max(1, quantity) : null;
+  const gainText = gain != null ? `${gain >= 0 ? "+" : "−"}${formatPrice(Math.abs(gain))}` : null;
+  const panel = cn(SHEET_PANEL, panelClassName ?? WIDE_PANEL);
 
   const companyRow = COLLECTION_GRADING_ISSUERS as readonly string[];
-  const gradeRow = [...gradesForCollectionIssuer(company)].reverse();
+  const gradeRow = gradesForCollectionIssuer(company);
 
   return (
     <>
@@ -429,191 +434,33 @@ export function CollectionQuickAddPopover({
         onClose={onClose}
         closeLabel={t("quickAddCancel")}
         bare
-        panelClassName={cn("max-h-[94%] rounded-t-[28px]", panelClassName)}
+        panelClassName={cn("max-h-[94%]", panel)}
         background={
           imageUrl ? (
-            <>
+            // Kortets konst som ett mjukt sken bakom arkets överdel, tonat ned i arkets egen yta.
+            <div className="absolute inset-x-0 top-0 h-[200px] overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageUrl}
                 alt=""
-                className="absolute -left-[40%] -top-[30%] w-[180%] max-w-none opacity-55 blur-[60px] saturate-150"
+                className="absolute -left-[40%] -top-[60%] w-[180%] max-w-none opacity-[0.32] blur-[60px] saturate-[1.4]"
               />
               <div
                 className="absolute inset-0"
                 style={{
-                  background:
-                    "linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.35) 32%, rgba(0,0,0,0.9) 58%, #000 80%)",
+                  background: "linear-gradient(180deg, rgba(18,18,20,0.1) 0%, rgba(18,18,20,0.6) 55%, rgb(18,18,20) 100%)",
                 }}
               />
-            </>
+            </div>
           ) : null
         }
         footer={
-          <div className="space-y-2.5">
-            {ownedLine && (
-              <a
-                href="/samling"
-                className="flex h-11 items-center gap-2.5 rounded-[14px] border border-white/10 bg-white/[0.06] px-3 text-ink"
-              >
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-holo-cyan/15 text-holo-cyan">
-                  <IconCards size={13} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{ownedLine}</span>
-                <span className="shrink-0 text-[13px] font-semibold text-holo-cyan">{t("ownedShow")}</span>
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={confirm}
-              disabled={saving}
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-[18px] bg-holo-cyan text-[17px] font-extrabold tabular-nums text-surface shadow-[0_10px_30px_rgba(45,212,191,0.3)] transition-opacity active:opacity-90 disabled:opacity-50"
-            >
-              <IconPlus size={18} strokeWidth={2.8} />
-              {cta}
-            </button>
-          </div>
-        }
-      >
-        {/* Överdelen: stäng · Rått/Graderat (eller Förseglat) */}
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("quickAddCancel")}
-            className="grid h-[38px] w-[38px] place-items-center rounded-full border border-white/15 bg-white/10 text-ink backdrop-blur-xl"
-          >
-            <IconX size={13} strokeWidth={2.8} />
-          </button>
-          {sealed ? (
-            <span className="flex h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-4 text-sm font-bold text-ink">
-              <IconPackage size={15} />
-              {t("addSealed")}
-            </span>
-          ) : (
-            <div role="radiogroup" aria-label={t("addTypeAria")} className="flex rounded-full border border-white/15 bg-white/[0.08] p-[3px] backdrop-blur-xl">
-              {(["raw", "graded"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => setMode(m)}
-                  className={cn(
-                    "h-8 rounded-full px-4 text-sm font-bold transition-colors",
-                    mode === m ? "bg-white/90 text-surface" : "text-ink"
-                  )}
-                >
-                  {m === "raw" ? t("addRaw") : t("addGraded")}
-                </button>
-              ))}
-            </div>
-          )}
-          <span className="w-[38px]" aria-hidden />
-        </div>
-
-        {/* Scenen */}
-        <div
-          className={cn("mt-2 flex items-center justify-center [perspective:900px]", graded ? "h-[150px]" : sealed ? "h-[170px]" : "h-[150px]")}
-        >
-          {graded && gradingValue ? (
-            <div className="w-[92px] [transform:rotateY(-10deg)_rotateX(6deg)] drop-shadow-[0_30px_40px_rgba(0,0,0,0.65)]">
-              <GradedSlab imageUrl={imageUrl} issuer={gradingValue.issuer} gradeTenths={gradingValue.gradeTenths} alt={title} />
-            </div>
-          ) : sealed ? (
-            imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={imageUrl}
-                alt={title}
-                className="max-h-full w-[190px] object-contain [transform:rotateY(-8deg)_rotateX(4deg)] drop-shadow-[0_30px_40px_rgba(0,0,0,0.6)]"
-              />
-            ) : (
-              <IconPackage size={48} className="text-ink-faint" />
-            )
-          ) : (
-            <div className="relative w-[106px] overflow-hidden rounded-lg shadow-[0_30px_60px_rgba(0,0,0,0.65)] [transform:rotateY(-10deg)_rotateX(6deg)]">
-              {imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={imageUrl} alt={title} className="block h-auto w-full" />
-              ) : (
-                <div className="grid aspect-[5/7] place-items-center bg-surface-overlay text-ink-faint">
-                  <IconCards size={28} />
-                </div>
-              )}
-              <div
-                aria-hidden
-                className="absolute inset-0 mix-blend-screen"
-                style={{
-                  background:
-                    "linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,0.32) 45%, rgba(45,212,191,0.18) 52%, rgba(255,255,255,0) 64%)",
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Värdet */}
-        <div className="mt-2 flex flex-col items-center gap-0.5 text-center">
-          <span className="line-clamp-1 text-sm font-semibold text-ink/70">{title}</span>
-          <span
-            className={cn(
-              "text-[34px] font-extrabold leading-[40px] tracking-[-0.03em] tabular-nums",
-              estimated ? "text-ink/60" : "text-ink"
-            )}
-          >
-            {unit != null ? `${estimated ? "≈ " : ""}${formatPrice(unit)}` : "–"}
-          </span>
-          <span className={cn("flex items-center gap-1.5 text-[13px]", caption.warn ? "text-holo-gold" : "text-ink/60")}>
-            <span className={cn("h-1.5 w-1.5 rounded-full", caption.warn ? "bg-holo-gold" : unit != null ? "bg-holo-cyan" : "bg-ink-faint")} />
-            {caption.text}
-          </span>
-        </div>
-
-        {/* Lägesraderna */}
-        {!sealed && (
-          <div className="-mx-[18px] mt-2 flex flex-col">
-            {graded ? (
-              <>
-                <ModeScroller
-                  label={t("addCompanyAria")}
-                  items={companyRow.map((c) => (ISSUER_LABEL[c] ?? c).toUpperCase())}
-                  index={Math.max(0, companyRow.indexOf(company))}
-                  itemWidth={84}
-                  tracking="0.06em"
-                  onChange={(i) => {
-                    const next = companyRow[i];
-                    setCompany(next);
-                    if (!gradesForCollectionIssuer(next).includes(grade)) setGrade("10");
-                  }}
-                />
-                <ModeScroller
-                  label={t("addGradeAria")}
-                  items={gradeRow}
-                  index={Math.max(0, gradeRow.indexOf(grade))}
-                  itemWidth={54}
-                  big
-                  onChange={(i) => setGrade(gradeRow[i])}
-                />
-              </>
-            ) : (
-              <ModeScroller
-                label={t("quickAddCondition")}
-                items={CONDITION_ROW.map((c) => tCond(c).toUpperCase())}
-                index={CONDITION_ROW.indexOf(condition)}
-                itemWidth={110}
-                tracking="0.08em"
-                onChange={(i) => setCondition(CONDITION_ROW[i])}
-              />
-            )}
-          </div>
-        )}
-
-        {/* Posten: fyra rutor, alltid synliga */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <div className="flex h-[62px] items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] pl-3.5 pr-1.5">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-xs text-ink/55">{t("quantity")}</span>
+          // Antalet bredvid arkets ENDA vita knapp. Foten ligger fast: knappen syns även med tangentbordet uppe.
+          <div className="-mt-1.5 flex gap-2">
+            <div className="flex h-[52px] shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.06] px-1.5">
+              <StepButton label={t("decreaseQuantity")} disabled={quantity <= 1} onClick={() => step(-1)}>
+                <path d="M6 12h12" />
+              </StepButton>
               <input
                 type="text"
                 inputMode="numeric"
@@ -624,67 +471,173 @@ export function CollectionQuickAddPopover({
                   setQuantity(digits ? Math.min(MAX_QTY, Number(digits)) : 0);
                 }}
                 onBlur={() => setQuantity((q) => (q >= 1 ? q : 1))}
-                className="w-14 bg-transparent text-lg font-extrabold tabular-nums text-ink outline-none"
-              />
-            </span>
-            <span className="flex gap-1">
-              <RoundStep label={t("decreaseQuantity")} disabled={quantity <= 1} onClick={() => step(-1)}>
-                −
-              </RoundStep>
-              <RoundStep label={t("increaseQuantity")} disabled={quantity >= MAX_QTY} onClick={() => step(1)}>
-                +
-              </RoundStep>
-            </span>
-          </div>
-
-          <label
-            className={cn(
-              "flex h-[62px] cursor-text flex-col justify-center gap-0.5 rounded-2xl border px-3.5",
-              paidOre != null
-                ? "border-holo-cyan/45 bg-holo-cyan/10"
-                : showError && priceInvalid
-                  ? "border-fall bg-white/[0.06]"
-                  : "border-white/10 bg-white/[0.06]"
-            )}
-          >
-            <span className="text-xs text-ink/55">
-              {t("boughtFor")} <span className="text-ink/35">· {t("optional")}</span>
-            </span>
-            <span className="flex items-baseline gap-1">
-              <input
-                type="text"
-                // Svenska tangentbord ger komma; "decimal" visar det, "numeric" gör det inte.
-                inputMode="decimal"
-                autoComplete="off"
-                enterKeyHint="done"
-                placeholder={t("pricePlaceholderShort")}
-                value={priceText}
-                aria-invalid={showError && priceInvalid}
-                onChange={(e) => {
-                  setPriceText(e.target.value);
-                  setShowError(false);
-                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
                     (e.target as HTMLInputElement).blur();
                   }
                 }}
-                className="min-w-0 flex-1 bg-transparent text-lg font-extrabold tabular-nums text-ink outline-none placeholder:text-ink/35"
+                enterKeyHint="done"
+                style={{ width: `${Math.max(2, String(quantity || "").length) + 0.6}ch` }}
+                className="min-w-[26px] bg-transparent p-0 text-center text-[17px] font-bold tabular-nums text-ink outline-none"
               />
-              <span className="text-xs text-ink/55">{t("perUnit")}</span>
-            </span>
-          </label>
-
-          {!sealed && (
-            <Tile label={t("version")} value={selected?.label ?? tDetail("baseVersion")} onClick={() => setPicker("version")} />
+              <StepButton label={t("increaseQuantity")} disabled={quantity >= MAX_QTY} onClick={() => step(1)}>
+                <path d="M12 6v12M6 12h12" />
+              </StepButton>
+            </div>
+            <button
+              type="button"
+              onClick={confirm}
+              disabled={saving}
+              // Knappen är sin egen mätbehållare: en lång text ("Lägg till 2 st · 33 520 kr" på en smal telefon)
+              // krymper stilen i stället för att kapa priset. Äldre webbvyer utan `cqw` behåller 16 px + kapning.
+              style={{ containerType: "inline-size" }}
+              className="h-[52px] min-w-0 flex-1 rounded-full bg-ink px-3 text-base font-semibold tabular-nums text-surface transition-opacity active:opacity-90 disabled:opacity-50"
+            >
+              <span className="block truncate" style={{ fontSize: `clamp(11px, calc(100cqw / ${(cta.length * CTA_CHAR_EM).toFixed(2)}), 16px)` }}>
+                {cta}
+              </span>
+            </button>
+          </div>
+        }
+      >
+        {/* Huvudet: bilden · Rått | Graderat · namnet · värdet (+ slab-chip) */}
+        <div className="flex min-h-[112px] items-center gap-4">
+          {imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl}
+              alt={title}
+              className={cn(
+                "block max-h-[108px] shrink-0 object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.7)]",
+                sealed ? "w-[92px]" : "w-[76px] -rotate-[4deg] rounded-md"
+              )}
+            />
+          ) : (
+            <div
+              className={cn(
+                "grid shrink-0 place-items-center bg-surface-overlay text-ink-faint",
+                sealed ? "h-[92px] w-[92px] rounded-2xl" : "aspect-[5/7] w-[76px] -rotate-[4deg] rounded-md"
+              )}
+            >
+              {sealed ? <IconPackage size={32} /> : <IconCards size={26} />}
+            </div>
           )}
-          <Tile
-            label={t("quickAddPortfolio")}
-            value={shownPortfolio?.name ?? t("defaultPortfolio")}
-            onClick={() => setPicker("portfolio")}
-            wide={sealed}
-          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            {sealed ? (
+              <div className="mb-0.5 text-[13px] text-ink-muted">{t("quickAddTitle")}</div>
+            ) : (
+              <div role="radiogroup" aria-label={t("addTypeAria")} className="-mt-2 flex gap-[18px]">
+                {(["raw", "graded"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    onClick={() => setMode(m)}
+                    className={cn("h-10 shrink-0 text-sm font-semibold transition-colors", mode === m ? "text-ink" : "text-ink-muted")}
+                  >
+                    <span className={cn("whitespace-nowrap border-b-2 pb-1", mode === m ? "border-holo-cyan" : "border-transparent")}>
+                      {m === "raw" ? t("addRaw") : t("addGraded")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {/* En rad som i ritningen; ett långt produktnamn får två i stället för att kapas mitt i. */}
+            <div className="line-clamp-2 text-[17px] font-bold leading-[1.2] tracking-[-0.02em] text-ink">{title}</div>
+            <div className="mt-[3px] flex items-center gap-2">
+              <span className={cn("text-[22px] font-bold tracking-[-0.02em] tabular-nums", estimated ? "text-ink-muted" : "text-ink")}>
+                {unit != null ? formatPrice(unit) : "–"}
+              </span>
+              {graded && (
+                <span className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full border border-holo-cyan/50 px-2 text-xs font-bold text-holo-cyan">
+                  {gradingLabel}
+                </span>
+              )}
+            </div>
+            {note && <div className="mt-px text-xs text-ink-muted">{note}</div>}
+          </div>
+        </div>
+
+        {/* Ordraderna: skick (rått) eller bolag + betyg (graderat) */}
+        {!sealed && (
+          <div className="mt-1.5 flex flex-col">
+            {graded ? (
+              <>
+                <WordRow
+                  label={t("addCompanyAria")}
+                  options={companyRow.map((c) => ({ value: c, label: ISSUER_LABEL[c] ?? c }))}
+                  value={company}
+                  gap="gap-5"
+                  onPick={(next) => {
+                    setCompany(next);
+                    if (!gradesForCollectionIssuer(next).includes(grade)) setGrade("10");
+                  }}
+                />
+                <WordRow
+                  label={t("addGradeAria")}
+                  options={gradeRow.map((g) => ({ value: g, label: g }))}
+                  value={grade}
+                  gap="gap-[18px]"
+                  onPick={setGrade}
+                />
+              </>
+            ) : (
+              <WordRow
+                label={t("quickAddCondition")}
+                options={PRICED_CONDITIONS.map((c) => ({ value: c, label: CONDITION_SHORT[c], name: tCond(c) }))}
+                value={condition}
+                spread
+                onPick={setCondition}
+              />
+            )}
+          </div>
+        )}
+
+        {/* Chipsen: version · pärm · köpt för */}
+        <div className="-mx-[18px] mt-1.5 flex gap-2 overflow-x-auto px-[18px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {!sealed && (
+            <Chip label={t("version")} onClick={() => setPicker("version")}>
+              {selected?.label ?? t("versionRegular")}
+            </Chip>
+          )}
+          <Chip label={t("quickAddPortfolio")} onClick={() => setPicker("portfolio")}>
+            {shownPortfolio?.name ?? t("defaultPortfolio")}
+          </Chip>
+          <label
+            className={cn(
+              "flex h-10 shrink-0 cursor-text items-center gap-1 rounded-full border bg-white/[0.06] px-3.5",
+              paidOre != null ? "border-holo-cyan/50" : showError && priceInvalid ? "border-fall" : "border-white/10"
+            )}
+          >
+            <input
+              type="text"
+              // Svenska tangentbord ger komma; "decimal" visar det, "numeric" gör det inte.
+              inputMode="decimal"
+              autoComplete="off"
+              enterKeyHint="done"
+              placeholder={t("boughtFor")}
+              aria-label={t("boughtForAria")}
+              value={priceText}
+              aria-invalid={showError && priceInvalid}
+              onChange={(e) => {
+                setPriceText(e.target.value);
+                setShowError(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              // Rymmer platshållaren och växer med beloppet. 16 px på pekskärm (under det zoomar iOS in vid
+              // fokus — samma regel som globals.css sätter på alla fält), chipens 14 px med mus.
+              style={{ width: `max(4.3em, ${priceText.length + 1}ch)` }}
+              className="h-6 min-w-0 bg-transparent p-0 text-base font-semibold tabular-nums text-ink outline-none placeholder:text-ink-muted [@media(pointer:fine)]:text-sm"
+            />
+            <span className="text-xs font-medium text-ink-muted">{t("currencyShort")}</span>
+          </label>
         </div>
         {showError && priceInvalid && (
           <p role="alert" className="mt-1.5 text-xs text-fall">
@@ -692,14 +645,10 @@ export function CollectionQuickAddPopover({
           </p>
         )}
 
-        {/* Med ett inköpspris: NÄR (valfritt, idag förvalt) och mot marknaden */}
+        {/* Med ett inköpspris: NÄR (idag förvalt) och vinsten mot värdet */}
         {paidOre != null && (
-          <>
-            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <span className="mr-0.5 flex shrink-0 flex-col leading-tight">
-                <span className="text-xs text-ink/55">{t("bought")}</span>
-                <span className="text-[11px] text-ink/35">{t("optional")}</span>
-              </span>
+          <div className="mt-1 flex h-11 items-center justify-between gap-2.5">
+            <div className="flex min-w-0 gap-3.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(["today", "yesterday", "week", "pick"] as const).map((c) => {
                 const on = dateChoice === c;
                 return (
@@ -708,32 +657,52 @@ export function CollectionQuickAddPopover({
                     type="button"
                     aria-pressed={on}
                     onClick={() => (c === "pick" ? setPicker("date") : setDateChoice(c))}
-                    className={cn(
-                      "flex h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-[11px] text-[13px] font-semibold",
-                      on ? "border-white/90 bg-white/90 text-surface" : "border-white/[0.12] bg-white/[0.06] text-ink"
-                    )}
+                    className={cn("h-11 shrink-0 text-sm font-semibold transition-colors", on ? "text-ink" : "text-ink-muted")}
                   >
-                    {c === "pick" && <IconCalendar size={12} />}
-                    {c === "pick" && on && picked
-                      ? shortDate(picked, today, locale)
-                      : t(c === "today" ? "dateToday" : c === "yesterday" ? "dateYesterday" : c === "week" ? "dateLastWeek" : "datePick")}
+                    <span className={cn("whitespace-nowrap border-b-2 pb-1", on ? "border-holo-cyan" : "border-transparent")}>
+                      {c === "pick" && on && picked
+                        ? shortDate(picked, today, locale)
+                        : t(c === "today" ? "dateToday" : c === "yesterday" ? "dateYesterday" : c === "week" ? "dateLastWeek" : "datePick")}
+                    </span>
                   </button>
                 );
               })}
             </div>
-            {diff != null && (
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="text-[13px] text-ink/60">{t("vsPurchase")}</span>
-                <span className={cn("text-sm font-bold tabular-nums", diff < 0 ? "text-fall" : "text-rise")}>
-                  {`${diff >= 0 ? "+" : "−"}${formatPrice(Math.abs(diff * Math.max(1, quantity)))} (${diff >= 0 ? "+" : "−"}${Math.abs(
-                    (diff / paidOre!) * 100
-                  ).toFixed(0)} %)`}
-                </span>
-              </div>
+            {gain != null && gainText && (
+              <span
+                aria-label={`${t("vsPurchase")} ${gainText}`}
+                className={cn("shrink-0 text-[13px] font-semibold tabular-nums", gain >= 0 ? "text-holo-cyan" : "text-ink-muted")}
+              >
+                {gainText}
+              </span>
             )}
-          </>
+          </div>
         )}
-        <div className="h-1" />
+
+        {ownedLine && (
+          <a href="/samling" className="mt-1 flex h-10 items-center gap-2 text-ink">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="shrink-0 text-holo-cyan"
+            >
+              <rect x="4" y="3" width="12" height="16" rx="2" />
+              <path d="M8 21h10a2 2 0 0 0 2-2V8" />
+            </svg>
+            <span className="min-w-0 flex-1 truncate text-[13px]">
+              <span className="font-semibold">{ownedLine.text}</span>
+              {ownedLine.sub && <span className="text-ink-muted"> · {ownedLine.sub}</span>}
+            </span>
+            <span className="shrink-0 text-[13px] font-semibold text-holo-cyan">{t("ownedShow")}</span>
+          </a>
+        )}
       </BottomSheet>
 
       {/* ── Väljarna: ark som glider upp (samma BottomSheet, samma fart) ── */}
@@ -744,7 +713,7 @@ export function CollectionQuickAddPopover({
         closeLabel={t("quickAddCancel")}
         centerTitle
         headerAction={{ label: t("done"), onClick: () => setPicker(null), tone: "accent" }}
-        panelClassName={panelClassName}
+        panelClassName={panel}
       >
         <div className="pb-8">
           {variantOptions.map((o, i) => {
@@ -797,7 +766,7 @@ export function CollectionQuickAddPopover({
         closeLabel={t("quickAddCancel")}
         centerTitle
         headerAction={{ label: t("done"), onClick: () => setPicker(null), tone: "accent" }}
-        panelClassName={panelClassName}
+        panelClassName={panel}
       >
         <div className="pb-8">
           {portfolios.map((p, i) => (
@@ -847,7 +816,7 @@ export function CollectionQuickAddPopover({
         closeLabel={t("quickAddCancel")}
         centerTitle
         headerAction={{ label: t("done"), onClick: () => setPicker(null), tone: "accent" }}
-        panelClassName={panelClassName}
+        panelClassName={panel}
       >
         <CalendarPicker
           locale={locale}
@@ -886,197 +855,116 @@ function shortDate(v: Ymd, today: Ymd, locale: string): string {
     .replace(".", "");
 }
 
-/* ─────────────────────────── lägesraden ─────────────────────────── */
+/* ─────────────────────────── ordraden ─────────────────────────── */
+
+/** Så brett tonas en rullande ordrad ut mot högerkanten. */
+const FADE_PX = 28;
 
 /**
- * Kamerans lägesrad: valet står i mitten, grannarna tonar ut mot kanterna (en MASK,
- * inga svarta band — ägaren 2026-10-25). Tryck på ett värde eller dra raden i sidled.
+ * Appens val-form: ord på rad med en tunn turkos linje under det valda. `spread` = alla ryms
+ * och fördelas över bredden (skicken); annars rullar raden i sidled och tonar ut mot högerkanten
+ * (bolag, betyg). Ett nytt val ger ett tick (`hapticGlide`), och det valda rullas in i raden.
  */
-function ModeScroller({
+function WordRow<T extends string>({
   label,
-  items,
-  index,
-  onChange,
-  itemWidth,
-  tracking = "0",
-  big = false,
+  options,
+  value,
+  onPick,
+  spread = false,
+  gap = "gap-1",
 }: {
   label: string;
-  items: string[];
-  index: number;
-  onChange: (i: number) => void;
-  itemWidth: number;
-  tracking?: string;
-  big?: boolean;
+  /** `name` = hela namnet (skärmläsare + hovring) när ordet är en förkortning. */
+  options: readonly { value: T; label: string; name?: string }[];
+  value: T;
+  onPick: (v: T) => void;
+  spread?: boolean;
+  gap?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  /** Fingrets förskjutning i px medan raden dras (null = inget drag). */
-  const [drag, setDrag] = useState<number | null>(null);
-  const gesture = useRef<{
-    x0: number;
-    y0: number;
-    lastX: number;
-    lastT: number;
-    vx: number;
-    axis: "x" | "y" | null;
-    shown: number;
-  } | null>(null);
+  const count = options.length;
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  // Byter bolaget så att betyget hoppar till "10", eller ligger valet utanför raden: rulla dit.
+  useEffect(() => {
+    const row = ref.current;
+    const on = row?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!row || !on) return;
+    const r = row.getBoundingClientRect();
+    const o = on.getBoundingClientRect();
+    if (o.left < r.left) row.scrollLeft -= r.left - o.left + 8;
+    else if (o.right > r.right - FADE_PX) row.scrollLeft += o.right - (r.right - FADE_PX);
+  }, [value, count]);
 
-  const clamp = (i: number) => Math.min(items.length - 1, Math.max(0, i));
-  const baseShift = width / 2 - (index * itemWidth + itemWidth / 2);
-  /** Vilket värde som står i mitten vid en given förskjutning. */
-  const indexAt = (offset: number) => clamp(Math.round((width / 2 - itemWidth / 2 - (baseShift + offset)) / itemWidth));
-  const shownIndex = drag == null ? index : indexAt(drag);
-
-  const pick = (i: number) => {
-    const next = clamp(i);
-    if (next === index) return;
-    hapticGlide();
-    onChange(next);
-  };
-
-  /**
-   * KONTINUERLIGT SVEP (ägaren 2026-10-25: "inte ett i taget"): raden följer fingret,
-   * varje värde som passerar mitten ger ett tick, och släppet glider vidare med fingrets
-   * fart innan den snäpper till närmaste värde. Lodräta drag lämnas åt arket/sidan.
-   */
-  const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    if (!t) return;
-    gesture.current = { x0: t.clientX, y0: t.clientY, lastX: t.clientX, lastT: e.timeStamp, vx: 0, axis: null, shown: index };
-  };
-  const onTouchMove = (e: React.TouchEvent) => {
-    const g = gesture.current;
-    const t = e.touches[0];
-    if (!g || !t) return;
-    const dx = t.clientX - g.x0;
-    const dy = t.clientY - g.y0;
-    if (g.axis == null) {
-      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-      g.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    }
-    if (g.axis !== "x") return;
-    if (e.timeStamp > g.lastT) {
-      g.vx = (t.clientX - g.lastX) / (e.timeStamp - g.lastT);
-      g.lastX = t.clientX;
-      g.lastT = e.timeStamp;
-    }
-    // Gummiband förbi ändarna, så raden inte kan dras ut i tomma intet.
-    const min = width / 2 - ((items.length - 1) * itemWidth + itemWidth / 2) - baseShift;
-    const max = width / 2 - itemWidth / 2 - baseShift;
-    const off = dx < min ? min + (dx - min) / 3 : dx > max ? max + (dx - max) / 3 : dx;
-    const now = indexAt(off);
-    if (now !== g.shown) {
-      g.shown = now;
-      hapticGlide();
-    }
-    setDrag(off);
-  };
-  const onTouchEnd = () => {
-    const g = gesture.current;
-    gesture.current = null;
-    if (!g || g.axis !== "x" || drag == null) {
-      setDrag(null);
-      return;
-    }
-    // Fart (px/ms) × 180 ms ≈ hur långt raden glider efter släppet.
-    const target = indexAt(drag + g.vx * 180);
-    setDrag(null);
-    if (target !== index) onChange(target);
-  };
-
-  const shift = baseShift + (drag ?? 0);
-  const mask = "linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%)";
-
+  const mask = spread ? undefined : `linear-gradient(90deg, #000 0, #000 calc(100% - ${FADE_PX}px), transparent 100%)`;
   return (
     <div
       ref={ref}
-      role="listbox"
+      role="radiogroup"
       aria-label={label}
-      className="relative h-11 overflow-hidden"
-      style={{ WebkitMaskImage: mask, maskImage: mask, touchAction: "pan-y" }}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
+      className="flex h-11 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={{ WebkitMaskImage: mask, maskImage: mask }}
     >
-      <div
-        className={cn("absolute left-0 top-0 flex", drag == null && "transition-transform duration-300")}
-        style={{ transform: `translateX(${shift}px)`, transitionTimingFunction: "cubic-bezier(.2,.8,.2,1)" }}
-      >
-        {items.map((it, i) => {
-          const on = i === shownIndex;
-          const dist = Math.abs(i - shownIndex);
+      <span className={cn("flex min-w-full shrink-0", gap, spread ? "justify-between" : "pr-7")}>
+        {options.map((o) => {
+          const on = o.value === value;
           return (
             <button
-              key={`${it}-${i}`}
+              key={o.value}
               type="button"
-              role="option"
-              aria-selected={i === index}
-              onClick={() => pick(i)}
-              className="flex h-11 flex-col items-center justify-center gap-1 whitespace-nowrap tabular-nums"
-              style={{
-                width: itemWidth,
-                letterSpacing: tracking,
-                color: on ? "rgb(250 250 250)" : dist === 1 ? "rgba(250,250,250,0.55)" : "rgba(250,250,250,0.3)",
-                fontSize: on ? (big ? 22 : 15) : big ? 17 : 13,
-                fontWeight: on ? 800 : 600,
+              role="radio"
+              aria-checked={on}
+              aria-label={o.name}
+              title={o.name}
+              onClick={() => {
+                if (on) return;
+                hapticGlide();
+                onPick(o.value);
               }}
+              className={cn("h-11 min-w-7 shrink-0 text-[15px] font-semibold tabular-nums transition-colors", on ? "text-ink" : "text-ink-muted")}
             >
-              {it}
-              <span className={cn("h-[5px] w-[5px] rounded-full", on ? "bg-holo-cyan" : "bg-transparent")} />
+              <span className={cn("whitespace-nowrap border-b-2 pb-[5px]", on ? "border-holo-cyan" : "border-transparent")}>{o.label}</span>
             </button>
           );
         })}
-      </div>
+      </span>
     </div>
   );
 }
 
-/* ───────────────────────────── rutor ───────────────────────────── */
+/* ───────────────────────────── chips ───────────────────────────── */
 
-function Tile({ label, value, onClick, wide = false }: { label: string; value: string; onClick: () => void; wide?: boolean }) {
+/** Litet glaschip som öppnar en väljare: värdet + en liten pil. `label` säger vad chipet väljer. */
+function Chip({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        "flex h-[62px] items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] pl-3.5 pr-3 text-left text-ink",
-        wide && "col-span-2"
-      )}
+      title={label}
+      aria-haspopup="dialog"
+      className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3.5 text-sm font-semibold text-ink"
     >
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-xs text-ink/55">{label}</span>
-        <span className="truncate text-base font-bold">{value}</span>
-      </span>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-ink/60">
-        <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+      <span className="sr-only">{label}: </span>
+      <span className="max-w-[11rem] truncate">{children}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-ink-muted">
+        <path d="m6 9 6 6 6-6" />
       </svg>
     </button>
   );
 }
 
-function RoundStep({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+/** − / + i antalspillret. `children` = ikonens bana. */
+function StepButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid h-[34px] w-[34px] place-items-center rounded-full bg-white/10 text-lg leading-none text-ink disabled:text-ink/30"
+      className="grid h-10 w-10 place-items-center rounded-full text-ink disabled:text-ink/30"
     >
-      {children}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+        {children}
+      </svg>
     </button>
   );
 }

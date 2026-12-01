@@ -42,8 +42,12 @@ export interface PriceChartProps {
   /** Avskalad variant (portfölj): döljer rutnät + y-axelns siffror, behåller
    *  linje/datum/endpoint/tooltip. Y-domänen skalas fortfarande till datat. */
   minimal?: boolean;
-  /** Grafens höjd i px (standard 300). Nya samlingen ritar en lägre kurva under värdet. */
-  height?: number;
+  /**
+   * Grafens höjd i px (standard 300). Nya samlingen ritar en lägre kurva under värdet.
+   * `"100%"` = fyll föräldern (kortvyn sätter höjden i CSS, så telefon och bred skärm
+   * kan ha olika höjd utan ett hopp när sidan hydrerats).
+   */
+  height?: number | "100%";
   /**
    * Produktvyns ark (2026-09-05): döljer rutnät + y-axelns siffror men BEHÅLLER
    * datumaxeln; högsta/lägsta i fönstret ritas som två svaga guidelinjer med
@@ -108,7 +112,8 @@ function ChartTooltip({
   label,
   monthly = false,
   dateLocale = "sv-SE",
-}: TooltipProps<number, string> & { monthly?: boolean; dateLocale?: string }) {
+  color = LINE,
+}: TooltipProps<number, string> & { monthly?: boolean; dateLocale?: string; color?: string }) {
   /**
    * HAPTIKEN BOR HÄR, INTE I `onMouseMove`.
    *
@@ -147,7 +152,7 @@ function ChartTooltip({
       <div className="mt-0.5 flex items-center gap-1.5">
         <span
           className="inline-block h-2.5 w-1 rounded-full"
-          style={{ backgroundColor: LINE }}
+          style={{ backgroundColor: color }}
         />
         <span className="text-sm font-semibold text-white" data-price>
           {typeof value === "number" ? formatPrice(value) : "–"}
@@ -203,12 +208,14 @@ function MultiSeriesChart({
   monthly,
   spansYears,
   quiet = false,
+  height = 300,
 }: {
   series: PriceChartSeries[];
   dateLocale: string;
   monthly: boolean;
   spansYears: boolean;
   quiet?: boolean;
+  height?: number | "100%";
 }) {
   const byKey = new Map(series.map((s) => [s.key, new Map(s.points.map((p) => [p.date, p.price]))]));
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
@@ -222,7 +229,7 @@ function MultiSeriesChart({
   const decimals = range < 200 ? 2 : range < 1000 ? 1 : 0;
 
   return (
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={rows} margin={{ top: 12, right: 30, bottom: 0, left: 0 }}>
         {!quiet && <CartesianGrid stroke={GRID} strokeDasharray="2 6" vertical={false} />}
         {quiet && guideLines(prices)}
@@ -354,8 +361,11 @@ export function PriceChart({
   const cursorId = `cu-${uid}`;
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   // FÄRGEN FÖLJER KÄLLAN, inte ordningen: väljer man bara Tradera ska linjen vara
-  // Traderas färg — annars läser den som Cardmarket.
-  const LINE = series?.length === 1 ? series[0].color : BRAND_LINE;
+  // Traderas färg — annars läser den som Cardmarket. Räknas på serierna som HAR
+  // punkter: två valda källor där bara en har data i perioden ritas som en ensam
+  // linje, och den ska bära sin egen färg, inte turkosen.
+  const drawn = series?.filter((s) => s.points.length > 0) ?? [];
+  const LINE = drawn.length === 1 ? drawn[0].color : series?.length === 1 ? series[0].color : BRAND_LINE;
   // Bara linjens uttoning. HAPTIKEN ligger i ChartTooltip — den är den enda
   // signalen recharts ger på BÅDE mus och touch. Se kommentaren där.
   const scrubTo = useCallback((state: { activeTooltipIndex?: number } | undefined) => {
@@ -375,6 +385,7 @@ export function PriceChart({
           monthly={monthly}
           spansYears={all.length > 0 && all[0].slice(0, 4) !== all[all.length - 1].slice(0, 4)}
           quiet={quiet}
+          height={height}
         />
       </div>
     );
@@ -529,7 +540,7 @@ export function PriceChart({
             domain={["auto", "auto"]}
           />
           <Tooltip
-            content={<ChartTooltip monthly={monthly} dateLocale={dateLocale} />}
+            content={<ChartTooltip monthly={monthly} dateLocale={dateLocale} color={LINE} />}
             cursor={<ChartCursor gradientId={cursorId} />}
             // Nåla tooltipen vid toppen (y=0) så fingret aldrig täcker den; x följer
             // ändå scrubbningen. Recharts behåller spårning på axeln man inte sätter.
@@ -539,7 +550,8 @@ export function PriceChart({
             type="monotone"
             dataKey="price"
             stroke={`url(#${lineFadeId})`}
-            strokeWidth={2.5}
+            // Kortvyn (quiet): 2 px, samma vikt som när flera källor ritas ihop.
+            strokeWidth={quiet ? 2 : 2.5}
             strokeLinecap="round"
             strokeLinejoin="round"
             fill={`url(#${areaFillId})`}

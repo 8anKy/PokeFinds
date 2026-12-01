@@ -114,6 +114,16 @@ function shellToDetail(shell: ProductShellData): ProductDetailData {
  * stänger overlayn som förut. Desktop behåller brödsmulor + bild/graf i två
  * spalter (ingen cirkel — där finns webbens huvud).
  *
+ * KORTVYN "KV-E10" (ägarbeslut 2026-12-01, canvasens `KortvyKryss`): samma hjälte och
+ * ark, men under priset två lika breda pillar (glas "Bevaka", vit "Lägg till i samling"),
+ * sedan — för kort — en svepbar rad BETYGSBRICKOR direkt över kurvan, och kurvans rubrik
+ * på EN rad: namnet (eller betyget, med ett litet kryss tillbaka till ograderat) till
+ * vänster och en pill med källorna till höger. Butikerna följer, sedan fotnoten med
+ * högsta/snitt, Tradera-skenan och liknande produkter. Bred skärm: samma delar i de
+ * två spalterna som förut; sajtens sidhuvud är orört.
+ * ⛔ Ingen förklarande hjälptext, en accent (turkos = valt/på) plus kurvans tre
+ *    källfärger, och EN vit knapp på sidan ("Lägg till i samling").
+ *
  * `context`: "overlay" = scroll-behållaren är overlay-panelen (som redan ligger
  * under safe-arean → den fasta raden fästs vid 0); "page" = fönstret scrollar
  * → raden fästs under statusfältet. Overlayn har inget logotyphuvud sedan
@@ -409,7 +419,7 @@ export function ProductDetailView({
                   <Link
                     key={v.slug}
                     href={`/produkter/${v.slug}`} prefetch={false}
-                    className="card-surface rounded-full px-3 py-1 text-ink transition hover:text-holo-cyan"
+                    className="rounded-full border border-white/[0.12] bg-white/[0.08] px-3 py-1 text-ink transition-colors hover:bg-white/[0.12]"
                   >
                     {v.label ?? t("baseVersion")}
                     {!pending && v.lowestPrice != null && (
@@ -428,7 +438,7 @@ export function ProductDetailView({
               isSingle={isSingle}
               isJapanese={data.language === "JP"}
               pending={pricePending}
-              trailing={<ReportProblem slug={data.slug} compact />}
+              trailing={<ReportProblem slug={data.slug} productTitle={data.title} compact />}
             />
             {/* "Rek. pris (EU)" — tillverkarens riktpris, bara sealed och bara när
                 leverantören har ett trovärdigt europris (lib/eu-rrp.ts). En upplysning
@@ -444,7 +454,7 @@ export function ProductDetailView({
 
             {/* Bevakarantalet ("4 samlare bevakar") är BORTTAGET ur arket (2026-09-05):
                 en rad till mellan pris och knappar, och fyra är inget socialt bevis. */}
-            <div className="mt-5">
+            <div className="mt-3 lg:mt-5">
               <ProductActions
                 productId={data.id}
                 slug={data.slug}
@@ -460,64 +470,55 @@ export function ProductDetailView({
               />
             </div>
 
-            {/* Prishistorik — utan kortram och utan rubrik inne i arket (kurvan
-                förklarar sig själv; perioden ligger under den). Desktop får kortet.
-                ⛔ Ingen "hoppa till butikerna"-rad längre: butikerna följer direkt
-                efter grafen, och raden blev "Priser hos butiker" två gånger på rad. */}
-            <div className="mt-7 lg:card-surface lg:p-5">
+            {/* BETYGSBRICKOR + PRISHISTORIK. Brickorna (bara kort, bara med data) ligger
+                direkt över kurvan; kurvan ritar det valda betyget eller den ograderade
+                historiken. Telefon: utan kortram. Bred skärm: i ett kort.
+                ⛔ Ingen "hoppa till butikerna"-rad: butikerna följer direkt efter. */}
+            <div className="mt-[22px] lg:mt-7 lg:card-surface lg:p-5">
               {pending ? (
                 <Skeleton className="h-52 w-full" />
               ) : (
                 <ErrorBoundary name="price-history">
-                  {gradedSel && gradedTitle ? (
-                    // GRADERAT LÄGE: egna serier (begärt + sålt för betyget), egen
-                    // rubrik. `key` monterar om kortet så käll-chipsens tillstånd
-                    // inte ärvs mellan lägena.
-                    <ProductPriceCard
-                      key={`graded-${gradedSel.issuer}-${gradedSel.gradeTenths}`}
-                      plain
-                      bySource={{
-                        ebay: gradedHistory?.asks ?? [],
-                        ebaySold: gradedHistory?.soldEbay ?? [],
-                        traderaSold: gradedHistory?.sold ?? [],
-                      }}
-                      title={t("historyGradedTitle", { grade: gradedTitle })}
-                      subtitle={
-                        (gradedHistory?.asks.length ?? 0) + (gradedHistory?.sold.length ?? 0) + (gradedHistory?.soldEbay?.length ?? 0) === 0
-                          ? t("historyNone")
-                          : t("historyGradedQuality")
-                      }
-                      series={gradedHistory?.asks ?? []}
-                      preferSources={["ebaySold", "traderaSold", "ebay"]}
-                    />
-                  ) : (
-                    <ProductPriceCard
-                      key="raw"
-                      plain
-                      bySource={data.historyBySource}
-                      title={isSingle ? t("historyRawTitle") : t("historyTitle")}
-                      /* ⛔ UNDERRUBRIKEN FÅR INTE NAMNGE EN KÄLLA. Källorna namnger sig
-                         själva i chipsen (som ÄR diagrammets legend); det som återstår är
-                         kvaliteten på datat, och den måste gälla ALLA serier. */
-                      subtitle={data.chartData.length === 0 ? t("historyNone") : t("historyQuality")}
-                      series={data.chartData}
-                      paywallPreview={paywallPreview}
-                    />
-                  )}
-                  <LiveStatsFootnote className="mt-2" />
-                  {/* GRADERINGSKARUSELLEN — grafens graderingsväljare, under kurvan och
-                      ovanför butikerna (ägaren 2026-09-15). Ritas bara med data. */}
                   <ErrorBoundary name="graded-carousel">
                     <GradedCarousel
                       graded={data.gradedSales}
                       teaser={data.gradedTeaser ?? []}
                       isPro={isPro}
-                      rawPriceOre={data.stats.lowestPrice}
                       selected={gradedSel}
                       onSelect={setGradedSel}
                       paywallPreview={paywallPreview}
+                      className="mb-[22px]"
                     />
                   </ErrorBoundary>
+                  {gradedSel && gradedTitle ? (
+                    // GRADERAT LÄGE: egna serier (begärt + sålt för betyget), betyget som
+                    // rubrik och ett kryss tillbaka. `key` monterar om kortet så källornas
+                    // tillstånd inte ärvs mellan lägena.
+                    <ProductPriceCard
+                      key={`graded-${gradedSel.issuer}-${gradedSel.gradeTenths}`}
+                      bySource={{
+                        ebay: gradedHistory?.asks ?? [],
+                        ebaySold: gradedHistory?.soldEbay ?? [],
+                        traderaSold: gradedHistory?.sold ?? [],
+                      }}
+                      title={gradedTitle}
+                      series={gradedHistory?.asks ?? []}
+                      preferSources={["ebaySold", "traderaSold", "ebay"]}
+                      onClear={() => setGradedSel(null)}
+                      clearLabel={t("gradedBackToRaw")}
+                      emptyText={t("historyNone")}
+                    />
+                  ) : (
+                    /* ⛔ Rubriken namnger ingen källa — källorna namnger sig själva i
+                       pillen bredvid och i arket "Visa i kurvan". */
+                    <ProductPriceCard
+                      key="raw"
+                      bySource={data.historyBySource}
+                      title={t("historyTitle")}
+                      series={data.chartData}
+                      paywallPreview={paywallPreview}
+                    />
+                  )}
                 </ErrorBoundary>
               )}
             </div>
@@ -529,6 +530,8 @@ export function ProductDetailView({
               Lagerstatusen här kan därför släpa efter restock-historiken nedanför,
               som är admin-only och hämtas färsk on-demand. */}
           <LiveOffersTable pending={pricePending} slug={data.slug} traderaSearch={traderaSearch} />
+          {/* Högsta/snitt — butikernas tal, därför under butikerna (KV-E10). */}
+          {!pricePending && <LiveStatsFootnote className="mt-3" />}
 
           {/* Restock-historik — admin-only, hämtas on-demand (se restock-history.tsx) */}
           <ProductRestockHistory productId={data.id} />
@@ -539,7 +542,7 @@ export function ProductDetailView({
           {data.traderaListings.length > 0 && (
             <section className="mt-10">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="font-display text-xl font-semibold text-ink">
+                <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-ink lg:text-xl">
                   {t("traderaListings")}
                 </h2>
                 <a
@@ -547,7 +550,7 @@ export function ProductDetailView({
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   onClick={() => track("list_click", data.slug)}
-                  className="text-sm text-holo-cyan hover:underline"
+                  className="text-sm font-semibold text-ink/85 hover:text-ink"
                 >
                   {t("traderaSeeAll")}
                 </a>
@@ -557,7 +560,7 @@ export function ProductDetailView({
                   kastas tillbaka till Utforska mitt i bläddrandet. */}
               <div
                 data-swipe-ignore
-                className="-mx-2.5 mt-4 flex snap-x gap-3 overflow-x-auto px-2.5 pb-2 lg:mx-0 lg:px-0"
+                className="-mx-2.5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-2.5 pb-2 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden"
               >
                 {data.traderaListings.map((l) => (
                   <a
@@ -566,9 +569,9 @@ export function ProductDetailView({
                     target="_blank"
                     rel="noopener noreferrer nofollow"
                     onClick={() => track("list_click", data.slug)}
-                    className="card-surface w-44 shrink-0 snap-start overflow-hidden hover:border-holo-cyan/40"
+                    className="w-36 shrink-0 snap-start lg:w-44"
                   >
-                    <div className="flex h-36 items-center justify-center overflow-hidden bg-surface">
+                    <div className="flex h-36 items-center justify-center overflow-hidden rounded-[14px] border border-surface-border bg-surface-overlay/40 lg:h-44">
                       {l.imageUrl ? (
                         <img
                           src={l.imageUrl}
@@ -587,9 +590,9 @@ export function ProductDetailView({
                         <IconCards size={40} className="text-ink-faint" />
                       )}
                     </div>
-                    <div className="p-3">
-                      <p className="line-clamp-2 text-xs text-ink-muted">{l.title}</p>
-                      <p className="mt-1 text-sm font-semibold text-ink">
+                    <div className="pt-1.5">
+                      <p className="line-clamp-2 text-xs leading-[1.3] text-ink-muted">{l.title}</p>
+                      <p data-price className="mt-1 text-sm font-semibold tabular-nums text-ink">
                         {formatPrice(l.price)}
                       </p>
                     </div>
@@ -602,7 +605,7 @@ export function ProductDetailView({
           {/* Similar products */}
           {data.similar.length > 0 && (
             <section className="mt-10">
-              <h2 className="font-display text-xl font-semibold text-ink">
+              <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-ink lg:text-xl">
                 {t("similar")}
               </h2>
               <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3.5">
