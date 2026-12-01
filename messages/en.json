@@ -417,6 +417,7 @@
     "setNoneMissing": "You are not missing any cards here.",
     "setHasOne": "owned",
     "setMissingOne": "missing",
+    "moverPeriod": "7 days",
     "shareCollection": "Share collection",
     "guestRemove": "Remove",
     "guestTitle": "See what your collection is worth",

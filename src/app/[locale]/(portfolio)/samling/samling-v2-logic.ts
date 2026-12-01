@@ -81,3 +81,33 @@ export function liveUnitValue(lot: CollectionRow, d: Pick<CopyDraft, "condition"
   const nm = (v * 100) / CONDITION_PERCENT[band][from];
   return Math.round((nm * CONDITION_PERCENT[band][to]) / 100);
 }
+
+/** Minsta lyft för att ett kort ska visas som "top mover": 20 kr OCH 5 % på sju dagar. */
+export const MOVER_MIN_GAIN_ORE = 2000;
+export const MOVER_MIN_PERCENT = 5;
+
+export interface MoverInput {
+  id: string;
+  /** Värdet per styck i dag (öre), eller null = okänt. */
+  value: number | null;
+  /** Sju dagars förändring i procent. */
+  percent: number;
+}
+
+/**
+ * Top movers som är värda en plats på skärmen. Förut rangordnades listan på PROCENT ensamt, så ett
+ * kort för 3 kr som gått upp 1 kr ("+50 %") låg överst — ett tal som inte betyder något (ägaren
+ * 2026-12-01: "the numbers don't look good"). Nu räknas lyftet i KRONOR (dagens värde mot värdet
+ * för sju dagar sedan), det måste vara minst 20 kr och 5 %, och störst lyft kommer först. Samma
+ * trösklar som veckopushens "största lyft". Klarar inget kort gränsen visas ingen rad alls.
+ */
+export function pickMovers<T extends MoverInput>(movers: readonly T[], max = 2): (T & { gain: number })[] {
+  return movers
+    .flatMap((m) => {
+      if (m.value == null || m.value <= 0 || m.percent <= 0) return [];
+      const gain = Math.round(m.value - m.value / (1 + m.percent / 100));
+      return gain >= MOVER_MIN_GAIN_ORE && m.percent >= MOVER_MIN_PERCENT ? [{ ...m, gain }] : [];
+    })
+    .sort((a, b) => b.gain - a.gain)
+    .slice(0, max);
+}

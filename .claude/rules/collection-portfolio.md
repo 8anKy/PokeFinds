@@ -38,6 +38,13 @@ gästsidan med fördelslistan) är BORTTAGEN — det finns ingen spak och ingen 
 - ⛔ **KORTETS ARK HAR INGEN SPARA-KNAPP**: ändringarna (skick, köpt för, gradering, pärm, borttagning) skrivs
   när arket stängs, med samma `planCopyEdits` som förr. Pärmen är KÖPETS (alla exemplar ur samma köp följer
   med). Stjärnan skrivs direkt. "Redigera" i väljläget öppnar samma ark för allt som valts.
+- **TOP MOVERS (bara telefonen) = lyft som betyder något** (`pickMovers`, ägaren 2026-12-01: "the numbers don't
+  look good"): lyftet räknas i KRONOR, minst 20 kr OCH 5 % på sju dagar, störst lyft först, högst två. Förut
+  rangordnades på procent ensamt och ett kort för 3 kr låg överst med "+50 %". Brickan har tre EGNA rader (namn,
+  +kr, +%) — inget tal delar rad med ett annat, så inget kapas. Klarar inget kort gränsen visas ingen rad.
+- **DELNINGSARKET**: `ShareCardPanel look="v2"` — bildens plats är reserverad från första rutan (arket glider upp
+  i sin slutliga höjd), ingen hjälprad, glasknapp "Länk" + vit "Dela bild". Innehållet ligger kvar medan arket
+  glider ned (`shareLive`) och tas bort först när det är nere. Övriga delningsytor har gamla utseendet kvar.
 - **FAVORITER** = `CollectionItem.favorite` (migration `20261201100000`), per KÖP i databasen men per VARA i
   ytan (stjärnan sätter alla köp av samma kort). Bara visning + sorteringen "Favoriter först", aldrig värde.
 - **Belopp**: hela kronor från 100 kr, ören under det (`v2Price`) — bara visning, allt räknas i öre.

@@ -100,6 +100,12 @@ export function ShareCardPanel(props: {
    * rad och form som "Bild | Video"; ett byte ritar om bilden och videon.
    */
   choice?: { value: string; options: { key: string; label: string }[]; onChange: (key: string) => void };
+  /**
+   * "v2" = nya samlingens ark (ägaren 2026-12-01): bildens plats är reserverad från första rutan
+   * (arket glider upp i sin slutliga höjd i stället för att växa när bilden blir klar), ingen
+   * hjälprad, och knapparna i arkens form — vit huvudknapp, glasknapp för länken.
+   */
+  look?: "v2";
 }) {
   const t = useTranslations("ShareCard");
   const { source } = props;
@@ -241,6 +247,7 @@ export function ShareCardPanel(props: {
   }
 
   const frameStyle = props.previewMax ? { maxHeight: props.previewMax } : undefined;
+  const v2 = props.look === "v2";
   const showToggle = !!props.spin && !!videoSize;
 
   return (
@@ -274,7 +281,11 @@ export function ShareCardPanel(props: {
         </div>
       )}
 
-      <div className="flex min-h-[160px] flex-1 items-center justify-center">
+      <div
+        className={cn("flex items-center justify-center", v2 ? "shrink-0" : "min-h-[160px] flex-1")}
+        // v2: höjden är bildens redan innan bilden finns — arket hoppar aldrig.
+        style={v2 && props.previewMax ? { height: props.previewMax } : undefined}
+      >
         {kind === "video" && layers ? (
           <SpinPreview layers={layers} style={frameStyle} label={t("previewAlt", { name: props.name })} />
         ) : kind === "image" && pages.length > 1 && !failed ? (
@@ -374,10 +385,36 @@ export function ShareCardPanel(props: {
         )}
       </div>
 
-      <p className="shrink-0 text-center text-xs text-ink-muted">
-        {kind === "video" ? t("hintVideo") : link && printLink ? t("hintInvite") : t("hint")}
-      </p>
+      {!v2 && (
+        <p className="shrink-0 text-center text-xs text-ink-muted">
+          {kind === "video" ? t("hintVideo") : link && printLink ? t("hintInvite") : t("hint")}
+        </p>
+      )}
 
+      {v2 ? (
+        <div className="flex shrink-0 gap-2.5">
+          {link && (
+            <button
+              type="button"
+              onClick={() => void onCopyLink()}
+              aria-label={t("copyLink")}
+              className="h-[52px] flex-1 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.08] text-[15px] font-semibold text-[#fafafa]"
+            >
+              {copied ? t("linkCopied") : t("copyLinkShort")}
+            </button>
+          )}
+          {mode !== null && (
+            <button
+              type="button"
+              onClick={() => void onShare()}
+              disabled={!sharing || mode === undefined || busy}
+              className="h-[52px] flex-[1.6] whitespace-nowrap rounded-full bg-[#fafafa] text-base font-semibold text-[#0a0a0b] transition-opacity disabled:opacity-40"
+            >
+              {saved ? t("saved") : mode === "download" ? t("saveImage") : t("shareImage")}
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="flex shrink-0 gap-2">
         {props.onBack && (
           <Button variant="ghost" onClick={props.onBack}>
@@ -410,6 +447,7 @@ export function ShareCardPanel(props: {
           </Button>
         )}
       </div>
+      )}
     </div>
   );
 }
