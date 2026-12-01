@@ -579,6 +579,36 @@ export function CollectionQuickAddPopover({
               )}
             </div>
             {note && <div className="mt-px text-xs text-ink-muted">{note}</div>}
+            {/* "Du har redan …" bor i HUVUDET, i en rad som alltid tar sin plats (ägaren 2026-12-01: arket
+                växte en bråkdels sekund efter att det öppnats, när svaret om samlingen kom). Platsen finns
+                från början — tom tills svaret kommer, tom för den som inte äger kortet — så arkets höjd
+                ändras aldrig av svaret. ⛔ Lägg inte tillbaka den som en egen rad ovanför knappen. */}
+            <div className="mt-0.5 flex h-[18px] items-center">
+              {ownedLine && (
+                <a href="/samling" className="-my-3 flex min-w-0 items-center gap-1.5 py-3 text-xs text-ink">
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="shrink-0 text-holo-cyan"
+                  >
+                    <rect x="4" y="3" width="12" height="16" rx="2" />
+                    <path d="M8 21h10a2 2 0 0 0 2-2V8" />
+                  </svg>
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold">{ownedLine.text}</span>
+                    {ownedLine.sub && <span className="text-ink-muted"> · {ownedLine.sub}</span>}
+                  </span>
+                  <span className="shrink-0 font-semibold text-holo-cyan">{t("ownedShow")}</span>
+                </a>
+              )}
+            </div>
           </div>
         </div>
 
@@ -701,30 +731,6 @@ export function CollectionQuickAddPopover({
           </div>
         )}
 
-        {ownedLine && (
-          <a href="/samling" className="mt-1 flex h-10 items-center gap-2 text-ink">
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="shrink-0 text-holo-cyan"
-            >
-              <rect x="4" y="3" width="12" height="16" rx="2" />
-              <path d="M8 21h10a2 2 0 0 0 2-2V8" />
-            </svg>
-            <span className="min-w-0 flex-1 truncate text-[13px]">
-              <span className="font-semibold">{ownedLine.text}</span>
-              {ownedLine.sub && <span className="text-ink-muted"> · {ownedLine.sub}</span>}
-            </span>
-            <span className="shrink-0 text-[13px] font-semibold text-holo-cyan">{t("ownedShow")}</span>
-          </a>
-        )}
       </BottomSheet>
 
       {/* ── Väljarna: ark som glider upp (samma BottomSheet, samma fart) ── */}
