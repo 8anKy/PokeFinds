@@ -182,9 +182,9 @@ export function SamlingGuest(props: {
                         saveGuestCollection(next);
                         close();
                       }}
-                      className={`h-[52px] flex-1 whitespace-nowrap text-[15px] ${GLASS_BTN}`}
+                      className={`h-[52px] flex-1 whitespace-nowrap px-4 text-[15px] ${GLASS_BTN}`}
                     >
-                      {t("removeItem")}
+                      {t("guestRemove")}
                     </button>
                     {openItem.slug && (
                       <button

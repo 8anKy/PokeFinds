@@ -406,6 +406,7 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "guestRemove": "Remove",
     "guestTitle": "See what your collection is worth",
     "guestBody": "Scan your cards and we work out the value and follow it over time.",
     "guestScan": "Scan your first card",

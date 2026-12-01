@@ -709,10 +709,10 @@ export function SamlingV2(props: SamlingV2Props) {
                         )}
                         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                           <span className="truncate text-[13px] text-[#a1a1aa]">{m.name}</span>
-                          <span className="flex items-baseline gap-2">
-                            <span className="text-[15px] font-semibold tabular-nums">{m.value != null ? formatPrice(m.value) : "–"}</span>
-                            <span className="text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
-                              {formatPercent(m.percent)}
+                          <span className="flex items-baseline gap-2 whitespace-nowrap">
+                            <span className="min-w-0 truncate text-[15px] font-semibold tabular-nums">{m.value != null ? formatPrice(m.value) : "–"}</span>
+                            <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
+                              {formatPercent(m.percent).replace(" %", " %")}
                             </span>
                           </span>
                         </span>
