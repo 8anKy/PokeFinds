@@ -406,6 +406,18 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "setCards": "kort",
+    "setPrintings": "tryckningar",
+    "setYourValue": "Ditt värde i setet",
+    "setFilterLabel": "Visa",
+    "setAll": "Alla",
+    "setHas": "Har {count}",
+    "setMissing": "Saknar {count}",
+    "setNoneOwned": "Du har inga kort ur setet än.",
+    "setNoneMissing": "Du saknar inga kort här.",
+    "setHasOne": "har",
+    "setMissingOne": "saknas",
+    "shareCollection": "Dela samlingen",
     "guestRemove": "Ta bort",
     "guestTitle": "Se vad din samling är värd",
     "guestBody": "Skanna dina kort så räknar vi ut värdet och följer det över tid.",

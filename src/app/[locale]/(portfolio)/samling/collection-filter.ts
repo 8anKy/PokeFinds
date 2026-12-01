@@ -1,7 +1,6 @@
 /**
  * SÖK + SORTERING I SAMLINGEN — REN logik, inga React-beroenden (testbar utan
- * next-intl), delad av BÅDA ytorna: desktoptabellen (`collection-client.tsx`)
- * och mobilrutnätet (`mobile-collection-grid.tsx`).
+ * next-intl). Används av samlingens yta (`samling-v2.tsx`), telefon och bred skärm.
  *
  * ⛔ ALLT SKER KLIENT-SIDA på rader servern redan skickat. Ingen fetch, ingen
  * DB-läsning, ingen endpoint — samlingen är ett par hundra rader i minnet, och

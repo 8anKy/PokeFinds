@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         counter: false,
         v2: previewAllowedFor("SCANNER_V2", null),
         // Samla utan konto: gästens kort sparas på telefonen (lib/guest-collection.ts).
-        collect: previewAllowedFor("SAMLING_V2", null),
+        collect: true,
       });
     }
     const { user, deviceId } = actor;

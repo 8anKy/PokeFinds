@@ -22,9 +22,9 @@ import { parseKronorToOre } from "@/lib/purchase-price";
 import { COLLECTION_GRADING_ISSUERS, gradesForCollectionIssuer } from "@/lib/graded-slab";
 import { PRICED_CONDITIONS } from "@/lib/condition-prices";
 import { SEALED_CONDITION_OPENED, SEALED_ITEM_CONDITIONS } from "@/lib/collection-labels";
-import { V2Sheet } from "@/components/features/scanner-v2-chrome";
+import { SamlingSheet as V2Sheet } from "./samling-v2-panel";
 import type { PortfolioSummary } from "@/lib/portfolios-client";
-import type { CollectionRow } from "./collection-client";
+import type { CollectionRow } from "./collection-row";
 import { STAR_PATH, draftDiffers, draftsFor, liveUnitValue, v2Price, type CopyDraft } from "./samling-v2-logic";
 
 const TQ = "#2dd4bf";

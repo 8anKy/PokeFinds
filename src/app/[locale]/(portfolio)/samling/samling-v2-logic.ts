@@ -4,7 +4,7 @@
  */
 import { formatPrice as exactPrice } from "@/lib/format";
 import { CONDITION_PERCENT, CONDITION_PERCENT_BAND_ORE, PRICED_CONDITIONS, type PricedCondition } from "@/lib/condition-prices";
-import type { CollectionRow } from "./collection-client";
+import type { CollectionRow } from "./collection-row";
 import { oreToKr } from "./profit";
 
 /**

@@ -11,10 +11,9 @@
  *
  * ⛔ INGA PÅHITTADE TAL: exemplet bakom rubriken är bara kortbilder, aldrig ett värde eller en kurva.
  * ⛔ Gästen får inte graf, pärmar, flikar, sök, delning eller försäljning — det är kontots.
- * Förhandsvisning: släppt för alla med `FEATURE_SAMLING_V2_PUBLIC=1`, annars per enhet med
- * `/samling?v2=1`. Annars ritas den gamla gästsidan (`fallback`).
+ * Släppt för alla 2026-12-01; den gamla gästsidan (en lista med fördelar) är borttagen.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -22,7 +21,6 @@ import { V2Sheet } from "@/components/features/scanner-v2-chrome";
 import { openProductOverlay } from "@/lib/product-overlay-open";
 import {
   GUEST_COLLECTION_EVENT,
-  guestCollectPreview,
   guestCollectionTotals,
   loadGuestCollection,
   removeGuestItem,
@@ -36,17 +34,11 @@ const GLASS_BTN = "rounded-full border border-white/10 bg-white/[0.08] font-semi
 /** Exempelkorten bakom rubriken — katalogens egna bilder, bara som bild. */
 const EXAMPLE_CARDS = [199, 200, 198, 201, 202, 151].map((n) => `https://images.pokemontcg.io/sv3pt5/${n}_hires.png`);
 
-export function SamlingGuest(props: {
-  /** Släppt för alla (servern läser `FEATURE_SAMLING_V2_PUBLIC`). */
-  publicOn: boolean;
-  /** Gamla gästsidan — ritas tills nya vyn är på. */
-  fallback: ReactNode;
-}) {
+export function SamlingGuest() {
   const t = useTranslations("CollectionV2");
   const tc = useTranslations("Collection");
   const tp = useTranslations("Portfolios");
   const router = useRouter();
-  const [on, setOn] = useState(props.publicOn);
   const [items, setItems] = useState<GuestItem[] | null>(null);
   const [openItem, setOpenItem] = useState<GuestItem | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -54,14 +46,11 @@ export function SamlingGuest(props: {
 
   useEffect(() => {
     setMounted(true);
-    if (guestCollectPreview()) setOn(true);
     const read = () => setItems(loadGuestCollection());
     read();
     window.addEventListener(GUEST_COLLECTION_EVENT, read);
     return () => window.removeEventListener(GUEST_COLLECTION_EVENT, read);
   }, []);
-
-  if (!on) return <>{props.fallback}</>;
 
   const list = items ?? [];
   const totals = guestCollectionTotals(list);

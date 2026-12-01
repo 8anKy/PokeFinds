@@ -406,6 +406,18 @@
     "SEALED": "Sealed"
   },
   "CollectionV2": {
+    "setCards": "cards",
+    "setPrintings": "printings",
+    "setYourValue": "Your value in the set",
+    "setFilterLabel": "Show",
+    "setAll": "All",
+    "setHas": "Have {count}",
+    "setMissing": "Missing {count}",
+    "setNoneOwned": "You have no cards from this set yet.",
+    "setNoneMissing": "You are not missing any cards here.",
+    "setHasOne": "owned",
+    "setMissingOne": "missing",
+    "shareCollection": "Share collection",
     "guestRemove": "Remove",
     "guestTitle": "See what your collection is worth",
     "guestBody": "Scan your cards and we work out the value and follow it over time.",

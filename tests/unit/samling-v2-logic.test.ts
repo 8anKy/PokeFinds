@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { draftDiffers, draftsFor, liveUnitValue, v2Price } from "@/app/[locale]/(portfolio)/samling/samling-v2-logic";
-import type { CollectionRow } from "@/app/[locale]/(portfolio)/samling/collection-client";
+import type { CollectionRow } from "@/app/[locale]/(portfolio)/samling/collection-row";
 
 const row = (over: Partial<CollectionRow> = {}): CollectionRow => ({
   id: "lot1",
@@ -79,17 +79,21 @@ describe("nya samlingen: värdet följer skicket medan man ändrar", () => {
   });
 });
 
-describe("nya samlingen: gammalt och nytt blandas aldrig på telefonen", () => {
+describe("samlingen: en yta, ingen gammal vy kvar", () => {
   const page = readFileSync(join(process.cwd(), "src/app/[locale]/(portfolio)/samling/page.tsx"), "utf8");
   const v2 = readFileSync(join(process.cwd(), "src/app/[locale]/(portfolio)/samling/samling-v2.tsx"), "utf8");
 
-  it("sidan gömmer gamla vyn under lg när förhandsvisningen är på", () => {
-    expect(page).toContain('previewAllowedFor("SAMLING_V2", session.user)');
-    expect(page).toContain('samlingV2 ? "hidden space-y-8 lg:block" : "space-y-8"');
+  it("sidan ritar bara nya vyn — för inloggad och för gäst", () => {
+    expect(page).toContain("<SamlingV2");
+    expect(page).toContain("if (!session?.user) return <SamlingGuest />;");
+    expect(page).not.toMatch(/mobile-collection-grid|collection-client|portfolio-tabs|guest-portfolio|previewAllowedFor/);
   });
 
-  it("nya vyn ritas bara på telefonen och drar inte in databasen i klienten", () => {
-    expect(v2).toContain('className="-mt-3 px-1.5 pb-6 lg:hidden"');
+  it("telefonen har ingen sajtrubrik, bred skärm har den kvar", () => {
+    expect(page).toContain("@media (max-width: 1023.98px){[data-mobile-site-header]{display:none}}");
+  });
+
+  it("nya vyn drar inte in databasen i klienten", () => {
     expect(v2).not.toMatch(/import \{[^}]*\} from "@\/services\//);
   });
 });
