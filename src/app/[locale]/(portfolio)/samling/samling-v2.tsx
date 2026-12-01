@@ -220,6 +220,17 @@ export function SamlingV2(props: SamlingV2Props) {
     setSelectMode(false);
     setPicked(new Set());
   }, []);
+  // Esc lämnar väljläget (ägaren 2026-12-01: på bred skärm gick det inte att komma ur). Ligger ett ark
+  // eller en panel öppen stänger Esc den först — panelen fångar tangenten före den här lyssnaren.
+  const overlayOpen = sheetOpen || cardLots != null || sellOpen;
+  useEffect(() => {
+    if (!selectMode || overlayOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitSelect();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectMode, overlayOpen, exitSelect]);
 
   const pressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
@@ -732,16 +743,17 @@ export function SamlingV2(props: SamlingV2Props) {
               <div className="mt-6 flex flex-col items-center gap-2 lg:mt-0 lg:w-80 lg:flex-none lg:items-start">
                 <div className="text-[13px] text-[#a1a1aa]">{tc("totalValueLabel")}</div>
                 <div className="text-5xl font-bold leading-none tracking-[-0.035em] tabular-nums lg:text-[58px]">{formatPrice(props.totalValue)}</div>
+                {/* Telefonen: de två talen under värdet. Bred skärm: de står på verktygsraden (se nedan). */}
                 {props.profit.has ? (
-                  <div className="mt-1 flex items-center lg:mt-2">
-                    <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px] lg:items-start lg:pl-0">
+                  <div className="mt-1 flex items-center lg:hidden">
+                    <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px]">
                       <span className="text-xs text-[#a1a1aa]">{periodText.charAt(0).toUpperCase() + periodText.slice(1)}</span>
                       <span className="text-base font-semibold tabular-nums" style={{ color: changeColor }}>
                         {changeText}
                       </span>
                     </button>
                     <span aria-hidden="true" className="h-[30px] w-px bg-[#2a2a2f]" />
-                    <button type="button" onClick={() => openSheet("profit")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px] lg:items-start">
+                    <button type="button" onClick={() => openSheet("profit")} className="flex h-12 flex-col items-center justify-center gap-[3px] px-[22px]">
                       <span className="text-xs text-[#a1a1aa]">{t("profit")}</span>
                       <span className="text-base font-semibold tabular-nums" style={{ color: props.profit.amount >= 0 ? TQ : "#e4e4e7" }}>
                         {signKr(props.profit.amount)}
@@ -749,7 +761,7 @@ export function SamlingV2(props: SamlingV2Props) {
                     </button>
                   </div>
                 ) : (
-                  <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="h-7 text-sm font-medium tabular-nums" style={{ color: changeColor }}>
+                  <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="h-7 text-sm font-medium tabular-nums lg:hidden" style={{ color: changeColor }}>
                     {changeText} <span className="text-[#a1a1aa]">{periodText}</span>
                   </button>
                 )}
@@ -844,30 +856,38 @@ export function SamlingV2(props: SamlingV2Props) {
                   <button type="button" onClick={() => setSelectMode(true)} className="h-12 shrink-0 px-1 text-[15px] font-semibold text-[#e4e4e7] lg:px-2">
                     {tc("gridSelect")}
                   </button>
-                  {props.movers.length > 0 && !filterActive && (
-                    <div className="ml-auto hidden min-w-0 items-center gap-2.5 lg:flex">
-                      <span className="shrink-0 text-[13px] text-[#a1a1aa]">{tc("topMovers")}</span>
-                      {props.movers.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => m.slug && (openProductOverlay(m.slug) || router.push(`/produkter/${m.slug}`))}
-                          className="flex h-[46px] min-w-0 items-center gap-2 rounded-full bg-white/[0.05] pl-1.5 pr-3.5 text-left"
-                        >
-                          {m.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={m.imageUrl} alt="" loading="lazy" className="h-9 w-[26px] shrink-0 rounded-[3px] object-contain" />
-                          ) : (
-                            <span className="h-9 w-[26px] shrink-0 rounded-[3px] bg-white/[0.06]" />
-                          )}
-                          <span className="max-w-[110px] truncate text-[13px] font-semibold">{m.name}</span>
-                          <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
-                            {pctText(m.percent)}
+                  {/* BRED SKÄRM: periodens förändring och vinsten står här, till höger på verktygsraden
+                      (ägaren 2026-12-01: inga top movers på bred skärm — de två talen i stället). */}
+                  <div className="ml-auto hidden items-center lg:flex" data-samling-desk-stats>
+                    <button type="button" onClick={() => setPct((v) => !v)} aria-label={pct ? tc("showInKr") : tc("showInPct")} className="flex h-12 flex-col items-end justify-center gap-[3px] px-5">
+                      <span className="text-xs text-[#a1a1aa]">{periodText.charAt(0).toUpperCase() + periodText.slice(1)}</span>
+                      <span className="text-base font-semibold tabular-nums" style={{ color: changeColor }}>
+                        {changeText}
+                      </span>
+                    </button>
+                    {props.profit.has && (
+                      <>
+                        <span aria-hidden="true" className="h-[30px] w-px bg-[#2a2a2f]" />
+                        <button type="button" onClick={() => openSheet("profit")} className="flex h-12 flex-col items-end justify-center gap-[3px] pl-5">
+                          <span className="text-xs text-[#a1a1aa]">{t("profit")}</span>
+                          <span className="text-base font-semibold tabular-nums" style={{ color: props.profit.amount >= 0 ? TQ : "#e4e4e7" }}>
+                            {signKr(props.profit.amount)}
                           </span>
                         </button>
-                      ))}
-                    </div>
-                  )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+              {/* BRED SKÄRM, välj flera: verktygsraden byts mot ett kryss och antalet — krysset eller Esc lämnar läget. */}
+              {selectMode && (
+                <div className="mt-8 hidden h-12 items-center gap-3 lg:flex">
+                  <button type="button" onClick={exitSelect} aria-label={tc("gridSelectCancel")} className={`flex h-11 w-11 items-center justify-center rounded-full ${GLASS}`}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" }}>
+                      <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                  <span className="text-[17px] font-semibold tabular-nums">{t("selected", { count: pickedGroups.length })}</span>
                 </div>
               )}
               {filterActive && groups.length > 0 && <div className="mt-2.5 text-[13px] text-[#a1a1aa]">{tc("filterMatchCount", { count: groups.length, total: allGroups.length })}</div>}
@@ -1160,10 +1180,12 @@ export function SamlingV2(props: SamlingV2Props) {
               </button>
             </div>
             <div className="fixed bottom-6 left-1/2 z-[35] hidden h-[72px] w-[min(880px,calc(100vw-80px))] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/[0.12] bg-[rgba(24,24,27,0.9)] pl-[22px] pr-3 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl lg:flex" data-samling-select-desk>
-              <span className="text-base font-semibold tabular-nums">{t("selected", { count: pickedGroups.length })}</span>
-              <button type="button" onClick={exitSelect} className="h-11 px-2.5 text-[15px] font-semibold text-[#a1a1aa]">
-                {tc("gridSelectCancel")}
+              <button type="button" onClick={exitSelect} aria-label={tc("gridSelectCancel")} className="-ml-2.5 flex h-11 w-11 flex-none items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06]">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" }}>
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
               </button>
+              <span className="text-base font-semibold tabular-nums">{t("selected", { count: pickedGroups.length })}</span>
               <span className="flex-1" />
               {many && (
                 <button type="button" disabled={pickedLots.length === 0} onClick={() => openSheet("move")} className={`h-12 px-5 text-[15px] ${GLASS_BTN}`} style={{ opacity: pickedLots.length ? 1 : 0.4 }}>
