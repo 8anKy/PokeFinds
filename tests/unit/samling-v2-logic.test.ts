@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { draftDiffers, draftsFor, liveUnitValue, v2Price } from "@/app/[locale]/(portfolio)/samling/samling-v2-logic";
+import { draftDiffers, draftsFor, liveUnitValue, pickMovers, v2Price } from "@/app/[locale]/(portfolio)/samling/samling-v2-logic";
 import type { CollectionRow } from "@/app/[locale]/(portfolio)/samling/collection-row";
 
 const row = (over: Partial<CollectionRow> = {}): CollectionRow => ({
@@ -95,5 +95,28 @@ describe("samlingen: en yta, ingen gammal vy kvar", () => {
 
   it("nya vyn drar inte in databasen i klienten", () => {
     expect(v2).not.toMatch(/import \{[^}]*\} from "@\/services\//);
+  });
+});
+
+describe("samlingen: top movers som betyder något", () => {
+  it("ett kort för några kronor som gått upp 50 % visas inte", () => {
+    // 3,37 kr i dag, +50 % ⇒ lyftet är drygt en krona
+    expect(pickMovers([{ id: "a", value: 337, percent: 50 }])).toEqual([]);
+  });
+
+  it("kräver både 20 kr och 5 %, och störst lyft i kronor kommer först", () => {
+    const out = pickMovers([
+      { id: "litet", value: 10000, percent: 30 }, // +23 kr
+      { id: "stort", value: 300000, percent: 6 }, // +170 kr
+      { id: "lagprocent", value: 900000, percent: 2 }, // +176 kr men bara 2 %
+      { id: "okant", value: null, percent: 80 },
+    ]);
+    expect(out.map((m) => m.id)).toEqual(["stort", "litet"]);
+    expect(out[0].gain).toBe(16981);
+  });
+
+  it("visar högst två", () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ id: String(i), value: 100000 * (i + 1), percent: 10 }));
+    expect(pickMovers(many)).toHaveLength(2);
   });
 });

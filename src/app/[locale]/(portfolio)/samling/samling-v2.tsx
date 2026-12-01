@@ -108,7 +108,8 @@ export interface SamlingV2Props {
   chart: { date: string; price: number }[];
   /** Vinsten räknas bara på poster med inköpspris. `excluded` = poster utan. */
   profit: { has: boolean; amount: number; cost: number; excluded: number };
-  movers: { id: string; name: string; imageUrl: string | null; value: number | null; percent: number; slug: string | null }[];
+  /** Korten som lyft mest i KRONOR senaste veckan (redan sållade: `pickMovers`). `gain` = lyftet per styck i öre. */
+  movers: { id: string; name: string; imageUrl: string | null; value: number | null; percent: number; gain: number; slug: string | null }[];
   shareTop: { imageUrl: string | null; fallbackImageUrl: string | null; shape: "card" | "box" }[];
   setRows: SetPortfolioRow[];
   sales: SaleRow[];
@@ -199,6 +200,18 @@ export function SamlingV2(props: SamlingV2Props) {
     setSheetOpen(true);
   };
   const closeSheet = () => setSheetOpen(false);
+  // DELNINGSARKET: innehållet ligger kvar medan arket glider ned (annars föll arket ihop i stället
+  // för att glida, ägaren 2026-12-01) och tas bort först när det är nere.
+  const [shareLive, setShareLive] = useState(false);
+  const shareOpen = sheetOpen && sheet === "share";
+  useEffect(() => {
+    if (shareOpen) {
+      setShareLive(true);
+      return;
+    }
+    const id = window.setTimeout(() => setShareLive(false), 450);
+    return () => window.clearTimeout(id);
+  }, [shareOpen]);
 
   /* ---------- korten ---------- */
   const allGroups = useMemo(() => groupCollectionLots(rows), [rows]);
@@ -581,10 +594,11 @@ export function SamlingV2(props: SamlingV2Props) {
 
       {/* dela */}
       <V2Sheet open={sheetOpen && sheet === "share"} title={tshare("collectionTitle")} closeLabel={tshare("back")} onClose={closeSheet}>
-        {sheetOpen && sheet === "share" && (
+        {shareLive && (
           <ShareCardPanel
             source="collection"
-            previewMax="52dvh"
+            look="v2"
+            previewMax="min(52dvh, 460px)"
             name={shareTitle}
             render={(domain) =>
               renderCollectionShareCard({
@@ -789,7 +803,10 @@ export function SamlingV2(props: SamlingV2Props) {
               {/* top movers (telefonen: egen rad; bred skärm: på verktygsraden) */}
               {props.movers.length > 0 && !selectMode && !filterActive && (
                 <>
-                  <div className="mt-[26px] text-[17px] font-bold tracking-tight lg:hidden">{tc("topMovers")}</div>
+                  <div className="mt-[26px] flex items-baseline justify-between lg:hidden">
+                    <span className="text-[17px] font-bold tracking-tight">{tc("topMovers")}</span>
+                    <span className="text-[13px] text-[#a1a1aa]">{t("moverPeriod")}</span>
+                  </div>
                   <div className="mt-2.5 grid grid-cols-2 gap-2.5 lg:hidden">
                     {props.movers.map((m) => (
                       <button
@@ -804,14 +821,13 @@ export function SamlingV2(props: SamlingV2Props) {
                         ) : (
                           <span className="h-14 w-10 shrink-0 rounded bg-white/[0.06]" />
                         )}
-                        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                          <span className="truncate text-[13px] text-[#a1a1aa]">{m.name}</span>
-                          <span className="flex items-baseline gap-2 whitespace-nowrap">
-                            <span className="min-w-0 truncate text-[15px] font-semibold tabular-nums">{m.value != null ? formatPrice(m.value) : "–"}</span>
-                            <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: TQ }}>
-                              {pctText(m.percent)}
-                            </span>
+                        {/* Tre egna rader — inget tal delar rad med ett annat, så inget kan kapas. */}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-[13px] leading-[17px] text-[#a1a1aa]">{m.name}</span>
+                          <span className="whitespace-nowrap text-[16px] font-semibold leading-[21px] tabular-nums" style={{ color: TQ }}>
+                            {signKr(m.gain)}
                           </span>
+                          <span className="whitespace-nowrap text-xs leading-4 tabular-nums text-[#a1a1aa]">{pctText(m.percent)}</span>
                         </span>
                       </button>
                     ))}

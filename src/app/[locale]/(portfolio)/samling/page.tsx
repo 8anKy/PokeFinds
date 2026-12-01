@@ -10,6 +10,7 @@ import { listPortfolios, portfolioAllowance } from "@/services/portfolios";
 import { portfolioItemWhere } from "@/lib/portfolio-limit";
 import { isSealedCollectionItem } from "@/lib/collection-labels";
 import { toCollectionRows } from "./collection-row";
+import { pickMovers } from "./samling-v2-logic";
 import { slugsForCards } from "./collection-server";
 import { SamlingV2 } from "./samling-v2";
 import { SamlingGuest } from "./samling-guest";
@@ -109,7 +110,8 @@ export default async function CollectionPage({
         chart={chartData}
         // Vinsten räknas bara på poster som HAR ett köppris (vi hittar aldrig på ett inköpspris).
         profit={{ has: value.profitItemCount > 0, amount: value.profit, cost: value.totalCost, excluded: value.profitExcludedCount }}
-        movers={value.movers.slice(0, 2).map((m) => ({ id: m.id, name: m.name, imageUrl: m.imageUrl ?? null, value: m.value ?? null, percent: m.percent, slug: slugByItem.get(m.id) ?? null }))}
+        // Bara lyft som betyder något (minst 20 kr och 5 % på sju dagar), störst lyft i kronor först.
+        movers={pickMovers(value.movers).map((m) => ({ id: m.id, name: m.name, imageUrl: m.imageUrl ?? null, value: m.value, percent: m.percent, gain: m.gain, slug: slugByItem.get(m.id) ?? null }))}
         shareTop={shareTop}
         setRows={setRows}
         sales={sales}
