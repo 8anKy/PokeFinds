@@ -691,6 +691,37 @@ html[data-auth] .header-auth-placeholder {
   opacity: 0.26;
 }
 
+/* TILLFÄLLIG STUDS PÅ FLIKARNA I GAMLA iPhone-APPAR (2026-12-02) — se components/layout/tab-bounce.tsx.
+ * Skalet blir en egen scrollyta över HELA skärmen (100dvh, inte "mellan staplarna" — det gav
+ * Mer-provets svarta band) med statusfältets och menyradens luft som padding INUTI, så
+ * innehållet glider under båda. Dokumentet rullar inte alls under tiden.
+ * ⛔ Ingen position:fixed och ingen z-index på skalet: det hade gjort skalet till en egen
+ * staplingskontext och lagt sidornas ark under menyraden. ⛔ TAS BORT när 1.7 är ute. */
+@media (max-width: 1023.98px) {
+  html[data-ios-bounce-fix][data-tab-root],
+  html[data-ios-bounce-fix][data-tab-root] body {
+    height: 100%;
+    overflow: hidden;
+  }
+  html[data-ios-bounce-fix][data-tab-root] body {
+    padding-top: 0;
+  }
+  html[data-ios-bounce-fix][data-tab-root] [data-route-swipe-shell] {
+    box-sizing: border-box;
+    height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: var(--bottom-tabs-space);
+  }
+  /* En pixel för mycket: en yta som inte går att rulla studsar inte heller. */
+  html[data-ios-bounce-fix][data-tab-root] [data-route-swipe-shell] main {
+    min-height: calc(100dvh - env(safe-area-inset-top) - var(--bottom-tabs-space) + 1px);
+  }
+}
+
 @layer utilities {
   /* FAKTAPANELEN på produktsidan (product-facts-panel.tsx) får sin höjd av
      högerspalten, inte av sitt innehåll. Raderna är rangordnade i nivåer och

@@ -18,6 +18,9 @@ export function ScrollReset() {
     // behavior:"instant" tvingar bort den mjuka animationen (html har scroll-smooth,
     // som annars fick sidan att "glida" ner från toppen vid tab-byte).
     window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    // Den tillfälliga flikstudsen (layout/tab-bounce.tsx) rullar skalet i stället för dokumentet.
+    const shell = document.querySelector<HTMLElement>("[data-route-swipe-shell]");
+    if (shell && shell.scrollTop) shell.scrollTop = 0;
   }, [pathname]);
   return null;
 }

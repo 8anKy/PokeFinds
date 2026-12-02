@@ -139,6 +139,13 @@ export function cloneSwipeShell(): { shell: HTMLElement; top: number } | null {
   // ⛔ Mät positionen, inte bara window.scrollY. AppShell, marketing och body:s
   // safe-area-padding börjar på olika höjd; ett eget scroll-avdrag gjorde att den
   // klonade vyn hoppade ned eller lämnade en svart toppremsa.
+  // Den tillfälliga flikstudsen (layout/tab-bounce.tsx) rullar SKALET: kopian är ingen rullyta,
+  // så den flyttas upp lika mycket och får skalets inre luft (statusfältet) som padding.
+  if (shell.scrollTop > 0) {
+    clone.style.paddingTop = getComputedStyle(shell).paddingTop;
+    clone.removeAttribute("data-swipe-scroll-top");
+    return { shell: clone, top: shell.getBoundingClientRect().top - shell.scrollTop };
+  }
   return { shell: clone, top: shell.getBoundingClientRect().top };
 }
 

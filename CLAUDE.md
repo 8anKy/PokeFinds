@@ -20,6 +20,10 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
   slår nu PÅ `bounces` på dokumentets scrollvy (installerade appar stänger av den, och deras gamla skal stänger även av
   inre ytors studs vid återkomst från bakgrunden = "första svepet studsar inte"). Android får det direkt. ⛔ Lås aldrig
   skalet till skärmens höjd för en studs (Mer-provet gav svarta band).
+  **TILLFÄLLIGT tills 1.7 (ägaren)**: i iPhone-appar ≤ 1.6 (`FoilioApp/x.y` i UA, stämpel `data-ios-bounce-fix` i
+  rotskriptet) rullar flikarnas skal (Utforska, Samling, Community/forum, Mer) i EGEN yta över hela skärmen
+  (`components/layout/tab-bounce.tsx` + "TILLFÄLLIG STUDS" i globals.css). `MARKETING_VERSION` är 1.7 ⇒ nya bygget
+  stämplas aldrig. ⛔ Riv allt (lista i tab-bounce.tsx) när 1.7 är tvingande. Prov: `work/autoscan/e2e-tab-bounce.mjs`.
 - **MER (M-E), BEVAKNINGAR OCH INSTÄLLNINGAR I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, godkänt på canvasen)**:
   Mer utan foliekort och utan logotyphuvud på telefon (`/mer` i `OWN_MOBILE_TOP`): namnet som rubrik, "Kvar i <månad>" som
   två glasrutor (skanningar ∞ för Pro, AI-gradering x av y med turkos streck, ikonen en slab), vit Pro-knapp för gratis,
