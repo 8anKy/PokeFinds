@@ -32,6 +32,7 @@ export const MER_ICONS = {
   // Inställningar = reglage (ägaren 2026-12-02: den gamla läste som en sol).
   sliders: "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4",
   // AI-gradering = en graderad slab (ägaren 2026-12-02, var en gnista).
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
   slab: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM5 8h14M9 5h4M9 12h6v6H9Z",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8h.01",
@@ -206,6 +207,10 @@ export interface MerRowData {
   unseen?: UnseenSection;
   /** Höger om raden i stället för värde + pil (språkväljaren). */
   trailing?: ReactNode;
+  /** Länk ut ur appen (mailto:, Discord) — vanlig <a>, ingen språkprefix. */
+  external?: boolean;
+  /** Utan ikon (dokumentrader på Om Scoutr). */
+  noIcon?: boolean;
 }
 
 /** En rad i listan: naken ikon, etikett (+ rad under), värde, pil. Hårlinje under. */
@@ -213,10 +218,12 @@ export interface MerRowData {
 export function MerRow({ row, asDiv = false }: { row: MerRowData; asDiv?: boolean }) {
   const body = (
     <>
-      <span className="relative flex w-[26px] shrink-0 justify-center text-[#d4d4d8]">
-        <MerGlyph icon={row.icon} />
-        {row.unseen && <UnseenDot section={row.unseen} className="-right-0.5 -top-0.5" />}
-      </span>
+      {!row.noIcon && (
+        <span className="relative flex w-[26px] shrink-0 justify-center text-[#d4d4d8]">
+          <MerGlyph icon={row.icon} />
+          {row.unseen && <UnseenDot section={row.unseen} className="-right-0.5 -top-0.5" />}
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-base font-semibold text-ink">{row.label}</span>
         {row.sub && <span className="truncate text-[13px] text-ink-muted">{row.sub}</span>}
@@ -244,6 +251,18 @@ export function MerRow({ row, asDiv = false }: { row: MerRowData; asDiv?: boolea
     row.sub ? "min-h-16" : "min-h-14"
   );
   if (row.trailing || asDiv) return <div className={cls}>{body}</div>;
+  if (row.external) {
+    const web = row.href.startsWith("http");
+    return (
+      <a
+        href={row.href}
+        {...(web ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+        className={cn(cls, "transition-colors active:bg-white/[0.04]")}
+      >
+        {body}
+      </a>
+    );
+  }
   return (
     <Link href={row.href} data-tour={row.tour} className={cn(cls, "transition-colors active:bg-white/[0.04]")}>
       {body}

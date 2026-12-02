@@ -41,6 +41,8 @@ export interface MailInput {
   text: string;
   /** Default `transactional` (Resend). `bulk` → Brevo när nyckeln finns. */
   lane?: MailLane;
+  /** Svar går hit i stället för EMAIL_REPLY_TO (kontaktformuläret: avsändarens adress). */
+  replyTo?: string;
   /**
    * Avregistreringslänk för ICKE-transaktionella utskick (veckobrevet).
    *
@@ -165,7 +167,7 @@ async function sendViaBrevo(input: MailInput): Promise<MailResult> {
       },
       body: JSON.stringify({
         sender: parseAddress(FROM),
-        replyTo: parseAddress(REPLY_TO),
+        replyTo: parseAddress(input.replyTo || REPLY_TO),
         to: [{ email: input.to }],
         subject: input.subject,
         htmlContent: input.html,
@@ -217,7 +219,7 @@ async function sendViaResend(input: MailInput): Promise<MailResult> {
       },
       body: JSON.stringify({
         from: FROM,
-        reply_to: REPLY_TO,
+        reply_to: input.replyTo || REPLY_TO,
         to: input.to,
         subject: input.subject,
         html: input.html,

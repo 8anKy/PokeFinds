@@ -37,9 +37,9 @@ export async function GuestMore() {
     ...(previewAllowedFor("APP_TOUR", null)
       ? [{ href: "/produkter?guide=1", icon: "compass" as const, label: t("tourAgain") }]
       : []),
-    { href: "/om", icon: "info", label: t("aboutRow") },
+    { href: "/mer/om", icon: "info", label: t("aboutRow") },
     { href: "/priser", icon: "crown", label: t("pricingRow") },
-    { href: "/kontakt", icon: "chat", label: t("contactRow") },
+    { href: "/mer/kontakt", icon: "chat", label: t("contactRow") },
   ];
 
   return (

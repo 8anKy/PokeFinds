@@ -232,7 +232,7 @@ function MerList({ t, isPro, isAdmin, communityV2, tour, counts }: MerListProps)
     ...(isAdmin ? [{ href: "/admin", icon: "panel" as const, label: t("admin") }] : []),
   ];
   const proRow: MerRowData = isPro
-    ? { href: "/priser", icon: "crown", label: t("subscription"), sub: t("manageBody") }
+    ? { href: "/mer/prenumeration", icon: "crown", label: t("subscription"), sub: t("manageBody") }
     : {
         href: "/priser",
         icon: "crown",
@@ -241,8 +241,8 @@ function MerList({ t, isPro, isAdmin, communityV2, tour, counts }: MerListProps)
         value: t("proPrice"),
       };
   const tail: MerRowData[] = [
-    { href: "/om", icon: "info", label: t("aboutRow") },
-    { href: "/kontakt", icon: "chat", label: t("contactRow") },
+    { href: "/mer/om", icon: "info", label: t("aboutRow") },
+    { href: "/mer/kontakt", icon: "chat", label: t("contactRow") },
   ];
   return (
     <div className="mt-4 flex flex-col">
