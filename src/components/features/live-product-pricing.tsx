@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { getSharedSession } from "@/lib/client-session";
 import { useTranslations } from "next-intl";
 import { hasAuthHint } from "@/lib/auth-hint";
@@ -405,8 +406,6 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
   const { offers, affiliateIds, removeOffer } = useLivePricing();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  /** Butikslistans rubrik — "Visa färre" rullar tillbaka hit (se knappen). */
-  const storesRef = useRef<HTMLElement>(null);
   // Admin-status: produktsidan ISR-cachas → ingen server-`auth()`. Hämtar bara
   // sessionen on-demand om fo_auth-cookien finns (= inloggad), så utloggade
   // besökare aldrig anropar /api/auth/session. "Ta bort" visas bara för admins.
@@ -480,8 +479,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
 
   return (
     <>
-      {/* scroll-mt: produktvyns smala rad (48 px) ligger över sidan när den rullats. */}
-      <section ref={storesRef} className="mt-[30px] scroll-mt-16 lg:mt-10">
+      <section className="mt-[30px] lg:mt-10">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-ink lg:text-xl">
             {t("storePrices")}
@@ -675,22 +673,25 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                 {canExpand && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
                       // Haptik: gesten saknar egen kvittens på mobil — raderna tonar in
                       // först efter animationens första bildruta.
                       hapticTick();
-                      const collapsing = expanded;
-                      setExpanded(!expanded);
-                      // "Visa färre" längst ned i en lång lista: listan krymper under fingret och man
-                      // lämnades vid "Liknande produkter" (ägaren 2026-12-02). Tillbaka till butikerna —
-                      // bara när rubriken redan rullat ut ovanför skärmen.
-                      if (collapsing) {
-                        requestAnimationFrame(() => {
-                          const el = storesRef.current;
-                          if (el && el.getBoundingClientRect().top < 64) {
-                            el.scrollIntoView({ behavior: "smooth", block: "start" });
-                          }
-                        });
+                      // "Visa färre": knappen står kvar under fingret och butikerna ligger direkt ovanför den
+                      // (ägaren 2026-12-02). Förut krympte listan, sidan hoppade ned till "Liknande
+                      // produkter" och rullade sedan lång väg tillbaka — det kändes inte bra. Nu flyttas
+                      // rulläget lika mycket som listan krympte, i samma bildruta: ingen rörelse alls.
+                      const button = e.currentTarget;
+                      const before = button.getBoundingClientRect().top;
+                      flushSync(() => setExpanded(!expanded));
+                      if (expanded) {
+                        const delta = button.getBoundingClientRect().top - before;
+                        let scroller: HTMLElement | null = button.parentElement;
+                        while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
+                          scroller = scroller.parentElement;
+                        }
+                        if (scroller) scroller.scrollTop += delta;
+                        else window.scrollBy(0, delta);
                       }
                     }}
                     aria-expanded={expanded}
