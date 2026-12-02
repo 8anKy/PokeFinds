@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { onOverlayElevationChange, overlayIsElevated } from "@/lib/product-overlay-open";
@@ -12,6 +12,8 @@ import { classifyDrag, shouldCloseSheet } from "@/lib/sheet-drag";
 // ark får inte låsa upp sidan bakom det andra, även vid samtidig navigering.
 let openSheets = 0;
 let overflowBeforeSheets = "";
+/** Nedglidningens längd (= `duration-300` på panelen och mörkningen). */
+const SHEET_CLOSE_MS = 300;
 
 /**
  * Bottenark — appens ENDA glid-upp-panel.
@@ -96,6 +98,44 @@ export function BottomSheet({
   // Escape-effekten inte får starta om vid varje tangenttryck (fokus stjäls,
   // tangentbordet stängs).
   const onClose = useEventCallback(onCloseProp);
+
+  /**
+   * ⛔ SAMMA RÖRELSE SOM SAMLINGENS ARK (ägaren 2026-12-02: Utforskas set-ark gled i en annan fart och
+   * försvann tvärt, medan kortarket i Samlingen gled ned). Takten är `V2Sheet`s (scanner-v2-chrome.tsx):
+   * upp på 0,4 s med kurvan (.22,1,.36,1), ned på 0,3 s ease-in, mörkningen tonar 0,3 s. Arket ligger
+   * därför kvar monterat ~300 ms efter att `open` blivit false och glider ned med SENASTE innehållet
+   * (anroparen har ofta redan nollat det som arket visade).
+   */
+  const [mounted, setMounted] = useState(open);
+  /**
+   * Uppglidningen har landat: animationen tas bort. ⛔ Annars glider arket aldrig NED — tas animationen bort
+   * i samma bildruta som nedglidningen börjar startar webbläsaren ingen övergång, och arket försvinner tvärt
+   * (samma lösning som `V2Sheet`s `entered`).
+   */
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    if (!open) setEntered(false);
+  }, [open]);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      // Öppnat igen mitt i en nedglidning (eller efter ett drag): inget kvar från förra gången.
+      const panel = panelRef.current;
+      if (panel) {
+        panel.style.transition = "";
+        panel.style.transform = "";
+        panel.style.animation = "";
+      }
+      return;
+    }
+    if (!mounted) return;
+    const id = window.setTimeout(() => setMounted(false), SHEET_CLOSE_MS);
+    return () => window.clearTimeout(id);
+  }, [open, mounted]);
+  const leaving = closing || !open;
+  const kept = useRef({ children, footer, background });
+  if (open && !closing) kept.current = { children, footer, background };
+  const shown = leaving ? kept.current : { children, footer, background };
 
   // Tangentbordshöjd → arket lyfts ovanför tangentbordet i stället för att hamna
   // bakom det (prisfältets sifferknappsats täckte hela panelen). Mätningen delas
@@ -226,10 +266,11 @@ export function BottomSheet({
       // Riktningen hann aldrig läsas (en tapp) — inget att ångra, inget att stänga.
       if (!owning) return;
       owning = false;
-      panel.style.transition = "transform 0.25s ease";
+      panel.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
       if (shouldCloseSheet(dy, vy)) {
-        panel.style.transform = "translateY(110%)";
-        window.setTimeout(onClose, 230);
+        // Som Samlingens ark: arket glider ned härifrån och stängs direkt (mörkningen tonar samtidigt).
+        panel.style.transform = "translateY(101%)";
+        onClose();
       } else {
         panel.style.transform = "";
       }
@@ -324,7 +365,7 @@ export function BottomSheet({
     };
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  if ((!open && !mounted) || typeof document === "undefined") return null;
 
   /**
    * ⛔ PORTAL TILL <body> — ARKET FÅR INTE RENDERAS DÄR DET ÅBEROPAS.
@@ -347,16 +388,19 @@ export function BottomSheet({
       // scrollar i stället för att tryckas utanför skärmen.
       className={cn(
         "fixed inset-x-0 top-0 flex flex-col justify-end bg-black/55 transition-opacity duration-300",
+        // Mörkningen tonar in som Samlingens. ⛔ Bara medan arket är öppet: en fylld animation hade hållit
+        // opaciteten på 1 och vunnit över utoningen.
+        leaving ? "pointer-events-none opacity-0" : !entered && "animate-[sheet-dim_0.3s_ease-out_both]",
         // ⛔ INGEN OSKÄRPA ÖVER EN HELSKÄRMSVÄRD (skannern): att sudda en levande kamerabild varje bildruta medan
         // arket glider är det som hackade (ägaren 2026-11-28). Mörkningen räcker där.
         elevated || hostElevated ? "z-[70]" : "z-50",
         !(elevated || hostElevated) && "backdrop-blur-[3px]",
-        closing && "pointer-events-none opacity-0"
       )}
       style={{ bottom: kbHeight }}
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      aria-hidden={leaving || undefined}
       // Klick i arket får aldrig nå kortets "stretched link". Portalen ligger på
       // <body>, men React låter events bubbla i KOMPONENTTRÄDET — alltså
       // tillbaka in i kortet som öppnade arket.
@@ -374,17 +418,22 @@ export function BottomSheet({
         // Studsvakten i pwa-register.tsx lämnar ytor med data-drag-surface ifred —
         // annars preventDefault:ar den vårt nedåtdrag och gesten dör mitt i.
         data-drag-surface=""
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setEntered(true);
+        }}
         className={cn(
           "relative flex max-h-[84%] flex-col rounded-t-[20px] bg-surface pt-2 shadow-[0_-1px_0_0_rgba(255,255,255,0.06)] will-change-transform",
           // Uppglidningens animation pinnar transform (fill-mode both) — vid stängning byts den mot en övergång.
-          closing ? "translate-y-[105%] transition-transform duration-300 ease-in" : "animate-slide-up",
-          background != null && "overflow-hidden",
+          leaving
+            ? "translate-y-[101%] transition-transform duration-300 ease-in"
+            : !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]",
+          shown.background != null && "overflow-hidden",
           panelClassName
         )}
       >
-        {background != null && (
+        {shown.background != null && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            {background}
+            {shown.background}
           </div>
         )}
         {/* Handtag + rubrikrad = alltid en dragyta, oavsett hur kroppen står. */}
@@ -424,8 +473,8 @@ export function BottomSheet({
             </div>
           )}
         </div>
-        <div className="relative min-h-0 flex-1 overflow-y-auto px-[18px]">{children}</div>
-        {footer && (
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-[18px]">{shown.children}</div>
+        {shown.footer && (
           <div
             className={cn(
               "relative px-[18px] pt-3.5",
@@ -434,7 +483,7 @@ export function BottomSheet({
               kbHeight > 0 ? "pb-3.5" : "pb-[max(1.875rem,env(safe-area-inset-bottom))]"
             )}
           >
-            {footer}
+            {shown.footer}
           </div>
         )}
       </div>
