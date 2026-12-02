@@ -281,10 +281,11 @@ export default async function MerPage() {
   const listProps = { userId, t, isPro, isAdmin, communityV2, tour };
 
   return (
-    // GUMMIBAND (ägaren 2026-11-25): `data-native-bounce` gör <main> till sidans egen
-    // scrollyta så telefonens inbyggda studs sköter rörelsen; `data-drag-surface` släpper
-    // draget nedåt i toppen förbi studsvakten i pwa-register.tsx.
-    <div data-native-bounce data-drag-surface className="mx-auto max-w-md pb-2">
+    // ⛔ INGET `data-native-bounce` här längre (ägaren 2026-12-02: "black bars on the top and
+    // bottom and isnt like the other tabs"): gummibandsprovet låste skalet mellan statusfältet
+    // och menyraden, så innehållet kunde inte glida in under dem som på de andra flikarna.
+    // Mer scrollar i dokumentet som Utforska och Samlingen.
+    <div className="mx-auto max-w-md pb-2">
       <MerHead
         href="/installningar"
         avatar={
