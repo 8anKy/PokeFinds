@@ -16,6 +16,7 @@ import { Providers } from "@/components/providers";
 import { CookieBanner } from "@/components/features/cookie-banner";
 import { ServiceWorkerRegister } from "@/components/pwa-register";
 import { BottomTabs } from "@/components/layout/bottom-tabs";
+import { TabBounce } from "@/components/layout/tab-bounce";
 import { ProductOverlayHost } from "@/components/features/product-overlay";
 import { PaywallSheetHost } from "@/components/features/paywall-sheet";
 import { StreakCelebrationHost } from "@/components/features/streak/streak-celebration";
@@ -151,7 +152,7 @@ export default async function LocaleLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              '(function(){try{var d=document.documentElement,c=window.Capacitor;if(c&&typeof c.isNativePlatform==="function"&&c.isNativePlatform()){d.setAttribute("data-native","1")}if(document.cookie.split("; ").indexOf("fo_auth=1")>=0){d.setAttribute("data-auth","1")}}catch(e){}})();',
+              '(function(){try{var d=document.documentElement,c=window.Capacitor;if(c&&typeof c.isNativePlatform==="function"&&c.isNativePlatform()){d.setAttribute("data-native","1")}if(document.cookie.split("; ").indexOf("fo_auth=1")>=0){d.setAttribute("data-auth","1")}var u=navigator.userAgent,m=/FoilioApp\\/(\\d+)\\.(\\d+)/.exec(u);if(m&&/iPhone|iPad|iPod/.test(u)&&(+m[1]<1||(+m[1]===1&&+m[2]<=6))){d.setAttribute("data-ios-bounce-fix","")}}catch(e){}})();',
           }}
         />
         {/* Ingen web-laddningsskärm: laddnings-UI:t (Stitch "Scoutr - Loading") bor
@@ -169,6 +170,8 @@ export default async function LocaleLayout({
                 header (annars dubbel header). */}
             <ProductOverlayHost />
             <BottomTabs />
+            {/* TILLFÄLLIG studs på flikarna i gamla iPhone-appar (≤ 1.6) — se komponenten. */}
+            <TabBounce />
             {/* Guidade turen (mobil, första besöket) — ritar inget förrän den startar. */}
             <AppTour />
             {/* Kort som en gäst sparat på telefonen flyttas in i kontot vid inloggning. Ritar inget. */}
