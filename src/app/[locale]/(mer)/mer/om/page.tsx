@@ -28,7 +28,7 @@ export default async function MerAboutPage() {
     { href: "/cookies", icon: "info", noIcon: true, label: t("aboutCookies") },
   ];
   return (
-    <SwipeBack fallback="/mer" coverViewport>
+    <SwipeBack fallback="/mer" coverViewport restLayer={false}>
       <div className="mx-auto max-w-md px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
         <SubpageHeader title={t("aboutTitle")} fallback="/mer" />
         <h1 className="font-display text-[26px] font-bold leading-[1.15] tracking-[-0.03em] text-ink">

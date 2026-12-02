@@ -691,6 +691,21 @@ html[data-auth] .header-auth-placeholder {
   opacity: 0.26;
 }
 
+/* KORTA UNDERSIDOR STUDSAR OCKSÅ (2026-12-02, ägaren: Om Scoutr och Kontakt studsade inte).
+ * En yta som inte går att rulla studsar inte; helsidesvyns rullyta (SwipeBack coverViewport)
+ * får därför alltid en pixel att rulla — en osynlig, absolut stav, som aldrig rör layouten. */
+@media (max-width: 1023.98px) {
+  [data-swipe-back-scroll]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: calc(100% + 1px);
+    pointer-events: none;
+  }
+}
+
 /* TILLFÄLLIG STUDS PÅ FLIKARNA I GAMLA iPhone-APPAR (2026-12-02) — se components/layout/tab-bounce.tsx.
  * Skalet blir en egen scrollyta över HELA skärmen (100dvh, inte "mellan staplarna" — det gav
  * Mer-provets svarta band) med statusfältets och menyradens luft som padding INUTI, så
