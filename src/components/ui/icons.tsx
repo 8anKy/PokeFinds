@@ -354,6 +354,14 @@ export const IconCards = (p: IconProps) => (
   </svg>
 );
 
+/** Samlingen i menyraden: två kort i en hög (canvasens ikon). `IconCards` lästes som något annat i den lilla storleken. */
+export const IconCardStack = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M6 7h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+    <path d="M8 7V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2" />
+  </svg>
+);
+
 export const IconMail = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="2.5" y="5" width="19" height="14" rx="2" />
