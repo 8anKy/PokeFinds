@@ -58,11 +58,35 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
   const [isPro, setIsPro] = useState<boolean | null>(null);
   /** "Så funkar bevakningar" — gratiskontots första Bevaka-tryck på enheten. */
   const [introOpen, setIntroOpen] = useState(false);
+  /** Användaren lade just till en bevakning ⇒ klockan svänger till (ägaren 2026-11-27). */
+  const [swing, setSwing] = useState(false);
 
   const holdTimer = useRef<number | null>(null);
   const holdStart = useRef<{ x: number; y: number } | null>(null);
   /** Ett långtryck slutar ändå med ett `click` — utan flaggan bevakas varan också. */
   const suppressClick = useRef(false);
+
+  /**
+   * KVITTENSEN VÄNTAR PÅ ATT ARKET STÄNGS. Reglagen i arket slår om direkt och arket står
+   * kvar tills "Klar" — en toast ovanpå det hade täckt raden man just tryckte på (reglaget
+   * ÄR kvittensen där). Den senaste sparas och visas när arket stängts, precis när den kom
+   * förut (bekräftelsen stängde arket först). Fel visas alltid direkt.
+   */
+  const openRef = useRef(false);
+  openRef.current = open;
+  const pendingToast = useRef<Parameters<typeof toast>[0] | null>(null);
+  const confirmToast = useCallback(
+    (args: Parameters<typeof toast>[0]) => {
+      if (openRef.current) pendingToast.current = args;
+      else toast(args);
+    },
+    [toast]
+  );
+  useEffect(() => {
+    if (open || !pendingToast.current) return;
+    toast(pendingToast.current);
+    pendingToast.current = null;
+  }, [open, toast]);
 
   const clearHold = useCallback(() => {
     if (holdTimer.current != null) {
@@ -114,10 +138,13 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
     return false;
   }, [loggedIn, router]);
 
+  /** Arket monteras först när det öppnats en gång — ett rutnät ritar dussintals klockor. */
+  const [sheetUsed, setSheetUsed] = useState(false);
   const openSheet = useCallback(() => {
     if (saving) return;
     if (requireLogin()) return;
     suppressClick.current = true;
+    setSheetUsed(true);
     setOpen(true);
   }, [requireLogin, saving]);
 
@@ -160,22 +187,24 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
         return;
       }
       setItemWatched(true);
+      setSwing(true);
       setProductWatched(productId, true);
-      const row = (await res.json().catch(() => null)) as { restockAlertDenied?: boolean } | null;
+      const row =(await res.json().catch(() => null)) as { restockAlertDenied?: boolean } | null;
       if (row?.restockAlertDenied) {
         // Gratiskontots larm är upptaget av en annan bevakning: sparad utan larm,
         // och DET är ögonblicket paywallen ska upp — inte ett fel.
         toast({ title: t("freeAlertLimit"), description: t("freeAlertLimitDesc") });
+        setOpen(false);
         openPaywallOrNavigate(router, { source: "free-restock-limit" });
       } else if (isPro === false) {
-        toast({
+        confirmToast({
           title: t("itemWatchedFree"),
           description: t("itemWatchedFreeDesc", { minutes: FREE_RESTOCK_ALERT_DELAY_MINUTES }),
           variant: "success",
         });
         void followUpChannels();
       } else {
-        toast({ title: t("itemWatched"), variant: "success" });
+        confirmToast({ title: t("itemWatched"), variant: "success" });
         void followUpChannels();
       }
     } catch {
@@ -205,7 +234,7 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
       }
       setItemWatched(false);
       setProductWatched(productId, false);
-      toast({ title: t("itemUnwatched"), variant: "success" });
+      confirmToast({ title: t("itemUnwatched"), variant: "success" });
     } catch {
       toast({ title: t("failed"), variant: "error" });
     } finally {
@@ -230,6 +259,7 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
         return;
       }
       if (res.status === 403) {
+        setOpen(false);
         openPaywallOrNavigate(router, { source: "set-watch" });
         return;
       }
@@ -241,7 +271,7 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
       // Den delade cachen måste följa med, annars visar grannkorten i samma
       // rutnät fortfarande det gamla tillståndet tills sidan laddas om.
       setSetWatched(setId, next);
-      toast({
+      confirmToast({
         title: next ? t("setWatched", { set: setName ?? "" }) : t("setUnwatched"),
         variant: "success",
       });
@@ -346,49 +376,58 @@ export function WatchBell({ productId, productTitle, setId, setName }: WatchBell
         style={{ touchAction: "manipulation", WebkitTouchCallout: "none" }}
         // Absolut i bildbrunnens övre HÖGRA hörn — fyndmärket sitter uppe till
         // vänster. z-10 lyfter knappen över kortets stretched link.
-        className="absolute right-0 top-0 z-10 flex h-11 w-11 items-center justify-center p-1.5"
+        //
+        // GLASCIRKEL, 44 px (nya utseendet 2026-12-01): hela träffytan är knappen.
+        // Halvgenomskinlig MÖRK botten i BÅDA lägena (ägaren 2026-08-06): klockan
+        // ligger PÅ motivet och behöver en botten för att synas i ljusa produktbilder.
+        // ⛔ Fyll aldrig cirkeln turkos — skillnaden på/av bärs av GLYFEN (ifylld
+        // turkos kontra vit kontur) och ringen, inte av bakgrunden.
+        // Oskärpan är 4 px (skissen 12): ett rutnät ritar dussintals klockor samtidigt.
+        className={cn(
+          "absolute right-1.5 top-1.5 z-10 grid h-11 w-11 place-items-center rounded-full border bg-surface/70 backdrop-blur-sm transition-colors",
+          active ? "border-holo-cyan/55 text-holo-cyan" : "border-ink/[0.14] text-ink",
+          saving && "opacity-60",
+          open && "border-holo-cyan"
+        )}
       >
-        <span
-          className={cn(
-            "grid h-[30px] w-[30px] place-items-center rounded-[9px] border transition-colors",
-            // Halvgenomskinlig MÖRK botten i BÅDA lägena (ägaren 2026-08-06):
-            // klockan ligger PÅ motivet och behöver en botten för att synas i
-            // ljusa produktbilder, men den turkosa plattan gjorde den till en
-            // stor färgklick i rutnätet. ⛔ Fyll aldrig plattan igen — skillnaden
-            // på/av bärs av GLYFEN (ifylld kontra kontur), inte av bakgrunden.
-            "border-surface-border bg-surface/80 text-holo-cyan backdrop-blur-sm",
-            active && "border-holo-cyan/60",
-            saving && "opacity-60",
-            open && "border-holo-cyan"
-          )}
-        >
-          {/* Tillståndet bärs HÄR: ifylld turkos klocka när den bevakas, kontur
-              annars. ⛔ Ingen bock — den hade lästs som "tillagd i samlingen",
-              vilket är vad "+"-knappen i samma kort gör när DEN slår om. */}
-          {active ? (
-            <IconBellFilled size={16} />
-          ) : (
-            <IconBell size={16} strokeWidth={1.9} />
-          )}
-        </span>
+        {/* Tillståndet bärs HÄR: ifylld turkos klocka när den bevakas, kontur
+            annars. ⛔ Ingen bock — den hade lästs som "tillagd i samlingen",
+            vilket är vad "+"-knappen i samma kort gör när DEN slår om.
+            Klockan svänger till EN gång när användaren själv lagt till bevakningen
+            (`swing`) — aldrig när läget bara lästs in vid sidladdning. */}
+        {active ? (
+          <IconBellFilled size={20} className={cn("origin-[50%_12%]", swing && "motion-safe:animate-[bell-swing_0.7s_ease-in-out]")} />
+        ) : (
+          <IconBell size={20} strokeWidth={1.8} />
+        )}
       </button>
 
-      <WatchBellSheet
-        open={open}
-        onClose={() => setOpen(false)}
-        // Båda valen är VÄXLAR: är det redan på stänger bekräftelsen av det.
-        onConfirm={(scope: WatchScope) => {
-          setOpen(false);
-          if (scope === "set") void toggleSetWatch();
-          else if (itemWatched) void unwatchItem();
-          else void watchItem();
-        }}
-        productTitle={productTitle}
-        setName={setName ?? null}
-        setWatched={setWatched}
-        itemWatched={itemWatched}
-        isPro={isPro !== false}
-      />
+      {sheetUsed && (
+        <WatchBellSheet
+          open={open}
+          onClose={() => setOpen(false)}
+          // Båda valen är VÄXLAR (reglage): är det redan på stänger trycket av det.
+          // Arket står kvar — "Klar" stänger det.
+          onToggle={(scope: WatchScope) => {
+            if (saving) return;
+            if (scope === "set") void toggleSetWatch();
+            else if (itemWatched) void unwatchItem();
+            else void watchItem();
+          }}
+          // Paywall-arket är ett eget ark: det här stängs först, annars hamnar det
+          // bakom panelen på bred skärm.
+          onPro={() => {
+            setOpen(false);
+            openPaywallOrNavigate(router, { source: "set-watch-sheet" });
+          }}
+          productTitle={productTitle}
+          setName={setName ?? null}
+          setWatched={setWatched}
+          itemWatched={itemWatched}
+          isPro={isPro !== false}
+          saving={saving}
+        />
+      )}
       <FreeWatchIntroSheet
         open={introOpen}
         onClose={() => setIntroOpen(false)}

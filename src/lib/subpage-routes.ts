@@ -39,3 +39,19 @@ export function isSubpageRoute(pathname: string | null | undefined): boolean {
   if (EXACT.has(p)) return true;
   return PREFIXES.some((prefix) => p.startsWith(prefix) && p.length > prefix.length);
 }
+
+/**
+ * Flikrötter som ritar sin EGEN översta rad på mobil och därför inte har något
+ * logotyphuvud där: Community (egen mobilrad) och Utforska (ägarbeslut 2026-11-27,
+ * byggt 2026-12-01: "just a long search bar" — sökfältet är sidans överkant; nyheter
+ * och inloggning nås via Mer). De är INTE undersidor: ingen bakåtcirkel, ingen
+ * `SubpageHeader`. Desktop påverkas aldrig.
+ */
+const OWN_MOBILE_TOP = new Set(["/forum", "/produkter"]);
+
+/** Ska `SiteHeader` döljas på mobil för den här rutten? (`SiteHeaderGate`) */
+export function hidesMobileSiteHeader(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  const p = pathname.split("?")[0].replace(/\/+$/, "") || "/";
+  return OWN_MOBILE_TOP.has(p) || isSubpageRoute(p);
+}

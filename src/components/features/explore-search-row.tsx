@@ -61,8 +61,9 @@ export function ExploreSearchRow({
           defaultValue={defaultQuery ?? ""}
           placeholder={t("searchPlaceholder")}
           ariaLabel={t("search")}
-          className="flex h-12 items-center gap-3 rounded-xl border border-surface-border bg-surface-raised px-4 transition-colors focus-within:border-holo-cyan focus-within:ring-2 focus-within:ring-holo-cyan/30"
-          leading={<IconSearch size={18} className="shrink-0 text-holo-cyan" aria-hidden />}
+          // Samma glasplatta som telefonens sökfält (nya utseendet 2026-12-01).
+          className="flex h-12 items-center gap-3 rounded-full border border-ink/[0.12] bg-ink/[0.07] px-5 transition-colors focus-within:border-ink/30"
+          leading={<IconSearch size={20} className="shrink-0 text-ink-muted" aria-hidden />}
         />
       </form>
       <ExploreSortMenu options={sortOptions} current={currentSort} defaultValue={defaultSort} />
@@ -110,12 +111,10 @@ function ExploreSortMenu({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-12 items-center gap-3 rounded-xl border border-surface-border bg-surface-raised px-4 text-left transition-colors hover:border-holo-cyan/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-holo-cyan"
+        className="flex h-12 items-center gap-3 rounded-full border border-ink/[0.12] bg-ink/[0.07] px-5 text-left transition-colors hover:border-ink/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-holo-cyan"
       >
         <span>
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-            {t("sortLabel")}
-          </span>
+          <span className="block text-[11px] leading-tight text-ink-muted">{t("sortLabel")}</span>
           <span className="block text-sm font-semibold leading-tight text-ink">
             {active?.label}
           </span>
@@ -130,7 +129,7 @@ function ExploreSortMenu({
         <div
           role="listbox"
           aria-label={t("sortLabel")}
-          className="absolute right-0 z-40 mt-2 w-60 animate-fade-in rounded-xl border border-surface-border bg-surface-overlay p-1.5 shadow-card"
+          className="absolute right-0 z-40 mt-2 w-64 animate-fade-in rounded-2xl border border-ink/[0.12] bg-surface-overlay p-1.5 shadow-card"
         >
           {options.map((o) => {
             const selected = o.value === active?.value;
@@ -144,13 +143,10 @@ function ExploreSortMenu({
                   setOpen(false);
                   apply({ sortera: o.value === defaultValue ? null : o.value });
                 }}
-                className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-surface-border/50 focus-visible:bg-surface-border/50 focus-visible:outline-none",
-                  selected ? "font-medium text-holo-cyan" : "text-ink"
-                )}
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-border/50 focus-visible:bg-surface-border/50 focus-visible:outline-none"
               >
                 {o.label}
-                {selected && <IconCheck size={16} aria-hidden />}
+                {selected && <IconCheck size={18} strokeWidth={2.2} className="shrink-0 text-holo-cyan" aria-hidden />}
               </button>
             );
           })}

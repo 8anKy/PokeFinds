@@ -2197,6 +2197,7 @@
     "guestCardTitle": "Ditt samlarkort",
     "guestChip": "Gäst",
     "tourAgain": "Visa guiden igen",
+    "newsRow": "Nyheter och evenemang",
     "giveawayRow": "Giveaway – vinn en 30th Celebration ETB"
   },
   "Invite": {
@@ -2233,6 +2234,8 @@
     "sheetTitle": "Bevaka",
     "close": "Stäng",
     "confirm": "Bevaka",
+    "done": "Klar",
+    "proMark": "PRO",
     "scopeItem": "Bara den här varan",
     "scopeItemHint": "Larm när den kommer tillbaka i lager.",
     "scopeItemRemove": "Du bevakar redan den här varan.",

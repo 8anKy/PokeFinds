@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "@/i18n/navigation";
 import { SOCIAL_CHANNELS } from "@/components/features/join-us-card";
 import { IconChevronRight, type IconProps } from "@/components/ui/icons";
+import { UnseenDot } from "@/components/ui/unseen-dot";
+import type { UnseenSection } from "@/lib/unseen";
 
 /**
  * Byggstenarna som /mer:s två versioner (inloggad och gäst) DELAR.
@@ -24,6 +26,8 @@ export interface MenuLink {
   dot?: boolean;
   /** `data-tour`-mål för appens guidade tur (lib/app-tour.ts). */
   tour?: string;
+  /** Turkos prick på ikonen när sektionen har något nytt sedan sist (lib/unseen.ts). */
+  unseen?: UnseenSection;
 }
 
 /**
@@ -53,7 +57,12 @@ export function MenuRow({ link }: { link: MenuLink }) {
       data-tour={link.tour}
       className="flex items-center gap-3.5 border-b border-surface-border px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-overlay/60 active:bg-surface-overlay"
     >
-      {link.icon && <link.icon size={20} className="shrink-0 text-ink-faint" />}
+      {link.icon && (
+        <span className="relative shrink-0">
+          <link.icon size={20} className="text-ink-faint" />
+          {link.unseen && <UnseenDot section={link.unseen} className="-right-0.5 -top-0.5" />}
+        </span>
+      )}
       <span className="flex-1 text-[15px] font-medium tracking-[-0.005em] text-ink">{link.label}</span>
       {link.value && <span className="text-sm tabular-nums text-ink-faint">{link.value}</span>}
       {link.dot && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-holo-cyan" />}

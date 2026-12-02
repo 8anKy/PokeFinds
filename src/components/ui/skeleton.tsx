@@ -29,14 +29,17 @@ export function SkeletonText({ lines = 3, className }: SkeletonTextProps) {
 /** Skeleton format som ett produktkort. */
 export function SkeletonCard({ className }: SkeletonProps) {
   return (
-    <div className={cn("card-surface overflow-hidden", className)}>
+    // Samma form som produktkortet (nya utseendet 2026-12-01): hårlinje, 20 px rundning,
+    // namn → set → pris → lager + rund "+".
+    <div className={cn("overflow-hidden rounded-[20px] border border-surface-border", className)}>
       <Skeleton className="aspect-square w-full rounded-none" />
-      <div className="space-y-3 p-3">
+      <div className="space-y-2.5 px-3 pb-2 pt-1">
+        <Skeleton className="h-4 w-3/4" />
         <Skeleton className="h-3 w-16" />
-        <Skeleton className="h-5 w-3/4" />
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-6 w-20" />
-          <Skeleton className="h-5 w-14 rounded-full" />
+        <Skeleton className="h-6 w-20" />
+        <div className="flex h-11 items-center justify-between">
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-11 w-11 rounded-full" />
         </div>
       </div>
     </div>

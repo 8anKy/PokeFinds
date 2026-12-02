@@ -210,24 +210,21 @@ export function CollectionQuickAdd({
         // touch-callout/user-select är redan avstängt globalt (globals.css).
         style={{ touchAction: "manipulation", WebkitTouchCallout: "none" }}
         // z-10 lyfter knappen över kortets stretched link.
-        className="relative z-10 -my-1.5 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center p-1.5"
+        //
+        // GLASCIRKEL, 44 px (nya utseendet 2026-12-01): hela träffytan är knappen.
+        // Vit "+" på glas; i samlingen = turkos bock med turkos ring (aldrig fylld platta).
+        className={cn(
+          "relative z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full border bg-ink/[0.07] transition-colors",
+          state === "added" ? "border-holo-cyan/55 text-holo-cyan" : "border-ink/[0.12] text-ink",
+          state === "saving" && "opacity-60",
+          open && "border-holo-cyan"
+        )}
       >
-        <span
-          className={cn(
-            "grid h-[30px] w-[30px] place-items-center rounded-[9px] border transition-colors",
-            state === "added"
-              ? "border-holo-cyan bg-holo-cyan text-surface"
-              : "border-surface-border bg-transparent text-holo-cyan",
-            state === "saving" && "opacity-60",
-            open && "border-holo-cyan"
-          )}
-        >
-          {state === "added" ? (
-            <IconCheck size={17} strokeWidth={2.6} />
-          ) : (
-            <IconPlus size={17} strokeWidth={1.9} />
-          )}
-        </span>
+        {state === "added" ? (
+          <IconCheck size={20} strokeWidth={2} className="motion-safe:animate-[check-pop_0.3s_ease-out]" />
+        ) : (
+          <IconPlus size={20} strokeWidth={2} />
+        )}
       </button>
       {/* Arket äger sin egen `open`-grind (BottomSheet returnerar null när den är
           stängd) — det behöver inte längre monteras av och på för att positionera

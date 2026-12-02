@@ -2197,6 +2197,7 @@
     "guestCardTitle": "Your collector card",
     "guestChip": "Guest",
     "tourAgain": "Show the guide again",
+    "newsRow": "News and events",
     "giveawayRow": "Giveaway – win a 30th Celebration ETB"
   },
   "Invite": {
@@ -2233,6 +2234,8 @@
     "sheetTitle": "Watch",
     "close": "Close",
     "confirm": "Watch",
+    "done": "Done",
+    "proMark": "PRO",
     "scopeItem": "Just this item",
     "scopeItemHint": "Alert when it's back in stock.",
     "scopeItemRemove": "You already watch this item.",
