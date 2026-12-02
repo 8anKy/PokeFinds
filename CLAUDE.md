@@ -25,7 +25,9 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
   två glasrutor (skanningar ∞ för Pro, AI-gradering x av y med turkos streck, ikonen en slab), vit Pro-knapp för gratis,
   en platt lista (Inställningar = reglage-ikon). Gästen: samma sida, skanningsrutan läses på telefonen (enhets-id).
   Bevakningar: ordflikar + antal, en PRO-rad överst för gratis (missade påfyllningar när de finns), glasreglage.
-  Inställningar: sökpiller + platta rader + "Plan". Kvar på canvasen: Notiser, Utmärkelser, Bjud in, Gradera,
+  Inställningar: sökpiller + platta rader + "Plan". `/mer/om`, `/mer/kontakt` (textruta → `/api/contact`, mejl till
+  hej@scoutr.se med avsändaren som svarsadress, bara inloggade, 5/dygn) och `/mer/prenumeration` (bara Pro; riktiga
+  räkningar, inga betalningsräknare); publika `/om` och `/kontakt` orörda (SEO, villkor §8). Kvar på canvasen: Notiser, Utmärkelser, Bjud in, Gradera,
   Meddelanden, Nyheter (tre förslag var, väntar på ägarens val). Prov: `work/autoscan/e2e-mer.mjs`.
 - **UTFORSKA I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, hör till samma paket som raden nedan)**: på telefon inget
   sidhuvud på `/produkter`, bara den långa sökrutan; snabbraden som ord; nya produktkort (delas med setsidor och

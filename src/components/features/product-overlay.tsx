@@ -446,6 +446,7 @@ export function ProductOverlayHost() {
       <div
         ref={panelRef}
         tabIndex={-1}
+        data-bounce-scroller=""
         style={{ touchAction: "pan-y" }}
         className="absolute inset-x-0 bottom-0 top-[env(safe-area-inset-top)] overflow-y-auto overscroll-y-contain bg-surface pb-[calc(4rem+env(safe-area-inset-bottom))] outline-none"
       >

@@ -145,6 +145,10 @@ export interface CurrentStorePlan {
   store: "app_store" | "play_store" | "other";
   /** 12-månadersplanen om ett byte går att erbjuda, annars null. */
   switchTo: StorePlanOption | null;
+  /** Nuvarande periods slut (ISO) ur butiken; null = okänt. */
+  expiresAt: string | null;
+  /** Förnyas automatiskt vid periodens slut (false = uppsagd, gäller ut perioden). */
+  willRenew: boolean;
 }
 
 export async function loadCurrentStorePlan(userId: string): Promise<CurrentStorePlan | null> {
@@ -162,6 +166,8 @@ export async function loadCurrentStorePlan(userId: string): Promise<CurrentStore
     productId: ent.productIdentifier,
     store,
     switchTo: kind === "month" && store === here ? plans.year : null,
+    expiresAt: ent.expirationDate ?? null,
+    willRenew: ent.willRenew,
   };
 }
 

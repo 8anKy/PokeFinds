@@ -26,6 +26,9 @@ const EXACT = new Set([
   "/samling/importera",
   "/mer/utmarkelser",
   "/mer/bjud-in",
+  "/mer/om",
+  "/mer/kontakt",
+  "/mer/prenumeration",
   "/giveaway",
 ]);
 

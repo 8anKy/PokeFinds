@@ -227,7 +227,7 @@ function PostViewer({
         </CircleButton>
         <h2 className="min-w-0 truncate font-display text-base font-semibold text-ink">{title}</h2>
       </div>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+      <div ref={scroller} data-bounce-scroller="" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         <ul className="mx-auto max-w-xl space-y-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           {items.map((post) => (
             <PostCard key={post.id} post={post} showGroup visual personal={personal} onProfile />
