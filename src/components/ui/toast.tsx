@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { IconAlertTriangle, IconCheck, IconInfo, IconX } from "@/components/ui/icons";
+import { IconAlertTriangle, IconCheck, IconInfo } from "@/components/ui/icons";
 
 export type ToastVariant = "default" | "success" | "error";
 
@@ -38,16 +38,18 @@ const DISMISS_MS = 4000;
 /** Med en åtgärd måste man hinna läsa OCH trycka. */
 const DISMISS_WITH_ACTION_MS = 7000;
 
-const variantClasses: Record<ToastVariant, string> = {
-  default: "border-surface-border",
-  success: "border-rise/50",
-  error: "border-fall/50",
-};
+/**
+ * KVITTENSEN I NYA UTSEENDET (ägaren 2026-12-02: "the pop ups when you add items to the watch or to
+ * your portfolio need an update"): en rundad glasbricka mitt över menyraden — bock, text och högst
+ * en åtgärd — i stället för ett kort med färgad kant och kryss. Ett tryck på brickan stänger den.
+ * Högst två visas samtidigt: flera tryck i rad ska inte bygga en hög över sidan.
+ */
+const MAX_VISIBLE = 2;
 
 const variantIcons: Record<ToastVariant, ReactNode> = {
-  default: <IconInfo size={18} className="text-holo-cyan" />,
-  success: <IconCheck size={18} className="text-rise" />,
-  error: <IconAlertTriangle size={18} className="text-fall" />,
+  default: <IconInfo size={20} className="text-ink-muted" />,
+  success: <IconCheck size={20} className="text-holo-cyan" />,
+  error: <IconAlertTriangle size={20} className="text-fall" />,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -75,57 +77,46 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        // Lyft ovanför den fixerade bottom-tab-baren på mobil (+ safe-area) så
-        // toasten inte hamnar bakom tabbarna/utanför ramen. På desktop (lg) finns
-        // ingen tab-bar → vanlig bottom-4.
-        className="pointer-events-none fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] ml-auto flex w-auto max-w-sm flex-col gap-2 lg:inset-x-auto lg:right-4 lg:bottom-4"
+        // Mitt över menyraden på telefon (+ safe-area); nere till höger på bred skärm.
+        className="pointer-events-none fixed inset-x-2.5 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:items-end"
       >
-        {toasts.map((t) => {
+        {toasts.slice(-MAX_VISIBLE).map((t) => {
           const variant = t.variant ?? "default";
           return (
             <div
               key={t.id}
               role="status"
+              onClick={() => dismiss(t.id)}
               className={cn(
-                "pointer-events-auto animate-slide-in-right rounded-xl border bg-surface-overlay p-4 shadow-card",
-                variantClasses[variant]
+                "pointer-events-auto flex w-fit max-w-full cursor-pointer items-center gap-2.5 rounded-[22px] border border-ink/15 bg-surface-overlay/95 py-2.5 pl-3.5 pr-4 shadow-lg shadow-black/60 backdrop-blur-lg motion-safe:animate-fade-in-up lg:max-w-sm",
+                variant === "error" && "border-fall/50"
               )}
             >
-              {/* `items-center` när det bara finns en rubrik: en tvåradig rubrik
-                  bredvid en toppställd knapp såg ut som två olika element.
-                  Åtgärdsknappen får ALDRIG radbryta (`Ångra` på två rader var
-                  vad ägaren såg 2026-09-07) — det är titeln som krymper. */}
-              <div className={cn("flex gap-3", t.description ? "items-start" : "items-center")}>
-                <span aria-hidden="true" className={cn("shrink-0", t.description && "mt-0.5")}>
-                  {variantIcons[variant]}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-ink">{t.title}</p>
-                  {t.description && (
-                    <p className="mt-0.5 text-sm text-ink-muted">{t.description}</p>
-                  )}
-                </div>
-                {t.action && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      t.action?.onClick();
-                      dismiss(t.id);
-                    }}
-                    className="shrink-0 whitespace-nowrap rounded-lg bg-holo-cyan/10 px-3 py-1.5 text-sm font-semibold text-holo-cyan transition-colors hover:bg-holo-cyan/20"
-                  >
-                    {t.action.label}
-                  </button>
-                )}
+              <span aria-hidden="true" className="shrink-0">
+                {variantIcons[variant]}
+              </span>
+              {/* Åtgärdsknappen får ALDRIG radbryta (`Ångra` på två rader var vad ägaren såg
+                  2026-09-07) — det är texten som krymper. */}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">{t.title}</p>
+                {t.description && <p className="mt-0.5 text-[13px] leading-snug text-ink-muted">{t.description}</p>}
+              </div>
+              {t.action && (
                 <button
                   type="button"
-                  onClick={() => dismiss(t.id)}
-                  aria-label={tCommon("closeNotification")}
-                  className="-mr-1 shrink-0 rounded p-1 text-ink-faint transition-colors hover:text-ink"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    t.action?.onClick();
+                    dismiss(t.id);
+                  }}
+                  className="ml-1 h-8 shrink-0 whitespace-nowrap rounded-full bg-ink/10 px-3 text-sm font-semibold text-ink transition-colors hover:bg-ink/20"
                 >
-                  <IconX size={16} />
+                  {t.action.label}
                 </button>
-              </div>
+              )}
+              <button type="button" onClick={() => dismiss(t.id)} className="sr-only">
+                {tCommon("closeNotification")}
+              </button>
             </div>
           );
         })}

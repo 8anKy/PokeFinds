@@ -150,11 +150,17 @@ paths:
   riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
   under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
   `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.
+- **KVITTENSEN (toasten) I NYA UTSEENDET (ägaren 2026-12-02)**: en rundad glasbricka mitt över menyraden — turkos bock,
+  rubrik, en rad till och högst EN åtgärd ("Ångra") — i stället för ett kort med färgad kant och kryss
+  (`components/ui/toast.tsx`). Ett tryck på brickan stänger den; högst två visas samtidigt. Bred skärm: nere till höger.
+  **Dela i kortvyn** är samma ark och utseende som Samlingens delning (`ProductDetailSheet` + `ShareCardPanel look="v2"`).
+  **Samlingen i menyraden** = `IconCardStack` (två kort i en hög).
 - **UTFORSKA I NYA UTSEENDET (ägarbeslut, släppt 2026-12-02)**: på telefon har `/produkter` INGET sidhuvud (ingen
   logga, nyhetsknapp eller inloggningsikon) — bara den långa sökrutan med filterknappen i. Sidhuvudet döljs per rutt
   med `hidesMobileSiteHeader` (`lib/subpage-routes.ts`, vaktat i `subpage-routes.test.ts`); bred skärm har kvar
   sidhuvudet. Inloggning nås via Mer, nyheter via Mer-raden "Nyheter och evenemang" (samma spak som headerknappen).
-  Snabbraden är ord med turkos linje under de aktiva (samma val och ordning som förut), räknaren står under.
+  Snabbraden är ord med turkos linje under de aktiva (samma val och ordning som förut). ⛔ Ingen antalsrad
+  ("N produkter · Bäst matchning") under den — ägaren tog bort den 2026-12-02; antalet står bara i sökläget.
   Produktkortet (`product-card.tsx`, DELAS med setsidor, liknande produkter och sökträffar): klockan som glascirkel
   uppe till höger, plus nere till höger, lagret som prick + ord, slutsålt = grå ring + "Slut" + grått pris.
   Arken (sortera/filtrera, pris, språk, kortspel, set, klockans håll-in-ark) delar `explore-sheet.tsx`: bottenark på

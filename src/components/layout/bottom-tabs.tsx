@@ -14,7 +14,7 @@ import { rubberBand } from "@/lib/swipe-gesture";
 import { UnseenDot } from "@/components/ui/unseen-dot";
 import {
   IconSearch,
-  IconCards,
+  IconCardStack,
   IconCamera,
   IconMessage,
   IconMenu,
@@ -31,7 +31,7 @@ import {
  */
 const TABS: { href: string; key: string; label: string; icon: (p: IconProps) => JSX.Element }[] = [
   { href: "/produkter", key: "explore", label: "explore", icon: IconSearch },
-  { href: "/samling", key: "portfolio", label: "collection", icon: IconCards },
+  { href: "/samling", key: "portfolio", label: "collection", icon: IconCardStack },
   { href: "/skanna", key: "scan", label: "scan", icon: IconCamera },
   { href: "/community", key: "community", label: "community", icon: IconMessage },
   { href: "/mer", key: "more", label: "more", icon: IconMenu },

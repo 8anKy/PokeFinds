@@ -10,17 +10,16 @@
  * ⛔ Bilden visar exakt vyns tal: `stats.lowestPrice` (rubrikpriset), `change30`
  *    och `chartData`. Saknas priset utelämnas raden — aldrig "0 kr".
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ProductDetailData } from "@/services/products";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { ProductDetailSheet } from "@/components/features/product-detail-sheet";
 import { CircleButton } from "@/components/ui/back-circle";
 import { IconShare } from "@/components/ui/icons";
 import { ShareCardPanel } from "@/components/features/share-card-panel";
 import { renderProductShareCard, renderProductWideShareCard, type ProductShareInput } from "@/lib/share-card";
 import { shareChartWindow, shareChangeFromPercent } from "@/lib/share-card-data";
 import { formatPrice } from "@/lib/format";
-import { overlayIsElevated } from "@/lib/product-overlay-open";
 
 export function ProductShareButton({
   data,
@@ -33,7 +32,17 @@ export function ProductShareButton({
 }) {
   const t = useTranslations("ShareCard");
   const [open, setOpen] = useState(false);
-  const [elevated, setElevated] = useState(false);
+  // Innehållet ligger kvar medan arket glider ned (som Samlingens delningsark) — annars
+  // töms arket i samma ögonblick som det börjar röra sig.
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setLive(true);
+      return;
+    }
+    const id = window.setTimeout(() => setLive(false), 450);
+    return () => window.clearTimeout(id);
+  }, [open]);
 
   const chart = shareChartWindow(data.chartData, 90);
   const change = shareChangeFromPercent(data.change30, t("period30"));
@@ -54,30 +63,18 @@ export function ProductShareButton({
 
   return (
     <>
-      <CircleButton
-        label={t("productOpen")}
-        onClick={() => {
-          // Öppnad ur skannern ligger overlayn över kameravyn — arket måste med.
-          setElevated(overlayIsElevated());
-          setOpen(true);
-        }}
-        className={className}
-      >
+      <CircleButton label={t("productOpen")} onClick={() => setOpen(true)} className={className}>
         <IconShare size={18} />
       </CircleButton>
-      <BottomSheet
-        open={open}
-        title={t("productTitle")}
-        closeLabel={t("back")}
-        onClose={() => setOpen(false)}
-        elevated={elevated}
-        panelClassName="sm:mx-auto sm:max-w-md"
-      >
-        {open && (
+      {/* Samma ark som kortvyns övriga (och Samlingens delning, ägaren 2026-12-02): glider som de,
+          panel till höger på bred skärm. Lagret ligger över en produktvy öppnad ur skannern. */}
+      <ProductDetailSheet open={open} title={t("productTitle")} closeLabel={t("back")} onClose={() => setOpen(false)}>
+        {live && (
           <ShareCardPanel
             key={data.slug}
             source="product"
-            previewMax="58dvh"
+            look="v2"
+            previewMax="min(52dvh, 460px)"
             safeBottom
             name={data.title}
             pages={[
@@ -86,7 +83,7 @@ export function ProductShareButton({
             ]}
           />
         )}
-      </BottomSheet>
+      </ProductDetailSheet>
     </>
   );
 }

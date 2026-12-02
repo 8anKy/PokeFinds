@@ -528,11 +528,16 @@ export function ExploreFilterBar({
 
       {chips}
 
-      {/* Antalsraden. Tom i sökläget tills direktsöket svarat — höjden står kvar, så
-          träffarna hoppar inte när talet kommer. */}
-      <p className="flex h-[34px] shrink-0 items-center px-1.5 text-[13px] tabular-nums text-ink-muted" aria-live="polite">
-        {countLine}
-      </p>
+      {/* Ingen antalsrad under snabbraden längre (ägaren 2026-12-02: "N produkter · Bäst matchning"
+          bort). Kvar bara i SÖKLÄGET, där talet är svaret på det man skriver — höjden står då
+          kvar, så träffarna hoppar inte när talet kommer. */}
+      {searching ? (
+        <p className="flex h-[34px] shrink-0 items-center px-1.5 text-[13px] tabular-nums text-ink-muted" aria-live="polite">
+          {countLine}
+        </p>
+      ) : (
+        <div aria-hidden className="h-2.5 shrink-0" />
+      )}
 
       {searching && (
         // Ett svep i träffarna fäller tangentbordet (ägaren 2026-10-26); sökläget står kvar

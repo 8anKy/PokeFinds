@@ -750,11 +750,13 @@ export function ExploreActiveChips({
     });
   }
 
+  // Ingen antalsrad längre (ägaren 2026-12-02) — raden finns bara när det finns valda filter att ta bort.
+  void total;
+  void sortLabel;
+  if (chips.length === 0) return <div aria-hidden className="mb-3" />;
+
   return (
     <div className="mb-3 flex min-h-[2.75rem] flex-wrap items-center gap-2 py-1.5" aria-live="polite">
-      <p className="mr-1 text-[13px] tabular-nums text-ink-muted">
-        {[t("resultCount", { count: total }), sortLabel].filter(Boolean).join(" · ")}
-      </p>
       {chips.map((chip) => (
         <button
           key={chip.key}
