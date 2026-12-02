@@ -28,6 +28,8 @@ const CLICK_RATE_WINDOW_MS = 60 * 1000;
 
 const bodySchema = z.object({
   offerId: z.string().min(1, "offerId krävs."),
+  /** "ad" = annonskortet ovanför listan; utelämnat = en vanlig rad. Admin → Butiker räknar dem var för sig. */
+  placement: z.enum(["ad"]).optional(),
 });
 
 /** Bygger utgående URL med affiliate-parametrar om återförsäljaren har det aktiverat. */
@@ -235,7 +237,7 @@ export async function POST(
       }
       throw err;
     });
-    const { offerId } = bodySchema.parse(raw);
+    const { offerId, placement } = bodySchema.parse(raw);
 
     const offer = await resolveOffer(params.slug, offerId);
 
@@ -243,6 +245,7 @@ export async function POST(
     await trackEvent("retailer_click", offer.productId, {
       retailerId: offer.retailerId,
       offerId,
+      ...(placement ? { placement } : {}),
     });
 
     let url = offer.url;

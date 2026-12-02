@@ -10,10 +10,12 @@ export interface OfferClickButtonProps {
   offerId: string;
   fallbackUrl: string;
   label?: string;
+  /** "ad" = annonskortet; räknas för sig i admin → Butiker. */
+  placement?: "ad";
 }
 
 /** Registrerar klicket via API och öppnar butikens sida i ny flik. */
-export function OfferClickButton({ slug, offerId, fallbackUrl, label }: OfferClickButtonProps) {
+export function OfferClickButton({ slug, offerId, fallbackUrl, label, placement }: OfferClickButtonProps) {
   const t = useTranslations("Detail");
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -28,7 +30,7 @@ export function OfferClickButton({ slug, offerId, fallbackUrl, label }: OfferCli
       const res = await fetch(`/api/products/${slug}/click`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ offerId }),
+        body: JSON.stringify(placement ? { offerId, placement } : { offerId }),
       });
       const data: { url?: string } = await res.json().catch(() => ({}));
       const url = data.url ?? fallbackUrl;

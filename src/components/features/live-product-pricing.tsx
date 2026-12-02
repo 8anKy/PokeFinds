@@ -664,6 +664,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                         offerId={sponsoredOffer.id}
                         fallbackUrl={sponsoredOffer.url}
                         label={offerLabel(sponsoredOffer.url)}
+                        placement="ad"
                       />
                     </div>
                   </div>
@@ -679,6 +680,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                       offerId={sponsoredOffer.id}
                       fallbackUrl={sponsoredOffer.url}
                       label={offerLabel(sponsoredOffer.url)}
+                      placement="ad"
                     />
                   </div>
                 </div>

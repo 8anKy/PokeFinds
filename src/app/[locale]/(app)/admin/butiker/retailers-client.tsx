@@ -24,6 +24,10 @@ export interface RetailerRow {
   /** ISO-sträng eller null. Sponsrad placering t.o.m. — se lib/sponsored-offer.ts. */
   sponsoredUntil: string | null;
   offerCount: number;
+  /** Klick på "Till butik" senaste 30 / 7 dygnen; adClicks30d = varav från annonskortet. */
+  clicks30d: number;
+  clicks7d: number;
+  adClicks30d: number;
 }
 
 /** ISO → "YYYY-MM-DD" för <input type="date">. Tom sträng = ingen sponsring. */
@@ -225,6 +229,7 @@ export function RetailersClient({ retailers }: { retailers: RetailerRow[] }) {
               <TH>Affiliate</TH>
               <TH>Källtyp</TH>
               <TH>Erbjudanden</TH>
+              <TH>Klick 30 d</TH>
               <TH>Åtgärder</TH>
             </TR>
           </THead>
@@ -269,6 +274,13 @@ export function RetailersClient({ retailers }: { retailers: RetailerRow[] }) {
                   </Badge>
                 </TD>
                 <TD>{retailer.offerCount}</TD>
+                <TD>
+                  <div className="font-medium tabular-nums">{retailer.clicks30d}</div>
+                  <div className="text-xs text-ink-faint tabular-nums">
+                    7 d: {retailer.clicks7d}
+                    {retailer.adClicks30d > 0 && <> · annons: {retailer.adClicks30d}</>}
+                  </div>
+                </TD>
                 <TD>
                   <Button size="sm" variant="secondary" onClick={() => openEdit(retailer)}>
                     Redigera
