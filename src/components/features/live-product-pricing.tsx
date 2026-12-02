@@ -14,7 +14,8 @@ import { useTranslations } from "next-intl";
 import { hasAuthHint } from "@/lib/auth-hint";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Badge, StockBadge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import { StockDot } from "@/components/ui/stock-dot";
 import { PriceChange } from "@/components/ui/price-change";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -317,16 +318,16 @@ export function LivePricePanel({
         {/* Vann en Cardmarket-uppskattning är brickan "Uppskattat", aldrig "Slut" —
             se shownStockStatus. Källan är redan räknad för rubriken ovan. */}
         {source?.name === "Cardmarket" && !source.live ? (
-          <StockBadge stockStatus="ESTIMATE" />
+          <StockDot stockStatus="ESTIMATE" />
         ) : (
-          stats.lowestPriceStockStatus && <StockBadge stockStatus={stats.lowestPriceStockStatus} />
+          stats.lowestPriceStockStatus && <StockDot stockStatus={stats.lowestPriceStockStatus} />
         )}
       </div>
       {(change || trailing) && (
         <div className="mt-1 flex items-center justify-between gap-3">
           {change ? (
             <p className="flex items-center gap-1.5 text-xs text-ink-muted">
-              <PriceChange percent={change.pct} hideIcon className="text-xs" />
+              <PriceChange percent={change.pct} hideIcon accent className="text-xs" />
               {change.suffix}
             </p>
           ) : (
@@ -404,6 +405,8 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
   const { offers, affiliateIds, removeOffer } = useLivePricing();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  /** Butikslistans rubrik — "Visa färre" rullar tillbaka hit (se knappen). */
+  const storesRef = useRef<HTMLElement>(null);
   // Admin-status: produktsidan ISR-cachas → ingen server-`auth()`. Hämtar bara
   // sessionen on-demand om fo_auth-cookien finns (= inloggad), så utloggade
   // besökare aldrig anropar /api/auth/session. "Ta bort" visas bara för admins.
@@ -477,7 +480,8 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
 
   return (
     <>
-      <section className="mt-[30px] lg:mt-10">
+      {/* scroll-mt: produktvyns smala rad (48 px) ligger över sidan när den rullats. */}
+      <section ref={storesRef} className="mt-[30px] scroll-mt-16 lg:mt-10">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-semibold tracking-[-0.01em] text-ink lg:text-xl">
             {t("storePrices")}
@@ -675,7 +679,19 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                       // Haptik: gesten saknar egen kvittens på mobil — raderna tonar in
                       // först efter animationens första bildruta.
                       hapticTick();
-                      setExpanded((v) => !v);
+                      const collapsing = expanded;
+                      setExpanded(!expanded);
+                      // "Visa färre" längst ned i en lång lista: listan krymper under fingret och man
+                      // lämnades vid "Liknande produkter" (ägaren 2026-12-02). Tillbaka till butikerna —
+                      // bara när rubriken redan rullat ut ovanför skärmen.
+                      if (collapsing) {
+                        requestAnimationFrame(() => {
+                          const el = storesRef.current;
+                          if (el && el.getBoundingClientRect().top < 64) {
+                            el.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }
+                        });
+                      }
                     }}
                     aria-expanded={expanded}
                     className={cn(GLASS_PILL, "mt-2 inline-flex h-12 w-full items-center justify-center gap-2 px-5 text-[15px] sm:mt-4 sm:w-auto")}
@@ -724,5 +740,5 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
  *  utan pris) — aldrig "Slut", se shownStockStatus i lib/offer-source.ts. */
 function OfferStockBadge({ offer }: { offer: LiveOffer }) {
   const status = shownStockStatus(offer);
-  return status ? <StockBadge stockStatus={status} /> : null;
+  return status ? <StockDot stockStatus={status} /> : null;
 }

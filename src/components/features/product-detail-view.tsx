@@ -321,7 +321,7 @@ export function ProductDetailView({
               <div data-price className="text-[15px] font-bold leading-tight text-ink">
                 {formatPrice(data.stats.lowestPrice)}
               </div>
-              {data.change7 != null && <PriceChange percent={data.change7} hideIcon className="text-xs" />}
+              {data.change7 != null && <PriceChange percent={data.change7} hideIcon accent className="text-xs" />}
             </div>
           )}
         </div>
@@ -440,17 +440,8 @@ export function ProductDetailView({
               pending={pricePending}
               trailing={<ReportProblem slug={data.slug} productTitle={data.title} compact />}
             />
-            {/* "Rek. pris (EU)" — tillverkarens riktpris, bara sealed och bara när
-                leverantören har ett trovärdigt europris (lib/eu-rrp.ts). En upplysning
-                bredvid marknadspriset, aldrig en del av det. */}
-            {!isSingle && !pricePending && data.euRrp && (
-              <p className="mt-1.5 text-xs text-ink-muted" title={t("euRrpHint")}>
-                {t("euRrp", {
-                  eur: formatPrice(data.euRrp.eurCents, "EUR"),
-                  sek: data.euRrp.ore != null ? formatPrice(Math.round(data.euRrp.ore / 100) * 100) : "–",
-                })}
-              </p>
-            )}
+            {/* "Rek. pris (EU)" är DOLT (ägaren 2026-12-02: raden såg inte bra ut). Datat
+                (`data.euRrp`, lib/eu-rrp.ts) finns kvar för en ny design. */}
 
             {/* Bevakarantalet ("4 samlare bevakar") är BORTTAGET ur arket (2026-09-05):
                 en rad till mellan pris och knappar, och fyra är inget socialt bevis. */}
