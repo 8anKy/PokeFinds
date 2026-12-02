@@ -50,8 +50,8 @@ describe("isSubpageRoute", () => {
 });
 
 describe("hidesMobileSiteHeader", () => {
-  it("Utforska och Community ritar sin egen överkant på mobil", () => {
-    for (const p of ["/produkter", "/produkter/", "/produkter?spel=one-piece", "/forum"]) {
+  it("Utforska, Community och Mer ritar sin egen överkant på mobil", () => {
+    for (const p of ["/produkter", "/produkter/", "/produkter?spel=one-piece", "/forum", "/mer"]) {
       expect(hidesMobileSiteHeader(p), p).toBe(true);
     }
   });
@@ -63,7 +63,7 @@ describe("hidesMobileSiteHeader", () => {
   });
 
   it("övriga flikrötter och listor behåller logotyphuvudet", () => {
-    for (const p of ["/", "/samling", "/skanna", "/mer", "/sets", "/nyheter", "/evenemang", "/community"]) {
+    for (const p of ["/", "/samling", "/skanna", "/sets", "/nyheter", "/evenemang", "/community"]) {
       expect(hidesMobileSiteHeader(p), p).toBe(false);
     }
     expect(hidesMobileSiteHeader(null)).toBe(false);

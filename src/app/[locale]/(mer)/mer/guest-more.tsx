@@ -1,89 +1,111 @@
 import { getTranslations } from "next-intl/server";
-import { LinkButton } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
 import { previewAllowedFor } from "@/lib/feature-preview";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { giveawayConfig, giveawayPhase } from "@/lib/giveaway";
 import { HIDDEN_FEATURES } from "@/lib/hidden-features";
 import { newsFeedPublic } from "@/lib/news-feed-gate";
-import { FoilPanel, FollowTiles, MenuRow, Section, type MenuLink } from "./more-ui";
+import { GuestScanTile } from "./guest-scan-tile";
+import {
+  FollowPills,
+  GLASS,
+  MerGuestAvatar,
+  MerHead,
+  MerLabel,
+  MerRow,
+  PlanChip,
+  QuotaTile,
+  WHITE_BUTTON,
+  type MerRowData,
+} from "./more-ui";
 
 /**
- * "Mer" för en GÄST (2026-09-05). Förut: omdirigering till inloggningen utan ett
- * ord om varför. Nu: språk, om oss/villkor/integritet/cookies/kontakt, Discord —
- * och inloggning/registrering som en tydlig rad, inte som hela sidan.
- *
- * 2026-09-09: samma skal som den inloggade sidan (more-ui.tsx). Foliekortet står
- * överst här också, men TOMT — det visar vad ett konto ÄR i stället för att
- * beskriva det: samma kort, ditt namn saknas, planen står "Gäst". Det är den
- * enda platsen på sidan som ber om något.
- *
- * ⛔ Kortet är INTE en länk här (till skillnad från den inloggades): det bär två
- * knappar, och en länk runt två knappar gör hela kortet till en tredje, otydlig
- * träffyta.
+ * "Mer" för en GÄST — M-E som den inloggade (2026-12-02): samma rubrik, samma två rutor,
+ * samma lista. Skillnaden är VAD som står där: gästens skanningar (10 per telefon, läses
+ * på telefonen — servern vet inte vilken enhet sidan ritas för), AI-graderingen kräver
+ * konto, och Skapa konto / Logga in under rutorna.
  */
 export async function GuestMore() {
   const t = await getTranslations("More");
-  // Dokumentrader utan ikon med flit — sex olika glyfer för sex texter hade
-  // blivit samma dekorbrus som färgerna på den gamla sidan.
-  const info: MenuLink[] = [
-    // Nyheter och evenemang — sidhuvudets knapp finns inte på Utforska i telefonen längre;
-    // samma spak som knappen (lib/news-feed-gate.ts).
-    ...(newsFeedPublic() ? [{ href: "/nyheter", label: t("newsRow") }] : []),
+  const rows: MerRowData[] = [
+    { href: "#", icon: "globe", label: t("guestLanguage"), trailing: <LocaleSwitcher /> },
+    ...(newsFeedPublic() ? [{ href: "/nyheter", icon: "news" as const, label: t("newsRow") }] : []),
     ...(!HIDDEN_FEATURES.giveaway && giveawayPhase(giveawayConfig(), new Date()) === "open"
-      ? [{ href: "/giveaway", label: t("giveawayRow") }]
+      ? [{ href: "/giveaway", icon: "gift" as const, label: t("giveawayRow") }]
       : []),
-    { href: "/om", label: t("guestAbout") },
-    { href: "/priser", label: t("guestPricing") },
-    { href: "/villkor", label: t("guestTerms") },
-    { href: "/integritetspolicy", label: t("guestPrivacy") },
-    { href: "/cookies", label: t("guestCookies") },
-    { href: "/kontakt", label: t("guestContact") },
     // Startar om appens guidade tur (lib/app-tour.ts) — bara när turen är släppt för alla.
-    ...(previewAllowedFor("APP_TOUR", null) ? [{ href: "/produkter?guide=1", label: t("tourAgain") }] : []),
+    ...(previewAllowedFor("APP_TOUR", null)
+      ? [{ href: "/produkter?guide=1", icon: "compass" as const, label: t("tourAgain") }]
+      : []),
+    { href: "/om", icon: "info", label: t("aboutRow") },
+    { href: "/priser", icon: "crown", label: t("pricingRow") },
+    { href: "/kontakt", icon: "chat", label: t("contactRow") },
   ];
 
   return (
-    <div className="mx-auto max-w-md space-y-[26px]">
-      <FoilPanel foil={false}>
-        <span className="flex items-start justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-            {t("cardRole")}
-          </span>
-          <span className="rounded-full border border-ink/20 px-2.5 py-[3px] text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-            {t("guestChip")}
-          </span>
-        </span>
-        <span className="mt-[26px] block font-display text-[27px] font-bold leading-8 tracking-[-0.03em] text-ink">
-          {t("guestCardTitle")}
-        </span>
-        <span className="mt-1.5 block text-[13px] leading-[18px] text-ink-muted">
-          {t("guestAccountBody")}
-        </span>
-        <span className="mt-5 flex gap-2 border-t border-ink/10 pt-4">
-          <LinkButton href="/registrera" size="sm">
-            {t("guestRegister")}
-          </LinkButton>
-          <LinkButton href="/logga-in?callbackUrl=%2Fmer" size="sm" variant="outline">
-            {t("guestLogin")}
-          </LinkButton>
-        </span>
-      </FoilPanel>
+    <div className="mx-auto max-w-md pb-2">
+      <MerHead
+        avatar={<MerGuestAvatar />}
+        name={t("guestName")}
+        chip={<PlanChip label={t("guestChip")} pro={false} />}
+        sub={t("guestHeadSub")}
+      />
 
-      {/* Språk står ensamt: det är sidans enda inställning för den utan konto. */}
-      <div className="flex items-center justify-between rounded-[14px] border border-surface-border px-4 py-3">
-        <span className="text-[15px] font-medium tracking-[-0.005em] text-ink">
-          {t("guestLanguage")}
-        </span>
-        <LocaleSwitcher />
+      <MerLabel className="mt-6">{t("quotaTitleGuest")}</MerLabel>
+      <div className="mt-2 flex gap-2.5">
+        <GuestScanTile
+          labels={{
+            name: t("quotaScans"),
+            left: t("quotaLeft"),
+            login: t("quotaLogin"),
+            needsAccount: t("quotaNeedsAccount"),
+            guestOf: t.raw("quotaGuestOf") as string,
+          }}
+        />
+        <QuotaTile
+          q={{
+            icon: "slab",
+            name: t("quotaGrading"),
+            big: t("quotaLogin"),
+            small: true,
+            sub: t("quotaNeedsAccount"),
+            href: "/logga-in?callbackUrl=%2Fgradera",
+          }}
+        />
+      </div>
+      <div className="mt-2.5 flex gap-2.5">
+        <Link href="/registrera" className={`${WHITE_BUTTON} flex-[1.3]`}>
+          {t("guestRegister")}
+        </Link>
+        <Link
+          href="/logga-in?callbackUrl=%2Fmer"
+          className={`flex h-[50px] flex-1 items-center justify-center rounded-full text-[15px] font-semibold text-ink ${GLASS}`}
+        >
+          {t("guestLogin")}
+        </Link>
       </div>
 
-      <Section title={t("guestInfoTitle")}>
-        {info.map((l) => (
-          <MenuRow key={l.href} link={l} />
+      <div className="mt-4 flex flex-col">
+        {rows.map((r) => (
+          <MerRow key={r.href + r.label} row={r} />
         ))}
-      </Section>
+      </div>
 
-      <FollowTiles title={t("followTitle")} />
+      <FollowPills title={t("followTitle")} />
+
+      <p className="mt-[18px] text-[13px] leading-[1.6] text-ink-faint">
+        <Link href="/villkor" className="hover:text-ink">
+          {t("legalTerms")}
+        </Link>
+        {" · "}
+        <Link href="/integritetspolicy" className="hover:text-ink">
+          {t("legalPrivacy")}
+        </Link>
+        {" · "}
+        <Link href="/cookies" className="hover:text-ink">
+          {t("legalCookies")}
+        </Link>
+      </p>
     </div>
   );
 }

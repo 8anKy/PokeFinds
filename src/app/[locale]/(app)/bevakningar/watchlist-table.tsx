@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import { formatPrice } from "@/lib/format";
@@ -13,7 +13,7 @@ import { setSetWatched } from "@/lib/watched-sets";
 import { parseKronorToOre } from "@/lib/purchase-price";
 import { useToast } from "@/components/ui/toast";
 import { SafeImage } from "@/components/ui/safe-image";
-import { IconCards, IconChevronRight, IconLock, IconPackage, IconTrash } from "@/components/ui/icons";
+import { IconCards, IconChevronRight, IconPackage } from "@/components/ui/icons";
 
 export interface WatchlistRow {
   id: string;
@@ -65,46 +65,81 @@ export function WatchlistTable({
   initialSets,
   isPro,
   restockPaused,
+  missed = 0,
 }: {
   initialItems: WatchlistRow[];
   initialSets: WatchedSetRow[];
   isPro: boolean;
   /** Restock-larmen avstängda → reglaget låses och visas som pausat. */
   restockPaused: boolean;
+  /** Gratiskontots missade påfyllningar senaste veckan (services/missed-restocks.ts). */
+  missed?: number;
 }) {
   const t = useTranslations("Watchlist");
+  const router = useRouter();
   const [tab, setTab] = useState<"products" | "sets">(
     initialItems.length === 0 && initialSets.length > 0 ? "sets" : "products"
   );
 
   return (
     <div>
-      <div
-        role="tablist"
-        aria-label={t("tabsAria")}
-        className="mb-3 grid grid-cols-2 gap-0.5 rounded-[10px] bg-surface-overlay p-0.5 lg:max-w-sm"
-      >
-        {(["products", "sets"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => setTab(k)}
-            className={cn(
-              "h-8 rounded-lg text-sm font-semibold text-ink transition-colors",
-              tab === k ? "bg-surface-border" : "bg-transparent"
-            )}
-          >
-            {k === "products" ? t("tabProducts") : t("tabSets")}
-          </button>
-        ))}
+      {/* Ordflikar med tunt turkos streck under den valda (som Samlingen), antalet till höger. */}
+      <div className="flex items-center justify-between border-b border-surface-border">
+        <div role="tablist" aria-label={t("tabsAria")} className="flex gap-[18px]">
+          {(["products", "sets"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={cn("h-11 text-base font-semibold", tab === k ? "text-ink" : "text-ink-muted")}
+            >
+              <span className={cn("border-b-2 pb-1.5", tab === k ? "border-holo-cyan" : "border-transparent")}>
+                {k === "products" ? t("tabProducts") : t("tabSets")}
+              </span>
+            </button>
+          ))}
+        </div>
+        <span className="text-[13px] tabular-nums text-ink-muted">
+          {tab === "products"
+            ? t("countProducts", { count: initialItems.length })
+            : t("countSets", { count: initialSets.length })}
+        </span>
       </div>
-      {tab === "products" ? (
-        <ProductCards initialItems={initialItems} isPro={isPro} restockPaused={restockPaused} />
-      ) : (
-        <SetCards initialSets={initialSets} restockPaused={restockPaused} />
+
+      {/* Gratiskontot: EN rad om vad Pro ger, överst — inte ett lås per kort. Har något
+          bevakat fyllts på senaste veckan står det i stället (det ärligaste Pro-argumentet). */}
+      {!isPro && !restockPaused && (
+        <button
+          type="button"
+          onClick={() =>
+            openPaywallOrNavigate(router, { source: missed > 0 ? "missed-restocks" : "free-restock-limit" })
+          }
+          className="flex min-h-16 w-full items-center gap-2.5 border-b border-surface-border py-2 text-left"
+        >
+          <span className="shrink-0 rounded-md bg-[#fafafa] px-1.5 py-0.5 text-[10px] font-extrabold tracking-[0.04em] text-[#0a0a0b]">
+            PRO
+          </span>
+          <span className="min-w-0 flex-1 text-sm leading-[1.35] text-[#d4d4d8]">
+            {missed > 0
+              ? t.rich("missedRestocks", {
+                  count: missed,
+                  link: (c) => <span className="font-semibold text-ink">{c}</span>,
+                })
+              : t("lockNote")}
+          </span>
+          <IconChevronRight size={18} className="shrink-0 text-ink-muted" />
+        </button>
       )}
+
+      <div className="mt-3.5">
+        {tab === "products" ? (
+          <ProductCards initialItems={initialItems} isPro={isPro} restockPaused={restockPaused} />
+        ) : (
+          <SetCards initialSets={initialSets} restockPaused={restockPaused} />
+        )}
+      </div>
     </div>
   );
 }
@@ -251,55 +286,75 @@ function ProductCards({
         const busy = busyId === item.id;
         const restockLocked = !isPro && freeActiveId !== null && item.id !== freeActiveId;
         const isFreeActive = !isPro && item.id === freeActiveId;
-        const restockOn = item.restockAlert && !restockLocked && !restockPaused;
+        const restockOn = item.restockAlert && !restockLocked && !restockPaused && !paused;
         const priceOn = isPro && item.priceAlert && !pricePaused;
         const canBuy = !!item.buy && !paused;
+        const inStock = item.product.inStockCount > 0;
         const status = paused
-          ? { text: t("statusPaused"), on: false }
-          : item.product.inStockCount > 0
-            ? { text: t("statusInStock", { count: item.product.inStockCount }), on: true }
-            : { text: t("statusSoldOut"), on: false };
+          ? t("statusPaused")
+          : inStock
+            ? t("statusInStock", { count: item.product.inStockCount })
+            : t("statusSoldOut");
+        const onOff = (on: boolean) => (on ? t("toggleOn") : t("toggleOff"));
 
         return (
-          <article key={item.id} className="flex min-w-0 flex-col gap-3 overflow-hidden rounded-[20px] border border-surface-overlay bg-[#0e0e11] p-3.5">
-            <Link
-              href={`/produkter/${item.product.slug}`}
-              prefetch={false}
-              className={cn("flex items-center gap-4 text-ink transition-opacity", paused && "opacity-45")}
-            >
-              <span className="flex h-[76px] w-14 shrink-0 items-center justify-center">
-                <SafeImage
-                  src={item.product.imageUrl}
-                  alt=""
-                  className="max-h-[76px] max-w-14 rounded-md object-contain shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                  fallback={
-                    <span className="grid h-[76px] w-14 place-items-center rounded-md bg-surface-overlay text-ink-faint">
-                      {item.product.category === "SINGLE_CARD" ? <IconCards size={20} /> : <IconPackage size={20} />}
-                    </span>
-                  }
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="line-clamp-2 break-words text-base font-bold leading-5">{item.product.title}</span>
-                <span data-price className="text-xl font-extrabold tracking-[-0.02em] tabular-nums">
-                  {formatPrice(item.product.lowestPrice)}
+          <article key={item.id} className="flex min-w-0 flex-col rounded-[20px] border border-[#26262b] p-3.5">
+            <div className="flex items-start gap-1">
+              <Link
+                href={`/produkter/${item.product.slug}`}
+                prefetch={false}
+                className={cn("flex min-w-0 flex-1 items-center gap-3 text-ink transition-opacity", paused && "opacity-50")}
+              >
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center">
+                  <SafeImage
+                    src={item.product.imageUrl}
+                    alt=""
+                    className="max-h-16 max-w-16 object-contain"
+                    fallback={
+                      <span className="grid h-16 w-16 place-items-center rounded-md bg-surface-overlay text-ink-faint">
+                        {item.product.category === "SINGLE_CARD" ? <IconCards size={20} /> : <IconPackage size={20} />}
+                      </span>
+                    }
+                  />
                 </span>
-                <span className={cn("flex min-w-0 items-center gap-1.5 text-[13px]", status.on ? "text-holo-cyan" : "text-ink-faint")}>
-                  <span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", status.on ? "bg-holo-cyan" : "bg-ink-faint")} />
-                  <span className="truncate">{status.text}</span>
+                <span className="flex min-w-0 flex-col gap-[5px]">
+                  <span className="line-clamp-2 break-words text-[15px] font-semibold leading-[1.3]">{item.product.title}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-[#d4d4d8]">
+                    <span
+                      aria-hidden
+                      className={cn("h-[7px] w-[7px] shrink-0 rounded-full", !paused && inStock ? "bg-holo-cyan" : "bg-ink-faint")}
+                    />
+                    <span className="truncate">{status}</span>
+                  </span>
                 </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => void removeWatch(item)}
+                aria-label={t("stopWatching")}
+                className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted transition-colors hover:text-ink"
+              >
+                <TrashGlyph />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2.5">
+              <span
+                data-price
+                className={cn("text-[26px] font-bold tracking-[-0.02em] tabular-nums text-ink", paused && "opacity-50")}
+              >
+                {formatPrice(item.product.lowestPrice)}
               </span>
-            </Link>
+              {canBuy && item.buy && (
+                <BuyButton slug={item.product.slug} offer={item.buy} label={t("buyAt", { store: item.buy.retailerName })} />
+              )}
+            </div>
 
-            {canBuy && item.buy && (
-              <BuyButton slug={item.product.slug} offer={item.buy} label={t("buyAt", { store: item.buy.retailerName })} />
-            )}
-
-            <div className="grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-2">
               <ToggleButton
                 on={restockOn}
-                dim={paused}
                 disabled={busy || paused || restockPaused}
+                locked={restockLocked}
                 onClick={() => {
                   if (restockLocked) {
                     openPaywallOrNavigate(router, { source: "free-restock-limit" });
@@ -307,23 +362,23 @@ function ProductCards({
                   }
                   void patchItem(item.id, { restockAlert: !item.restockAlert }, !item.restockAlert ? t("restockOn") : t("restockOff"));
                 }}
-                icon={restockLocked ? <LockGlyph /> : <BellGlyph />}
-                label={restockLocked ? t("restockLocked") : item.restockAlert ? t("restockOnShort") : t("restockOffShort")}
+                label={t("restockLocked")}
                 sub={
                   restockPaused
                     ? tPause("tag")
                     : restockLocked
                       ? t("proSub")
-                      : isFreeActive && item.restockAlert
-                        ? t("freeDelaySub", { minutes: FREE_RESTOCK_ALERT_DELAY_MINUTES })
-                        : undefined
+                      : paused
+                        ? t("togglePaused")
+                        : isFreeActive && item.restockAlert
+                          ? t("freeDelaySub", { minutes: FREE_RESTOCK_ALERT_DELAY_MINUTES })
+                          : onOff(item.restockAlert)
                 }
-                locked={restockLocked}
               />
               <ToggleButton
-                on={priceOn}
-                dim={paused}
+                on={priceOn && !paused}
                 disabled={busy || paused || pricePaused}
+                locked={!isPro}
                 onClick={() => {
                   if (!isPro) {
                     openPaywallOrNavigate(router, { source: "watchlist-price" });
@@ -331,48 +386,20 @@ function ProductCards({
                   }
                   void patchItem(item.id, { priceAlert: !item.priceAlert }, !item.priceAlert ? t("priceOn") : t("priceOff"));
                 }}
-                icon={!isPro ? <LockGlyph /> : <TagGlyph />}
-                label={!isPro ? t("priceLocked") : item.priceAlert ? t("priceOnShort") : t("priceOffShort")}
-                sub={pricePaused ? tPause("tag") : !isPro ? t("proSub") : undefined}
-                locked={!isPro}
+                label={t("priceLocked")}
+                sub={pricePaused ? tPause("tag") : !isPro ? t("proSub") : paused ? t("togglePaused") : onOff(item.priceAlert)}
               />
               <ToggleButton
-                on={paused}
-                tone="white"
+                on={false}
                 disabled={busy}
                 onClick={() => void patchItem(item.id, { isPaused: !paused }, paused ? t("resumed") : t("pausedToast"))}
-                icon={paused ? <PlayGlyph /> : <PauseGlyph />}
                 label={paused ? t("resume") : t("pause")}
               />
             </div>
 
             {priceOn && !paused && (
-              <TargetField
-                item={item}
-                onSave={(ore) => void patchItem(item.id, { targetPrice: ore }, t("targetSaved"))}
-              />
+              <TargetField item={item} onSave={(ore) => void patchItem(item.id, { targetPrice: ore }, t("targetSaved"))} />
             )}
-
-            {restockLocked && !paused && (
-              <button
-                type="button"
-                onClick={() => openPaywallOrNavigate(router, { source: "free-restock-limit" })}
-                className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.05] px-3 py-2.5 text-left"
-              >
-                <span className="rounded bg-holo-cyan px-[5px] py-0.5 text-[10px] font-extrabold tracking-[0.04em] text-surface">PRO</span>
-                <span className="min-w-0 flex-1 text-xs leading-4 text-ink-muted">{t("lockNote")}</span>
-                <IconChevronRight size={14} className="shrink-0 text-holo-cyan" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void removeWatch(item)}
-              className="flex h-8 items-center gap-1.5 self-center text-[13px] font-semibold text-ink-faint transition-colors hover:text-ink"
-            >
-              <IconTrash size={14} />
-              {t("stopWatching")}
-            </button>
           </article>
         );
       })}
@@ -414,15 +441,12 @@ function BuyButton({
     <button
       type="button"
       onClick={() => void open()}
-      className="flex h-11 min-w-0 items-center justify-between gap-2 rounded-xl bg-holo-cyan px-3.5 text-[15px] font-extrabold text-surface active:opacity-90"
+      className="flex h-11 min-w-0 items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.08] pl-4 pr-3.5 text-sm font-semibold text-ink active:bg-white/[0.14]"
     >
       <span className="min-w-0 truncate">{label}</span>
-      <span className="flex shrink-0 items-center gap-2 tabular-nums">
-        {formatPrice(offer.price)}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M7 17L17 7M9 7h8v8" />
-        </svg>
-      </span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+        <path d="M8 16 16 8M9 8h7v7" />
+      </svg>
     </button>
   );
 }
@@ -440,31 +464,29 @@ function TargetField({ item, onSave }: { item: WatchlistRow; onSave: (ore: numbe
     else setText(initial);
   };
   return (
-    <label className="flex h-12 min-w-0 items-center justify-between gap-3 rounded-xl bg-white/[0.05] px-3.5">
-      <span className="flex min-w-0 flex-col gap-0.5">
+    <div className="mt-3 flex items-center justify-between gap-3">
+      <label htmlFor={`larm-${item.id}`} className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-semibold text-ink">{t("alertBelow")}</span>
-        <span className="truncate text-xs text-ink-faint">
+        <span className="truncate text-xs text-ink-muted">
           {item.low30 != null ? t("low30", { price: formatPrice(item.low30) }) : t("targetEmptyHint")}
         </span>
-      </span>
-      <span className="flex shrink-0 items-baseline gap-1.5">
-        <input
-          type="text"
-          inputMode="numeric"
-          enterKeyHint="done"
-          aria-label={t("targetAria")}
-          value={text}
-          placeholder="–"
-          onChange={(e) => setText(e.target.value.replace(/[^\d\s,.]/g, ""))}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-          className="w-[84px] bg-transparent text-right text-lg font-extrabold tabular-nums text-ink outline-none placeholder:text-ink-faint"
-        />
-        <span className="text-sm font-semibold text-ink-muted">kr</span>
-      </span>
-    </label>
+      </label>
+      <input
+        id={`larm-${item.id}`}
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="done"
+        aria-label={t("targetAria")}
+        value={text}
+        placeholder="– kr"
+        onChange={(e) => setText(e.target.value.replace(/[^\d\s,.]/g, ""))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className="h-11 w-28 shrink-0 rounded-[14px] border border-white/[0.12] bg-[rgba(30,30,34,0.72)] px-3.5 text-right text-base font-semibold tabular-nums text-ink outline-none placeholder:text-ink-faint"
+      />
+    </div>
   );
 }
 
@@ -533,165 +555,129 @@ function SetCards({ initialSets, restockPaused }: { initialSets: WatchedSetRow[]
   if (sets.length === 0) return <p className="py-10 text-center text-sm text-ink-muted">{t("setsEmpty")}</p>;
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-      {sets.map((s) => {
-        if (removed[s.setId]) {
-          return (
-            <div
-              key={s.setId}
-              className="flex h-14 min-w-0 items-center justify-between rounded-[20px] border border-dashed border-surface-border px-[18px]"
-            >
-              <span className="min-w-0 truncate text-[15px] text-ink-faint">{t("removedInline", { name: s.name })}</span>
-              <button type="button" onClick={() => void undo(s)} className="h-11 shrink-0 pl-3 text-base font-bold text-holo-cyan">
-                {t("undo")}
-              </button>
-            </div>
-          );
-        }
-        const inStock = !s.isPaused && s.inStockCount > 0;
-        const status = s.isPaused
-          ? t("statusPaused")
-          : restockPaused
-            ? t("setStatus", { count: s.sealedCount })
-            : `${t("setStatus", { count: s.sealedCount })}${s.inStockCount > 0 ? t("setInStock", { count: s.inStockCount }) : ""}`;
-        return (
-          <article key={s.setId} className="flex min-w-0 flex-col gap-3 overflow-hidden rounded-[20px] border border-surface-overlay bg-[#0e0e11] p-3.5">
-            <Link
-              href={`/sets/${s.setId}`}
-              className={cn("flex items-center gap-4 text-ink transition-opacity", s.isPaused && "opacity-45")}
-            >
-              <span className="flex h-14 w-[76px] shrink-0 items-center justify-center">
-                <SafeImage
-                  src={s.logoUrl}
-                  alt=""
-                  className="max-h-14 max-w-[76px] object-contain"
-                  fallback={<IconCards size={22} className="text-ink-faint" />}
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="line-clamp-2 break-words text-base font-bold leading-5">{s.name}</span>
-                <span className="truncate text-xs text-ink-faint">{s.series}</span>
-                <span className={cn("flex min-w-0 items-center gap-1.5 text-[13px]", inStock ? "text-holo-cyan" : "text-ink-faint")}>
-                  <span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", inStock ? "bg-holo-cyan" : "bg-ink-faint")} />
-                  <span className="truncate">{status}</span>
-                </span>
-              </span>
-            </Link>
-            <div className="grid grid-cols-2 gap-2">
-              <Link
-                href={`/sets/${s.setId}`}
-                className={cn(
-                  "flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-white/[0.05] text-xs font-bold text-ink-muted",
-                  s.isPaused && "opacity-45"
-                )}
+    <div>
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+        {sets.map((s) => {
+          if (removed[s.setId]) {
+            return (
+              <div
+                key={s.setId}
+                className="flex h-14 min-w-0 items-center justify-between rounded-[20px] border border-dashed border-surface-border px-[18px]"
               >
-                <IconCards size={17} />
-                {t("viewSet")}
-              </Link>
-              <ToggleButton
-                on={s.isPaused}
-                tone="white"
-                disabled={busy === s.setId}
-                onClick={() => void togglePause(s)}
-                icon={s.isPaused ? <PlayGlyph /> : <PauseGlyph />}
-                label={s.isPaused ? t("resume") : t("pause")}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => void remove(s)}
-              className="flex h-8 items-center gap-1.5 self-center text-[13px] font-semibold text-ink-faint transition-colors hover:text-ink"
-            >
-              <IconTrash size={14} />
-              {t("stopWatchingSet")}
-            </button>
-          </article>
-        );
-      })}
+                <span className="min-w-0 truncate text-[15px] text-ink-faint">{t("removedInline", { name: s.name })}</span>
+                <button type="button" onClick={() => void undo(s)} className="h-11 shrink-0 pl-3 text-base font-bold text-holo-cyan">
+                  {t("undo")}
+                </button>
+              </div>
+            );
+          }
+          const inStock = !s.isPaused && s.inStockCount > 0;
+          const status = s.isPaused
+            ? t("statusPaused")
+            : restockPaused
+              ? t("setStatus", { count: s.sealedCount })
+              : `${t("setStatus", { count: s.sealedCount })}${s.inStockCount > 0 ? t("setInStock", { count: s.inStockCount }) : ""}`;
+          return (
+            <article key={s.setId} className="flex min-w-0 flex-col rounded-[20px] border border-[#26262b] p-3.5">
+              <div className="flex items-start gap-1">
+                <Link
+                  href={`/sets/${s.setId}`}
+                  className={cn("flex min-w-0 flex-1 items-center gap-3.5 text-ink transition-opacity", s.isPaused && "opacity-50")}
+                >
+                  <span className="flex h-[46px] w-[84px] shrink-0 items-center justify-center">
+                    <SafeImage
+                      src={s.logoUrl}
+                      alt=""
+                      className="max-h-[46px] max-w-[84px] object-contain"
+                      fallback={<IconCards size={22} className="text-ink-faint" />}
+                    />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-[3px]">
+                    <span className="line-clamp-2 break-words text-base font-semibold">{s.name}</span>
+                    <span className="truncate text-[13px] text-ink-muted">{s.series}</span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void remove(s)}
+                  aria-label={t("stopWatchingSet")}
+                  className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted transition-colors hover:text-ink"
+                >
+                  <TrashGlyph />
+                </button>
+              </div>
+              <div className="mt-3 flex min-w-0 items-center gap-1.5 text-sm text-[#d4d4d8]">
+                <span aria-hidden className={cn("h-[7px] w-[7px] shrink-0 rounded-full", inStock ? "bg-holo-cyan" : "bg-ink-faint")} />
+                <span className="truncate">{status}</span>
+              </div>
+              <div className="mt-3.5 grid grid-cols-2 gap-2">
+                <Link
+                  href={`/sets/${s.setId}`}
+                  className="flex h-[52px] items-center justify-center rounded-full border border-white/[0.12] bg-[rgba(30,30,34,0.72)] text-[15px] font-semibold text-ink"
+                >
+                  {t("viewSet")}
+                </Link>
+                <button
+                  type="button"
+                  disabled={busy === s.setId}
+                  onClick={() => void togglePause(s)}
+                  className="flex h-[52px] items-center justify-center rounded-full border border-white/[0.12] bg-[rgba(30,30,34,0.72)] text-[15px] font-semibold text-ink"
+                >
+                  {s.isPaused ? t("resume") : t("pause")}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <p className="mt-[18px] text-[13px] leading-[1.45] text-ink-muted">{t("setsHint")}</p>
     </div>
   );
 }
 
 /* ──────────────────────────── knappar ──────────────────────────── */
 
-/** 64 px knapp: turkos när PÅ, vit när pausad (`tone="white"`), annars grå. */
+/**
+ * Reglaget (58 px glasruta): namnet + läget under. PÅ = turkos kant och turkos läge
+ * (sidans enda accent), allt annat vitt/grått. Ett låst reglage går att trycka på —
+ * det leder till paywall-arket.
+ */
 function ToggleButton({
   on,
   onClick,
-  icon,
   label,
   sub,
   disabled,
-  dim = false,
   locked = false,
-  tone = "accent",
 }: {
   on: boolean;
   onClick: () => void;
-  icon: ReactNode;
   label: string;
   sub?: string;
   disabled?: boolean;
-  dim?: boolean;
   locked?: boolean;
-  tone?: "accent" | "white";
 }) {
   return (
     <button
       type="button"
       aria-pressed={on}
-      // Ett låst reglage ska gå att trycka på — det leder till paywall-arket.
       disabled={disabled && !locked}
       onClick={onClick}
       className={cn(
-        "flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-1 text-xs font-bold transition-colors disabled:cursor-default",
-        on
-          ? tone === "white"
-            ? "border-white/30 bg-white/[0.14] text-ink"
-            : "border-holo-cyan/45 bg-holo-cyan/[0.14] text-holo-cyan"
-          : locked
-            ? "border-transparent bg-white/[0.05] text-ink-faint"
-            : "border-transparent bg-white/[0.05] text-ink-muted",
-        dim && "opacity-45"
+        "flex h-[58px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[18px] border bg-[rgba(30,30,34,0.72)] px-1 transition-colors disabled:cursor-default",
+        on ? "border-holo-cyan/60" : "border-white/10"
       )}
     >
-      {icon}
-      <span className="max-w-full truncate leading-[1.1]">{label}</span>
-      {sub && <span className="text-[10px] font-semibold leading-none opacity-80">{sub}</span>}
+      <span className="max-w-full truncate text-sm font-semibold text-ink">{label}</span>
+      {sub && <span className={cn("max-w-full truncate text-xs", on ? "text-holo-cyan" : "text-ink-muted")}>{sub}</span>}
     </button>
   );
 }
 
-function BellGlyph() {
+function TrashGlyph() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z" />
-      <path d="M10 20.5a2 2 0 004 0" />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />
     </svg>
   );
-}
-function TagGlyph() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-      <path d="M3 12V4h8l10 10-8 8z" />
-      <circle cx="7.5" cy="8.5" r="1.4" />
-    </svg>
-  );
-}
-function PauseGlyph() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-      <path d="M9 6v12M15 6v12" />
-    </svg>
-  );
-}
-function PlayGlyph() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M8 5.5v13l11-6.5z" />
-    </svg>
-  );
-}
-function LockGlyph() {
-  return <IconLock size={17} />;
 }

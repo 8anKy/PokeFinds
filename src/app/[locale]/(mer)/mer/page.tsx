@@ -2,34 +2,34 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import type { Role } from "@prisma/client";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
 import { auth, hasRole } from "@/lib/auth";
 import { readSessionLite } from "@/lib/session-lite";
 import { previewAllowedFor } from "@/lib/feature-preview";
 import { prisma } from "@/lib/db";
 import { communityV2Request } from "@/lib/community-v2-server";
-import {
-  IconBell,
-  IconMail,
-  IconMedal,
-  IconPanel,
-  IconShield,
-  IconSliders,
-  IconChevronRight,
-  IconInfo,
-  IconGift,
-  IconNews,
-} from "@/components/ui/icons";
 import { newsFeedPublic } from "@/lib/news-feed-gate";
 import { giveawayConfig, giveawayPhase } from "@/lib/giveaway";
 import { HIDDEN_FEATURES } from "@/lib/hidden-features";
-import { LogoutButton } from "./logout-button";
-import { GuestMore } from "./guest-more";
-import { FoilPanel, FollowTiles, MenuRow, Section, type MenuLink } from "./more-ui";
 import { ACHIEVEMENTS } from "@/lib/achievements";
 import { listUserAchievements } from "@/services/achievements";
 import { getScannerQuota } from "@/services/scanner";
+import { getGradingQuota, premiumMonthlyLimit } from "@/services/grading";
 import { unreadConversationCount } from "@/services/chat";
+import { getInviteStatus } from "@/services/invites";
+import { LogoutButton } from "./logout-button";
+import { GuestMore } from "./guest-more";
+import { ProUpsellButton, ProUpsellRow } from "./pro-upsell-button";
+import {
+  FollowPills,
+  MerAvatar,
+  MerHead,
+  MerLabel,
+  MerRow,
+  PlanChip,
+  QuotaTile,
+  type MerRowData,
+  type QuotaTileData,
+} from "./more-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -38,220 +38,282 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-function Stat({ value, label, sub }: { value: string; label: string; sub?: string }) {
+/** Kvoterna nollställs vid UTC-månadens start (startOfMonthUtc) — "1 jan.". */
+function resetLabel(locale: string): string {
+  const now = new Date();
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(next);
+}
+
+type T = Awaited<ReturnType<typeof getTranslations<"More">>>;
+
+/**
+ * KVOTERNA (skanningar + AI-gradering). Egen async-komponent bakom <Suspense>: sidan
+ * ritas direkt ur sessionscookien och bara talen väntar på Neon (vid appstart sover
+ * databasen). `auth()` HÄR, inte cookien: kvoten ska räknas på den färska planen.
+ *
+ * ⛔ PRO SER "∞", INTE ETT TAL — Pro-taket är ett skydd (skäligt bruk i villkoren), ingen
+ * produktgräns. Skriver sidan "2 996 kvar" har vi publicerat en gräns kunden aldrig fått se.
+ */
+async function QuotaTiles({ userId }: { userId: string }) {
+  const [session, t, locale] = await Promise.all([auth(), getTranslations("More"), getLocale()]);
+  const role = session?.user?.role ?? "USER";
+  const isPro = !!session?.user?.isPro;
+  const planTier = isPro ? "PREMIUM" : "FREE";
+  const [scan, grade] = await Promise.all([
+    getScannerQuota(userId, planTier, role),
+    getGradingQuota(userId, planTier),
+  ]);
+  const reset = resetLabel(locale);
+  const unlimited = isPro || hasRole(role, "MODERATOR");
+  const tiles: QuotaTileData[] = [
+    unlimited
+      ? {
+          icon: "camera",
+          name: t("quotaScans"),
+          big: "∞",
+          sub: isPro ? t("quotaUnlimitedPro") : t("quotaUnlimited"),
+          href: "/skanna",
+        }
+      : {
+          icon: "camera",
+          name: t("quotaScans"),
+          big: String(scan.remaining),
+          unit: t("quotaLeft"),
+          left: scan.remaining,
+          total: scan.limit,
+          sub: t("quotaOf", { limit: scan.limit, date: reset }),
+          href: "/skanna",
+        },
+    grade.limit == null || grade.remaining == null
+      ? { icon: "slab", name: t("quotaGrading"), big: "∞", sub: t("quotaUnlimited"), href: "/gradera" }
+      : {
+          icon: "slab",
+          name: t("quotaGrading"),
+          big: String(grade.remaining),
+          unit: t("quotaLeft"),
+          left: grade.remaining,
+          total: grade.limit,
+          sub: t("quotaOf", { limit: grade.limit, date: reset }),
+          href: "/gradera",
+        },
+  ];
+  return <QuotaRow tiles={tiles} />;
+}
+
+function QuotaRow({ tiles }: { tiles: QuotaTileData[] }) {
   return (
-    <span className="flex flex-col">
-      <span className="text-[19px] font-semibold tabular-nums tracking-[-0.02em] text-ink">
-        {value}
-        {sub && <span className="text-sm text-ink-muted">{sub}</span>}
-      </span>
-      <span className="mt-[3px] text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-        {label}
-      </span>
-    </span>
+    <div className="mt-2 flex gap-2.5">
+      {tiles.map((q) => (
+        <QuotaTile key={q.href} q={q} />
+      ))}
+    </div>
   );
 }
 
-/**
- * KONTOKORTETS SIFFROR (medlem sedan, bevakningar, märken, skanningar kvar). Egen
- * async-komponent bakom <Suspense> sedan 2026-09-28: sidan ritas direkt ur
- * sessionscookien och bara siffrorna väntar på Neon — vid appstart sover databasen
- * och Mer-fliken stod annars blank i 2–3 s (p99, Railway). `auth()` HÄR, inte ur
- * cookien: skanningskvoten ska räknas på den färska planen.
- */
-async function CardStats({ userId }: { userId: string }) {
-  const [session, t, locale] = await Promise.all([auth(), getTranslations("More"), getLocale()]);
-  const planTier = session?.user?.planTier ?? "FREE";
-  const role = session?.user?.role ?? "USER";
-  const [watchCount, achievements, quota, account] = await Promise.all([
-    prisma.watchlistItem.count({ where: { userId } }),
-    listUserAchievements(userId),
-    getScannerQuota(userId, planTier, role),
+function quotaFallback(t: T): QuotaTileData[] {
+  return [
+    { icon: "camera", name: t("quotaScans"), big: "–", sub: " ", href: "/skanna" },
+    { icon: "slab", name: t("quotaGrading"), big: "–", sub: " ", href: "/gradera" },
+  ];
+}
+
+/** "Medlem sedan mars 2026 · Konto" — väntar på DB:n, raden står "Konto" så länge. */
+async function MemberSince({ userId }: { userId: string }) {
+  const [t, locale, account] = await Promise.all([
+    getTranslations("More"),
+    getLocale(),
     prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
   ]);
-
-  // ⛔ RÄKNA NIVÅER, INTE MÄRKEN. "Samlare" är tre nivåer (10/100/1000), så
-  // nämnaren är 18 och inte 15 — annars kan täljaren passera nämnaren.
-  const totalUnlockable = ACHIEVEMENTS.reduce((n, d) => n + d.tiers.length, 0);
-  const memberSince = new Intl.DateTimeFormat(locale, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(account?.createdAt ?? new Date());
-
-  // ⛔ PRO SER "∞", INTE ETT TAL. Pro-taket (1000/mån) är ett SKYDD mot skenande
-  // kostnad, inte en produktgräns: villkoren säger "skäligt bruk" och skannerns
-  // egen Pro-badge visar ∞. Skriver den här sidan ut "996 kvar" har vi plötsligt
-  // publicerat en gräns kunden aldrig fått se. Se services/scanner/index.ts.
-  const unlimited = !!session?.user?.isPro || hasRole(role, "MODERATOR");
-
-  return (
-    <>
-      <span className="mt-1 block text-[13px] leading-[18px] text-ink-muted">
-        {t("memberSince", { since: memberSince })}
-      </span>
-      <span className="mt-[22px] grid grid-cols-3 gap-3 border-t border-ink/10 pt-4">
-        <Stat value={String(watchCount)} label={t("statWatching")} />
-        <Stat value={String(achievements.length)} sub={`/${totalUnlockable}`} label={t("statBadges")} />
-        <Stat value={unlimited ? "∞" : String(quota.remaining)} label={t("statScans")} />
-      </span>
-    </>
+  const since = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    account?.createdAt ?? new Date()
   );
+  return <>{t("headSub", { since })}</>;
 }
 
-/** Samma rader och samma höjd, utan siffror — kortet hoppar inte när de kommer. */
-function CardStatsFallback({ labels }: { labels: [string, string, string] }) {
-  return (
-    <>
-      <span aria-hidden className="mt-1 block text-[13px] leading-[18px] text-ink-muted">
-        &nbsp;
-      </span>
-      <span className="mt-[22px] grid grid-cols-3 gap-3 border-t border-ink/10 pt-4">
-        {labels.map((label) => (
-          <Stat key={label} value="–" label={label} />
-        ))}
-      </span>
-    </>
-  );
+async function HeadAvatar({ userId, name }: { userId: string; name: string }) {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+  return <MerAvatar name={name} url={u?.avatarUrl} />;
 }
 
-/** Meddelanderaden; olästa-pricken kommer när räkningen är gjord. */
-async function MessagesRow({ link, userId }: { link: MenuLink; userId: string }) {
-  const unread = await unreadConversationCount(userId);
-  return <MenuRow link={{ ...link, dot: unread > 0 }} />;
+interface Counts {
+  watches?: number;
+  unread?: number;
+  badges?: number;
+  invite?: { progress: number; required: number; earned: boolean };
+}
+
+/** Talen i listan, en rundtur för alla. */
+async function loadCounts(userId: string, withMessages: boolean): Promise<Counts> {
+  const [watches, badges, unread, invite] = await Promise.all([
+    prisma.watchlistItem.count({ where: { userId } }),
+    listUserAchievements(userId),
+    withMessages ? unreadConversationCount(userId) : Promise.resolve(0),
+    getInviteStatus(userId),
+  ]);
+  return {
+    watches,
+    badges: badges.length,
+    unread,
+    invite: { progress: invite.progress, required: invite.required, earned: invite.earned },
+  };
+}
+
+async function MerListLoaded(props: Omit<MerListProps, "counts">) {
+  const counts = await loadCounts(props.userId, props.communityV2);
+  return <MerList {...props} counts={counts} />;
+}
+
+interface MerListProps {
+  userId: string;
+  t: T;
+  isPro: boolean;
+  isAdmin: boolean;
+  communityV2: boolean;
+  tour: boolean;
+  counts: Counts;
 }
 
 /**
- * Engångserbjudande: har användaren redan fått sin belöning (någon invite
- * rewardedAt) försvinner inbjudningsraden ur kontot (ägarbeslut).
+ * EN platt lista (M-E): Bevakningar, Meddelanden, Utmärkelser, Nyheter, Bjud in, guiden,
+ * Inställningar, Pro, Om Scoutr, Kontakt. Utan tal (medan de laddas) står samma rader.
  */
-async function InviteRow({ userId, label }: { userId: string; label: string }) {
-  const rewarded = await prisma.invite.count({ where: { inviterId: userId, rewardedAt: { not: null } } });
-  return rewarded > 0 ? null : <MenuRow link={{ href: "/mer/bjud-in", label }} />;
+function MerList({ t, isPro, isAdmin, communityV2, tour, counts }: MerListProps) {
+  // ⛔ RÄKNA NIVÅER, INTE MÄRKEN: "Samlare" är tre nivåer, nämnaren är 18 och inte 15.
+  const totalBadges = ACHIEVEMENTS.reduce((n, d) => n + d.tiers.length, 0);
+  const invite = counts.invite;
+  const rows: MerRowData[] = [
+    {
+      href: "/bevakningar",
+      icon: "bell",
+      label: t("watches"),
+      value: counts.watches != null ? String(counts.watches) : undefined,
+      tour: "watches-row",
+    },
+    ...(communityV2
+      ? [
+          {
+            href: "/meddelanden",
+            icon: "mail" as const,
+            label: t("messagesRow"),
+            value: counts.unread ? t("messagesNew", { count: counts.unread }) : undefined,
+            dot: !!counts.unread,
+          },
+        ]
+      : []),
+    {
+      href: "/mer/utmarkelser",
+      icon: "medal",
+      label: t("badgesRow"),
+      value: counts.badges != null ? `${counts.badges}/${totalBadges}` : undefined,
+    },
+    // Samma spak som sidhuvudets knapp (lib/news-feed-gate.ts): dold tills flödet släpps.
+    ...(newsFeedPublic()
+      ? [{ href: "/nyheter", icon: "news" as const, label: t("newsRow"), unseen: "news" as const }]
+      : []),
+    // Giveawayn — raden finns bara medan den PÅGÅR.
+    ...(!HIDDEN_FEATURES.giveaway && giveawayPhase(giveawayConfig(), new Date()) === "open"
+      ? [{ href: "/giveaway", icon: "gift" as const, label: t("giveawayRow") }]
+      : []),
+    // Engångserbjudande: uttagen belöning ⇒ raden försvinner (ägarbeslut).
+    ...(!invite?.earned
+      ? [
+          {
+            href: "/mer/bjud-in",
+            icon: "gift" as const,
+            label: t("inviteRowTitle", { count: invite?.required ?? 3 }),
+            sub: t("inviteRowSub"),
+            value: invite ? t("inviteRowValue", { count: invite.progress, required: invite.required }) : undefined,
+          },
+        ]
+      : []),
+    ...(tour ? [{ href: "/produkter?guide=1", icon: "compass" as const, label: t("tourAgain") }] : []),
+    { href: "/installningar", icon: "sliders", label: t("settings") },
+    ...(isAdmin ? [{ href: "/admin", icon: "panel" as const, label: t("admin") }] : []),
+  ];
+  const proRow: MerRowData = isPro
+    ? { href: "/priser", icon: "crown", label: t("subscription"), sub: t("manageBody") }
+    : {
+        href: "/priser",
+        icon: "crown",
+        label: t("upgrade"),
+        sub: t("upgradeSub", { grades: premiumMonthlyLimit() }),
+        value: t("proPrice"),
+      };
+  const tail: MerRowData[] = [
+    { href: "/om", icon: "info", label: t("aboutRow") },
+    { href: "/kontakt", icon: "chat", label: t("contactRow") },
+  ];
+  return (
+    <div className="mt-4 flex flex-col">
+      {rows.map((r) => (
+        <MerRow key={r.href} row={r} />
+      ))}
+      {isPro ? (
+        <MerRow row={proRow} />
+      ) : (
+        <ProUpsellRow source="mer-row">
+          <MerRow row={proRow} asDiv />
+        </ProUpsellRow>
+      )}
+      {tail.map((r) => (
+        <MerRow key={r.href} row={r} />
+      ))}
+    </div>
+  );
 }
 
 export default async function MerPage() {
-  // Cookien, inte auth() — se lib/session-lite.ts och CardStats ovan.
+  // Cookien, inte auth() — se lib/session-lite.ts och QuotaTiles ovan.
   const session = await readSessionLite();
   const t = await getTranslations("More");
-  // Gäst: ingen inloggningsvägg. Språk, om oss, villkor och Discord finns även
-  // utan konto — inloggningen är en av raderna, inte hela sidan (QA 2026-09-05).
+  // Gäst: ingen inloggningsvägg — samma sida med gästens innehåll.
   if (!session) return <GuestMore />;
   const role = session.role as Role;
   const isAdmin = hasRole(role, "MODERATOR");
   // Pro-märket ritas ur cookien (≤ 30 min gammalt) — en etikett, ingen behörighet.
-  const isPremium = session.isPro;
+  const isPro = session.isPro;
   const userId = session.id;
-
-  // Meddelanden (community v2) — grindat tills ägaren testat, se lib/community-v2-gate.ts.
-  // Läser bara headers + roll, ingen DB.
-  const [communityV2, tA, tNav] = await Promise.all([
-    communityV2Request(role),
-    getTranslations("Achievements"),
-    getTranslations("Nav"),
-  ]);
-
+  const [communityV2, locale] = await Promise.all([communityV2Request(role), getLocale()]);
   const name = session.name ?? t("defaultName");
-  const messagesLink: MenuLink = { href: "/meddelanden", label: tNav("messages"), icon: IconMail };
-
-  // ⛔ BEVAKNINGAR OCH MÄRKEN BÄR INGET TAL HÄR (ägarbeslut 2026-09-09): talen
-  // står redan på kontokortet ovan, och samma siffra två gånger på en skärm gör
-  // ingen av dem trovärdig. Kortet visar TILLSTÅNDET, listan är VÄGEN dit.
-  const activity: MenuLink[] = [
-    { href: "/bevakningar", label: t("watches"), icon: IconBell, tour: "watches-row" },
-    { href: "/mer/utmarkelser", label: tA("title"), icon: IconMedal },
-    // Nyheter och evenemang: knappen satt i sidhuvudet, som Utforska inte längre har på
-    // telefon (ägarbeslut 2026-11-27) — raden är vägen dit. Samma spak som knappen
-    // (lib/news-feed-gate.ts): dold tills ägaren släpper flödet.
-    ...(newsFeedPublic() ? [{ href: "/nyheter", label: t("newsRow"), icon: IconNews, unseen: "news" as const }] : []),
-    // Giveawayn (lib/giveaway.ts) — raden finns bara medan den PÅGÅR (dold före starten).
-    ...(!HIDDEN_FEATURES.giveaway && giveawayPhase(giveawayConfig(), new Date()) === "open"
-      ? [{ href: "/giveaway", label: t("giveawayRow"), icon: IconGift }]
-      : []),
-  ];
-
-  const tools: MenuLink[] = [
-    { href: "/gradera", label: t("grading"), icon: IconShield },
-    { href: "/installningar", label: t("settings"), icon: IconSliders },
-    ...(isAdmin ? [{ href: "/admin", label: t("admin"), icon: IconPanel }] : []),
-    // Startar om appens guidade tur (lib/app-tour.ts) — bara där turen är öppen.
-    ...(previewAllowedFor("APP_TOUR", { role: session.role, email: session.email })
-      ? [{ href: "/produkter?guide=1", label: t("tourAgain"), icon: IconInfo }]
-      : []),
-  ];
+  const month = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date());
+  const tour = previewAllowedFor("APP_TOUR", { role: session.role, email: session.email });
+  const listProps = { userId, t, isPro, isAdmin, communityV2, tour };
 
   return (
-    // GUMMIBAND — PROV på den här fliken (ägaren 2026-11-25). `data-native-bounce`
-    // gör <main> till sidans egen scrollyta (regeln i globals.css) så telefonens
-    // INBYGGDA studs sköter rörelsen. `data-drag-surface`: studsvakten i
-    // pwa-register.tsx hade annars blockerat draget nedåt i toppen.
-    <div data-native-bounce data-drag-surface className="mx-auto max-w-md space-y-[26px]">
-      {/* Kontokortet ÄR sidans rubrik — "Mer / Hantera ditt konto och dina
-          inställningar" sa inget som raderna under inte redan säger, och en
-          rubrik som heter samma sak som fliken man just tryckte på är brus. */}
-      <FoilPanel href="/installningar" foil={isPremium}>
-        <span className="flex items-start justify-between">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-            {t("cardRole")}
-          </span>
-          <span className="rounded-full border border-ink/20 px-2.5 py-[3px] text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">
-            {isPremium ? t("planChipPro") : t("planChipFree")}
-          </span>
-        </span>
-        <span className="mt-[26px] block truncate font-display text-[27px] font-bold leading-8 tracking-[-0.03em] text-ink">
-          {name}
-        </span>
-        <Suspense
-          fallback={<CardStatsFallback labels={[t("statWatching"), t("statBadges"), t("statScans")]} />}
-        >
-          <CardStats userId={userId} />
-        </Suspense>
-      </FoilPanel>
-
-      <Section title={t("sectionActivity")}>
-        {activity.map((l) => (
-          <MenuRow key={l.href} link={l} />
-        ))}
-        {communityV2 && (
-          <Suspense fallback={<MenuRow link={messagesLink} />}>
-            <MessagesRow link={messagesLink} userId={userId} />
+    // GUMMIBAND (ägaren 2026-11-25): `data-native-bounce` gör <main> till sidans egen
+    // scrollyta så telefonens inbyggda studs sköter rörelsen; `data-drag-surface` släpper
+    // draget nedåt i toppen förbi studsvakten i pwa-register.tsx.
+    <div data-native-bounce data-drag-surface className="mx-auto max-w-md pb-2">
+      <MerHead
+        href="/installningar"
+        avatar={
+          <Suspense fallback={<MerAvatar name={name} />}>
+            <HeadAvatar userId={userId} name={name} />
           </Suspense>
-        )}
-      </Section>
+        }
+        name={name}
+        chip={<PlanChip label={isPro ? t("planChipPro") : t("planChipFree")} pro={isPro} />}
+        sub={
+          <Suspense fallback={t("headSubFallback")}>
+            <MemberSince userId={userId} />
+          </Suspense>
+        }
+      />
 
-      <Section title={t("sectionTools")}>
-        {tools.map((l) => (
-          <MenuRow key={l.href} link={l} />
-        ))}
-      </Section>
+      <MerLabel className="mt-6">{t("quotaTitle", { month })}</MerLabel>
+      <Suspense fallback={<QuotaRow tiles={quotaFallback(t)} />}>
+        <QuotaTiles userId={userId} />
+      </Suspense>
+      {!isPro && (
+        <ProUpsellButton source="mer-quota" label={t("upsellButton", { price: t("proPrice") })} />
+      )}
 
-      {/* Pro står NEDANFÖR menyn med flit: sidan börjar med ditt konto, inte med
-          ett erbjudande. Turkos används bara här. */}
-      <Section title={t("sectionPro")}>
-        <Link
-          href="/priser"
-          className="flex items-center gap-3.5 border-b border-surface-border px-4 py-3.5 transition-colors last:border-b-0 hover:bg-surface-overlay/60 active:bg-surface-overlay"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold tracking-[-0.005em] text-holo-cyan">
-              {isPremium ? t("subscription") : t("upgrade")}
-            </span>
-            <span className="mt-0.5 block text-[13px] leading-[18px] text-ink-faint">
-              {isPremium ? t("manageBody") : t("proBody")}
-            </span>
-          </span>
-          {!isPremium && (
-            <span className="whitespace-nowrap text-[13px] text-ink-faint">{t("proPrice")}</span>
-          )}
-          <IconChevronRight size={18} className="shrink-0 text-holo-cyan" />
-        </Link>
-        <Suspense fallback={null}>
-          <InviteRow userId={userId} label={t("inviteRow")} />
-        </Suspense>
-      </Section>
+      <Suspense fallback={<MerList {...listProps} counts={{}} />}>
+        <MerListLoaded {...listProps} />
+      </Suspense>
 
-      <FollowTiles title={t("followTitle")} />
-
+      <FollowPills title={t("followTitle")} />
       <LogoutButton />
     </div>
   );

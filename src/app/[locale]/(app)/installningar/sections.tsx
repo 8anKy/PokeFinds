@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/navigation";
 import { signOut } from "next-auth/react";
-import { dateLocaleTag } from "@/lib/format";
 import { setAuthHint } from "@/lib/auth-hint";
 import { alertCopyKey } from "@/lib/alert-copy";
 import { apiFetch } from "@/lib/client-api";
@@ -601,53 +600,6 @@ export function ConnectionsSection({ user }: { user: SettingsUser }) {
         )}
       </SettingsSection>
     </div>
-  );
-}
-
-// ------------------------------------------------------------------ Plan
-
-export function PlanRow({ user }: { user: SettingsUser }) {
-  const t = useTranslations("Settings");
-  const locale = useLocale();
-  const router = useRouter();
-  const pricePaused = priceAlertsPausedClient();
-
-  return (
-    <SettingsSection
-      title={t("planTitle")}
-      footer={t(alertCopyKey(user.isPro ? "planProDesc" : "planFreeDesc", pricePaused))}
-    >
-      {/* Gratisperioden visas med SLUTDATUM. Utan datumet upptäcker användaren att
-          perioden tagit slut genom att larmen tystnar — vilket läser som ett fel i
-          appen, inte som ett utgånget erbjudande. */}
-      {user.isPro && !user.bonusProUntil ? (
-        <SettingsRow label={t("proBadge")} value={t("planTitle")} />
-      ) : (
-        <button
-          type="button"
-          onClick={() => openPaywallOrNavigate(router, { source: "settings" })}
-          className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-surface-overlay/60 active:bg-surface-overlay"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold tracking-[-0.005em] text-holo-cyan">
-              {user.bonusProUntil ? t("continueProCta") : t("upgradeCta")}
-            </span>
-            <span className="mt-0.5 block text-[12.5px] leading-[17px] text-ink-faint">
-              {user.bonusProUntil
-                ? t("freeUntil", {
-                    date: new Date(user.bonusProUntil).toLocaleDateString(dateLocaleTag(locale), {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    }),
-                  })
-                : t("freeBadge")}
-            </span>
-          </span>
-          <span className="shrink-0 text-[13px] text-ink-faint">{t("planPrice")}</span>
-        </button>
-      )}
-    </SettingsSection>
   );
 }
 

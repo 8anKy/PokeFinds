@@ -19,10 +19,9 @@ export function LogoutButton() {
         setAuthHint(false);
         router.replace("/produkter");
       }}
-      // Fristående, dämpad knapp längst ned (2026-09-09): sidan är nu sektionerad
-      // och en röd rad inne i ett kort läste som en meny­post man kunde råka
-      // trycka på. Ingen ikon — knappen står ensam och behöver ingen.
-      className="flex h-12 w-full items-center justify-center rounded-[14px] border border-surface-border text-sm font-medium text-ink-muted transition-colors hover:bg-surface-overlay/60 hover:text-ink active:bg-surface-overlay"
+      // M-E (2026-12-02): en grå textknapp längst ned, ingen ram — den står ensam
+      // under Följ Scoutr och ska inte läsa som en menyrad man råkar trycka på.
+      className="mt-3.5 flex h-[52px] w-full items-center justify-center text-[15px] font-medium text-ink-muted transition-colors hover:text-ink active:text-ink"
     >
       {t("logout")}
     </button>

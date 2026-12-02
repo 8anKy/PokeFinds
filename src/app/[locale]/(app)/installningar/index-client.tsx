@@ -1,44 +1,42 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
-import { IconSearch } from "@/components/ui/icons";
+import { useMemo, useState, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Link, useRouter } from "@/i18n/navigation";
+import { IconChevronRight, IconSearch } from "@/components/ui/icons";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { RestockPausedBanner } from "@/components/features/restock-paused-banner";
+import { dateLocaleTag } from "@/lib/format";
+import { openPaywallOrNavigate } from "@/lib/paywall";
+import { cn } from "@/lib/utils";
 import type { SettingsUser } from "./settings-user";
-import { SettingsLinkRow, SettingsSection } from "./settings-ui";
-import { PlanRow } from "./sections";
 
 /**
- * Inställningarnas REGISTER (2026-09-09, ägarens val av riktning B).
- *
- * Förut låg arton reglage staplade på en enda sida. Nu säger första skärmen vad
- * som är PÅ — resten bor på fem undersidor i samma grupperade form.
+ * Inställningarnas REGISTER i nya utseendet (canvasen, godkänt 2026-12-02): en sökruta
+ * som glaspiller, sedan platta rader (rubrik + vad som är PÅ, pil) med hårlinje under,
+ * språket som egen rad och planen under rubriken "Plan".
  *
  * ⛔ SAMMANFATTNINGARNA RÄKNAS UR SAMMA DATA SOM UNDERSIDAN VISAR. En handskriven
- * text ("E-post och veckobrev på") hade blivit fel den dag en spak byter default
- * eller döljs, och en rad som ljuger om sitt eget innehåll är värre än ingen rad.
+ * text hade blivit fel den dag en spak byter default eller döljs.
  *
- * ⛔ SÖKET ÄR HELA POÄNGEN med uppdelningen: den som delar upp en lång sida i fem
- * måste ge tillbaka ett sätt att hitta utan att gissa vilken av de fem. Träffarna
- * är de ENSKILDA inställningarna, inte sidorna — man söker på "veckobrev", inte
- * på "notiser".
+ * ⛔ SÖKET ÄR HELA POÄNGEN med uppdelningen: träffarna är de ENSKILDA inställningarna,
+ * inte sidorna — man söker på "veckobrev", inte på "notiser".
  */
 export function SettingsIndex({ user }: { user: SettingsUser }) {
   const t = useTranslations("Settings");
   const [query, setQuery] = useState("");
 
   /** Slår ihop det som är påslaget till en rad; inget påslaget → ett ord. */
-  const join = (parts: string[]) => (parts.length ? parts.join(" · ") : t("summaryNone"));
+  const join = (parts: string[]) => (parts.length ? parts.join(", ") : t("summaryNone"));
 
   const notif = user.notificationSettings;
   const notifSummary = join(
     [
-      notif.email && t("notifEmail"),
-      notif.news && t("notifNews"),
-      user.isPro && notif.allRestocks && t("notifAll"),
       notif.push && t("notifPush"),
+      notif.email && t("notifEmail"),
+      user.isPro && notif.allRestocks && t("notifAll"),
       notif.push && notif.portfolioPush && t("notifPortfolioPush"),
+      notif.news && t("notifNews"),
     ].filter((s): s is string => typeof s === "string")
   );
 
@@ -102,58 +100,111 @@ export function SettingsIndex({ user }: { user: SettingsUser }) {
   }, [q]);
 
   return (
-    <div className="space-y-[26px]">
+    <div>
       <RestockPausedBanner />
 
-      <label className="flex h-11 items-center gap-2.5 rounded-full border border-surface-border bg-surface-overlay px-3.5">
-        <IconSearch size={18} className="shrink-0 text-ink-faint" />
+      <label className="flex h-[50px] items-center gap-2.5 rounded-full border border-white/[0.12] bg-[rgba(30,30,34,0.72)] px-4">
+        <IconSearch size={20} className="shrink-0 text-ink-muted" />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("searchPlaceholder")}
           aria-label={t("searchPlaceholder")}
-          className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-faint"
+          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-faint"
         />
       </label>
 
       {q ? (
         hits.length > 0 ? (
-          <SettingsSection>
+          <div className="mt-2 flex flex-col">
             {hits.map((hit) => (
-              <SettingsLinkRow
-                key={`${hit.href}-${hit.term}`}
-                href={hit.href}
-                label={hit.term}
-                hint={hit.page}
-              />
+              <IndexRow key={`${hit.href}-${hit.term}`} href={hit.href} label={hit.term} sub={hit.page} />
             ))}
-          </SettingsSection>
+          </div>
         ) : (
-          <p className="px-1.5 text-[13px] text-ink-faint">{t("searchEmpty", { query: query.trim() })}</p>
+          <p className="mt-4 text-[13px] text-ink-faint">{t("searchEmpty", { query: query.trim() })}</p>
         )
       ) : (
         <>
-          <SettingsSection>
+          <div className="mt-2 flex flex-col">
             {pages.map((p) => (
-              <SettingsLinkRow key={p.href} href={p.href} label={p.label} hint={p.summary} />
+              <IndexRow key={p.href} href={p.href} label={p.label} sub={p.summary} />
             ))}
-          </SettingsSection>
-
-          {/* Två val som INTE förtjänar en egen sida: språket byts på plats, och
-              planen är en rad som öppnar paywall-arket. */}
-          <SettingsSection>
-            <div className="flex items-center justify-between border-b border-surface-border px-4 py-3 last:border-b-0">
-              <span className="text-[15px] font-medium tracking-[-0.005em] text-ink">
-                {t("languageTitle")}
-              </span>
+            {/* Språket byts på plats — det förtjänar ingen egen sida. */}
+            <div className="flex min-h-[68px] items-center gap-3 border-b border-surface-border">
+              <span className="flex-1 text-base font-semibold text-ink">{t("languageTitle")}</span>
               <LocaleSwitcher />
             </div>
-          </SettingsSection>
+          </div>
 
-          <PlanRow user={user} />
+          <div className="mt-[26px] text-[13px] text-ink-muted">{t("planTitle")}</div>
+          <PlanIndexRow user={user} />
         </>
       )}
     </div>
+  );
+}
+
+const ROW = "flex min-h-[68px] w-full items-center gap-3 border-b border-surface-border text-left";
+
+function RowBody({ label, sub, value }: { label: string; sub?: ReactNode; value?: string }) {
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span className="text-base font-semibold text-ink">{label}</span>
+        {sub && <span className="truncate text-[13px] text-ink-muted">{sub}</span>}
+      </span>
+      {value && <span className="shrink-0 text-sm text-[#d4d4d8]">{value}</span>}
+      <IconChevronRight size={18} className="shrink-0 text-ink-muted" />
+    </>
+  );
+}
+
+function IndexRow({ href, label, sub }: { href: string; label: string; sub?: string }) {
+  return (
+    <Link href={href} className={cn(ROW, "transition-colors active:bg-white/[0.04]")}>
+      <RowBody label={label} sub={sub} />
+    </Link>
+  );
+}
+
+/**
+ * Planraden. Pro: "Pro · Hantera din prenumeration". Gratis: "Uppgradera till Pro" ⇒
+ * paywall-arket. Gratisperioden (inbjudningsbonusen) visas med SLUTDATUM — utan det
+ * upptäcker man att den tagit slut genom att larmen tystnar.
+ */
+function PlanIndexRow({ user }: { user: SettingsUser }) {
+  const t = useTranslations("Settings");
+  const locale = useLocale();
+  const router = useRouter();
+  if (user.isPro && !user.bonusProUntil) {
+    return (
+      <Link href="/priser" className={cn(ROW, "transition-colors active:bg-white/[0.04]")}>
+        <RowBody label={t("proBadge")} sub={t("planManage")} />
+      </Link>
+    );
+  }
+  const sub = user.bonusProUntil
+    ? t("freeUntil", {
+        date: new Date(user.bonusProUntil).toLocaleDateString(dateLocaleTag(locale), {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        }),
+      })
+    : t("planUpgradeSub");
+  return (
+    <button
+      type="button"
+      onClick={() => openPaywallOrNavigate(router, { source: "settings" })}
+      className={cn(ROW, "transition-colors active:bg-white/[0.04]")}
+    >
+      <RowBody
+        label={user.bonusProUntil ? t("continueProCta") : t("upgradeCta")}
+        sub={sub}
+        value={t("planPrice")}
+      />
+    </button>
   );
 }
