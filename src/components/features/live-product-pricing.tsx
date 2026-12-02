@@ -23,7 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OfferClickButton } from "@/components/features/offer-click-button";
 import { RetailerLogo } from "@/components/features/retailer-logo";
-import { IconStore, IconChevronDown } from "@/components/ui/icons";
+import { IconStore, IconChevronDown, IconGift } from "@/components/ui/icons";
 import { hapticTick } from "@/lib/haptics";
 import { isCardmarketJpSearchUrl, isDirectOfferUrl } from "@/lib/marketplace-urls";
 import { headlineCandidates, lowestOfferSource, shownStockStatus } from "@/lib/offer-source";
@@ -49,6 +49,12 @@ const OFFER_BUTTON_SKIN = [
   "[&_button]:h-10 [&_button]:rounded-full [&_button]:border-white/[0.12] [&_button]:bg-white/[0.08]",
   "[&_button]:px-3.5 [&_button]:text-sm [&_button]:font-semibold [&_button]:text-ink",
   "[&_button:hover]:border-white/[0.12] [&_button:hover]:bg-white/[0.12]",
+].join(" ");
+/** Annonskortets knapp: vit och fylld, så kortet har en tydlig väg till butiken. */
+const AD_BUTTON_SKIN = [
+  "[&_button]:h-11 [&_button]:rounded-full [&_button]:border-transparent [&_button]:bg-ink",
+  "[&_button]:px-5 [&_button]:text-[15px] [&_button]:font-semibold [&_button]:text-surface",
+  "[&_button:hover]:border-transparent [&_button:hover]:bg-ink/90",
 ].join(" ");
 /** Butiksraden på telefon: hårlinje och 18 px hörn, ingen skugga. */
 const STORE_CARD = "flex items-center justify-between gap-3 rounded-[18px] border border-surface-border p-3";
@@ -625,34 +631,49 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
           <div className="mt-3">
             {sponsoredOffer && (
               <div className="mb-4">
-                <div className={STORE_CARD}>
-                  <div className="flex min-w-0 items-center gap-3">
+                {/* ANNONSKORTET: eget kort med svag turkos ton, större logga och pris,
+                    förmånen som en egen rad och en vit knapp — skiljer sig från listan
+                    utan att låna dess "Lägst"-märke. */}
+                <div className="rounded-[20px] border border-holo-cyan/25 bg-gradient-to-br from-holo-cyan/[0.09] via-holo-cyan/[0.03] to-transparent p-3.5">
+                  <div className="flex items-center gap-3">
                     <RetailerLogo
                       name={sponsoredOffer.retailer.name}
                       logoUrl={sponsoredOffer.retailer.logoUrl}
+                      size={52}
                     />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
-                        <span className="truncate">{sponsoredOffer.retailer.name}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[15px] font-semibold leading-5">{sponsoredOffer.retailer.name}</span>
                         {/* MÄRKNINGEN. Marknadsföringslagens reklamidentifiering och vårt
                             eget löfte kräver att den syns direkt vid raden — aldrig bara
                             i en fotnot, aldrig bortmixad i en hovertext. */}
-                        <span className="rounded-md bg-ink/[0.08] px-1.5 py-px text-[10px] font-bold uppercase tracking-[0.06em] text-ink-muted">
+                        <span className="shrink-0 rounded-full border border-white/[0.14] px-2 py-px text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
                           {t("sponsoredTag")}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span data-price className="font-bold tabular-nums">
+                      <div className="mt-1 flex items-center gap-2.5">
+                        <span data-price className="text-xl font-bold tabular-nums tracking-[-0.01em]">
                           {sponsoredOffer.price != null ? formatPrice(sponsoredOffer.price) : "–"}
                         </span>
                         <OfferStockBadge offer={sponsoredOffer} />
                       </div>
-                      {sponsoredOffer.retailer.name === CARD_SHOP_SWEDEN && (
-                        <p className="mt-1 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
-                      )}
+                    </div>
+                    <div className={cn("hidden shrink-0 sm:block", AD_BUTTON_SKIN)}>
+                      <OfferClickButton
+                        slug={slug}
+                        offerId={sponsoredOffer.id}
+                        fallbackUrl={sponsoredOffer.url}
+                        label={offerLabel(sponsoredOffer.url)}
+                      />
                     </div>
                   </div>
-                  <div className={cn("shrink-0", OFFER_BUTTON_SKIN)}>
+                  {sponsoredOffer.retailer.name === CARD_SHOP_SWEDEN && (
+                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-holo-cyan/[0.08] px-3 py-2 text-[13px] leading-[18px] text-ink/90">
+                      <IconGift size={16} className="shrink-0 text-holo-cyan" />
+                      <span>{t("cardshopProOffer")}</span>
+                    </div>
+                  )}
+                  <div className={cn("mt-3 sm:hidden [&_button]:w-full", AD_BUTTON_SKIN)}>
                     <OfferClickButton
                       slug={slug}
                       offerId={sponsoredOffer.id}
@@ -665,7 +686,7 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                     löftet i villkor §8 bärs av TAGGEN + det avskilda läget — en brödtext
                     som förklarar vår egen policy tillför inget för läsaren och väcker
                     hellre tvivlet den skulle stilla. Ägarbeslut 2026-09-08. */}
-                <div className="mt-3 h-px bg-surface-border" />
+                <div className="mt-4 h-px bg-surface-border" />
               </div>
             )}
             {directOffers.length > 0 && (
