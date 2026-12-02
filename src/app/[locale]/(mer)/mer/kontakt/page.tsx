@@ -32,7 +32,7 @@ export default async function MerContactPage() {
     { href: bug, icon: "help", label: t("contactBug"), sub: t("contactBugSub"), external: true },
   ];
   return (
-    <SwipeBack fallback="/mer" coverViewport>
+    <SwipeBack fallback="/mer" coverViewport restLayer={false}>
       <div className="mx-auto max-w-md px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
         <SubpageHeader title={t("contactTitle")} fallback="/mer" />
         <p className="text-[15px] leading-[1.5] text-[#d4d4d8]">{t("contactIntro")}</p>

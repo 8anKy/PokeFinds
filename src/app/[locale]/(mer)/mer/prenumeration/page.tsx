@@ -64,7 +64,7 @@ export default async function MerPlanPage() {
   const included = [t("inclScan"), t("inclGrades", { count: premiumMonthlyLimit() }), t("inclRestock"), t("inclPrices")];
 
   return (
-    <SwipeBack fallback="/mer" coverViewport>
+    <SwipeBack fallback="/mer" coverViewport restLayer={false}>
       <div className="mx-auto max-w-md px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
         <SubpageHeader title={t("planTitle")} fallback="/mer" />
         <PlanCard
