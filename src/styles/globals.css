@@ -729,11 +729,21 @@ html[data-auth] .header-auth-placeholder {
     overflow-y: auto;
     overscroll-behavior-y: contain;
     padding-top: env(safe-area-inset-top);
-    padding-bottom: var(--bottom-tabs-space);
   }
-  /* En pixel för mycket: en yta som inte går att rulla studsar inte heller. */
+  /* AppShells skal är en flex-RAD (sidomeny + spalt): med fast höjd sträcks spalten till exakt
+   * skärmens höjd och sidan rinner över den — då hamnar <main>:s luft MITT i sidan. Låt spalten
+   * växa med innehållet. (Utforskas och Samlingens skal är flex-kolumner och berörs inte.) */
+  html[data-ios-bounce-fix][data-tab-root] [data-route-swipe-shell]:not(.flex-col) {
+    align-items: flex-start;
+  }
+  /* Luften under menyraden bor i <main>, INTE som padding-bottom på rullytan: iOS WebKit
+   * räknar inte en rullytas nedre padding (flex) — Logga ut och Följ-knapparna hamnade
+   * under menyraden (ägaren 2026-12-02). Sidfoten är dold på telefon, så main är sist.
+   * En pixel för mycket: en yta som inte går att rulla studsar inte heller. */
   html[data-ios-bounce-fix][data-tab-root] [data-route-swipe-shell] main {
-    min-height: calc(100dvh - env(safe-area-inset-top) - var(--bottom-tabs-space) + 1px);
+    box-sizing: border-box;
+    padding-bottom: calc(var(--bottom-tabs-space) + 1rem);
+    min-height: calc(100dvh - env(safe-area-inset-top) + 1px);
   }
 }
 
