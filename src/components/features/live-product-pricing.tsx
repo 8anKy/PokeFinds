@@ -406,6 +406,79 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
   const { offers, affiliateIds, removeOffer } = useLivePricing();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  /** Höljet runt de extra butikerna i telefonens lista. */
+  const extraRef = useRef<HTMLDivElement>(null);
+  const foldingRef = useRef(false);
+
+  /**
+   * "VISA FÄRRE" VIKER IHOP LISTAN (ägaren 2026-12-02 valde "Fold up smoothly" efter två förkastade
+   * varianter: ett hopp ned till Liknande produkter + lång rullning tillbaka, och ett tvärt klipp utan rörelse).
+   * De extra butikerna tonar ut medan höljet krymper på 0,4 s i arkens kurva. Står de första butikerna kvar på
+   * skärmen glider knappen upp under dem; har man rullat förbi dem står knappen still och butikerna glider ned
+   * ovanifrån. Det som ligger ovanför skärmen tas bort först, osynligt (rulläget följer med), så rörelsen
+   * aldrig blir längre än en skärm. Bred skärm (tabellen) och minskad rörelse: klippet med knappen kvar.
+   */
+  const foldStores = (button: HTMLElement) => {
+    if (foldingRef.current) return;
+    const wrap = extraRef.current;
+    const inner = wrap?.firstElementChild as HTMLElement | null;
+    let scroller: HTMLElement | null = button.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
+      scroller = scroller.parentElement;
+    }
+    const getScroll = () => (scroller ? scroller.scrollTop : window.scrollY);
+    const setScroll = (y: number) => (scroller ? (scroller.scrollTop = y) : window.scrollTo(0, y));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!wrap || !inner || wrap.offsetParent === null || reduce) {
+      const before = button.getBoundingClientRect().top;
+      flushSync(() => setExpanded(false));
+      setScroll(getScroll() + button.getBoundingClientRect().top - before);
+      return;
+    }
+    foldingRef.current = true;
+    const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+    const viewBottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+    const r = wrap.getBoundingClientRect();
+    const visTop = Math.max(r.top, viewTop);
+    const removed = visTop - r.top;
+    // Det som ligger under skärmen klipps bort direkt (osynligt) — rörelsen blir aldrig längre än en skärm.
+    const visible = Math.max(0, Math.min(r.bottom, viewBottom) - visTop);
+    const far = removed > 0;
+    const anchorEl = scroller ?? document.documentElement;
+    const prevAnchor = anchorEl.style.overflowAnchor;
+    anchorEl.style.overflowAnchor = "none";
+    wrap.style.overflow = "hidden";
+    wrap.style.height = `${visible}px`;
+    if (far) {
+      // Bara den synliga delen kvar: innehållet ankras i nederkant och rulläget flyttas lika mycket.
+      wrap.style.display = "flex";
+      wrap.style.flexDirection = "column";
+      wrap.style.justifyContent = "flex-end";
+      inner.style.flexShrink = "0";
+      setScroll(getScroll() - removed);
+    }
+    inner.style.transition = "opacity 0.25s ease-out";
+    inner.style.opacity = "0";
+    const s0 = getScroll();
+    const start = performance.now();
+    const DURATION = 400;
+    // Nära kurvan cubic-bezier(.22,1,.36,1) som arken glider i.
+    const ease = (t: number) => 1 - Math.pow(1 - t, 4);
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / DURATION);
+      const e = ease(p);
+      wrap.style.height = `${visible * (1 - e)}px`;
+      if (far) setScroll(s0 - visible * e);
+      if (p < 1) {
+        requestAnimationFrame(step);
+        return;
+      }
+      flushSync(() => setExpanded(false));
+      anchorEl.style.overflowAnchor = prevAnchor;
+      foldingRef.current = false;
+    };
+    requestAnimationFrame(step);
+  };
   // Admin-status: produktsidan ISR-cachas → ingen server-`auth()`. Hämtar bara
   // sessionen on-demand om fo_auth-cookien finns (= inloggad), så utloggade
   // besökare aldrig anropar /api/auth/session. "Ta bort" visas bara för admins.
@@ -476,6 +549,51 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
   // rangordningen. Sorterar man in raden i listan i stället måste båda legaltexterna
   // skrivas om i BÅDA språken först. Se lib/sponsored-offer.ts.
   const sponsoredOffer = pickSponsoredOffer(directOffers);
+
+  /** En butiksrad i telefonens lista. */
+  const renderMobileRow = (offer: LiveOffer, i: number) => (
+      <div
+        key={offer.id}
+        style={i >= VISIBLE_OFFERS ? revealStyle(i - VISIBLE_OFFERS) : undefined}
+        className={cn(STORE_CARD, i >= VISIBLE_OFFERS && REVEAL_CLASS)}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <RetailerLogo name={offer.retailer.name} logoUrl={offer.retailer.logoUrl} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
+              <span className="truncate">{offer.retailer.name}</span>
+              {offer.id === bestOfferId && <span className={LOWEST_TAG}>{t("lowestTag")}</span>}
+              {affiliateIds.has(offer.retailerId) && <Badge>{t("adLink")}</Badge>}
+            </div>
+            <div className="mt-1 flex items-center gap-2">
+              <span data-price className="font-bold tabular-nums">
+                {offer.price != null ? formatPrice(offer.price) : "–"}
+              </span>
+              <OfferStockBadge offer={offer} />
+            </div>
+            {offer.retailer.name === CARD_SHOP_SWEDEN && (
+              <p className="mt-1 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <span className={OFFER_BUTTON_SKIN}>
+            <OfferClickButton slug={slug} offerId={offer.id} fallbackUrl={offer.url} label={offerLabel(offer.url)} />
+          </span>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => deleteOffer(offer.id)}
+              disabled={deletingId === offer.id}
+              className="rounded-md border border-fall/40 px-2 py-1 text-xs font-medium text-fall transition-colors hover:bg-fall/10 disabled:opacity-50"
+              title="Ta bort felmatchat erbjudande (admin)"
+            >
+              {deletingId === offer.id ? t("removingOffer") : t("removeOffer")}
+            </button>
+          )}
+        </div>
+      </div>
+  );
 
   return (
     <>
@@ -557,49 +675,15 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                     pris + lagerbricka, glaspillen "Till butik" till höger. Den
                     billigaste raden bär märket, inte en egen färgad ram (KV-E10). */}
                 <div className="space-y-2 sm:hidden">
-                  {shownOffers.map((offer, i) => (
-                    <div
-                      key={offer.id}
-                      style={i >= VISIBLE_OFFERS ? revealStyle(i - VISIBLE_OFFERS) : undefined}
-                      className={cn(STORE_CARD, i >= VISIBLE_OFFERS && REVEAL_CLASS)}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <RetailerLogo name={offer.retailer.name} logoUrl={offer.retailer.logoUrl} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
-                            <span className="truncate">{offer.retailer.name}</span>
-                            {offer.id === bestOfferId && <span className={LOWEST_TAG}>{t("lowestTag")}</span>}
-                            {affiliateIds.has(offer.retailerId) && <Badge>{t("adLink")}</Badge>}
-                          </div>
-                          <div className="mt-1 flex items-center gap-2">
-                            <span data-price className="font-bold tabular-nums">
-                              {offer.price != null ? formatPrice(offer.price) : "–"}
-                            </span>
-                            <OfferStockBadge offer={offer} />
-                          </div>
-                          {offer.retailer.name === CARD_SHOP_SWEDEN && (
-                            <p className="mt-1 text-xs text-ink-muted">{t("cardshopProOffer")}</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-2">
-                        <span className={OFFER_BUTTON_SKIN}>
-                          <OfferClickButton slug={slug} offerId={offer.id} fallbackUrl={offer.url} label={offerLabel(offer.url)} />
-                        </span>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => deleteOffer(offer.id)}
-                            disabled={deletingId === offer.id}
-                            className="rounded-md border border-fall/40 px-2 py-1 text-xs font-medium text-fall transition-colors hover:bg-fall/10 disabled:opacity-50"
-                            title="Ta bort felmatchat erbjudande (admin)"
-                          >
-                            {deletingId === offer.id ? t("removingOffer") : t("removeOffer")}
-                          </button>
-                        )}
+                  {directOffers.slice(0, VISIBLE_OFFERS).map(renderMobileRow)}
+                  {/* De extra butikerna i ett eget hölje: "Visa färre" viker ihop det (foldStores). */}
+                  {canExpand && expanded && (
+                    <div ref={extraRef} className="!mt-0">
+                      <div className="space-y-2 pt-2">
+                        {directOffers.slice(VISIBLE_OFFERS).map((offer, k) => renderMobileRow(offer, k + VISIBLE_OFFERS))}
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
 
                 {/* Desktop: tabell */}
@@ -677,22 +761,8 @@ export function LiveOffersTable({ slug, traderaSearch, pending = false }: LiveOf
                       // Haptik: gesten saknar egen kvittens på mobil — raderna tonar in
                       // först efter animationens första bildruta.
                       hapticTick();
-                      // "Visa färre": knappen står kvar under fingret och butikerna ligger direkt ovanför den
-                      // (ägaren 2026-12-02). Förut krympte listan, sidan hoppade ned till "Liknande
-                      // produkter" och rullade sedan lång väg tillbaka — det kändes inte bra. Nu flyttas
-                      // rulläget lika mycket som listan krympte, i samma bildruta: ingen rörelse alls.
-                      const button = e.currentTarget;
-                      const before = button.getBoundingClientRect().top;
-                      flushSync(() => setExpanded(!expanded));
-                      if (expanded) {
-                        const delta = button.getBoundingClientRect().top - before;
-                        let scroller: HTMLElement | null = button.parentElement;
-                        while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
-                          scroller = scroller.parentElement;
-                        }
-                        if (scroller) scroller.scrollTop += delta;
-                        else window.scrollBy(0, delta);
-                      }
+                      if (expanded) foldStores(e.currentTarget);
+                      else setExpanded(true);
                     }}
                     aria-expanded={expanded}
                     className={cn(GLASS_PILL, "mt-2 inline-flex h-12 w-full items-center justify-center gap-2 px-5 text-[15px] sm:mt-4 sm:w-auto")}
