@@ -122,16 +122,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // Headern som glider NER efter scroll: WKWebView lägger automatiskt på
         // top-contentInset för safe-area (default .automatic) OVANPÅ vår CSS
         // padding-top: env(safe-area-inset-top) → dubbel topp efter första scroll.
-        // .never = stäng av auto-inseten, vår CSS sköter notchen. Nollar även bounce.
+        // .never = stäng av auto-inseten, vår CSS sköter notchen.
         // CSS/JS kan INTE röra detta (native scrollView). Walka från windows.
         // ⛔ BARA DOKUMENTETS SCROLLVY (2026-11-26). Förut gick vi igenom ALLA
-        // UIScrollView — även WebKits inre scrollvyer (overflow-ytor i sidan), som
-        // sidor med `data-native-bounce` MEDVETET låter studsa. Studsen dog då varje
-        // gång appen kom tillbaka från bakgrunden. Stanna vid WKWebView.
+        // UIScrollView — även WebKits inre scrollvyer (overflow-ytor i sidan), och
+        // stängde av deras studs varje gång appen kom tillbaka från bakgrunden: första
+        // svepet efteråt studsade inte (ägaren 2026-12-02). Stanna vid WKWebView.
+        // ⛔ STUDSEN ÄR PÅ SEDAN 2026-12-02 (ägaren: "when you reach the top or bottom of
+        // a page it bounces a little"): telefonens egen gummibandsstuds på varje sida,
+        // även sidor som får plats på skärmen (alwaysBounceVertical). Aldrig i sidled.
         func killBounce(_ v: UIView) {
             if let web = v as? WKWebView {
                 let sv = web.scrollView
-                sv.contentInsetAdjustmentBehavior = .never; sv.bounces = false; sv.alwaysBounceVertical = false
+                sv.contentInsetAdjustmentBehavior = .never
+                sv.bounces = true; sv.alwaysBounceVertical = true; sv.alwaysBounceHorizontal = false
                 return
             }
             v.subviews.forEach(killBounce)

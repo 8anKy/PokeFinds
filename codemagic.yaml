@@ -74,6 +74,7 @@ workflows:
           # över mallens och verifiera högt att alla tre delar finns.
           cp native/ios/AppDelegate.swift ios/App/App/AppDelegate.swift
           grep -q killBounce ios/App/App/AppDelegate.swift
+          grep -q "sv.bounces = true" ios/App/App/AppDelegate.swift
           grep -q capacitorDidRegisterForRemoteNotifications ios/App/App/AppDelegate.swift
           grep -q openExternalUrl ios/App/App/AppDelegate.swift
           # Kamera (skanna kort): WKWebView DÖLJER navigator.mediaDevices.getUserMedia

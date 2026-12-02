@@ -41,13 +41,15 @@
     /* Klipp horisontellt spill (t.ex. -mx-4-kanter). `clip` (inte `hidden`) →
        gör INTE html till scroll-container → bryter inte position:fixed (bottom-tabs). */
     overflow-x: clip;
-    /* ⛔ MÅSTE STÅ PÅ html, INTE bara på body. `overscroll-behavior` propagerar
-       till viewporten BARA från rot-elementet — till skillnad från `overflow`,
-       som propagerar från body. Regeln låg bara på body, och uppmätt datorvärde
-       för html var därför `auto`: rubber-band-studsen var ALDRIG avstängd.
-       På iOS känns det exakt som att sidan går att scrolla fast den får plats
-       (rapporterat 2026-08-05). */
-    overscroll-behavior: none;
+    /* GUMMIBANDSSTUDSEN ÄR PÅ SEDAN 2026-12-02 (ägaren: "when you reach the top or
+       bottom of a page it bounces a little"): telefonens EGEN studs på dokumentet —
+       iPhone-skalet slår på den (native/ios/AppDelegate.swift, kräver appbygge),
+       Android visar sin stretch. Bara lodrätt: i sidled ska inget gummibanda.
+       ⛔ Regeln MÅSTE stå på html — `overscroll-behavior` propagerar till viewporten
+       bara från rot-elementet. ⛔ Lås inte skalet till skärmens höjd för att få en
+       studs (provet på Mer 11-25 gav svarta band över och under sidan). */
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
   }
   body {
     @apply bg-surface font-sans text-ink antialiased;
@@ -59,9 +61,8 @@
        går att scrolla precis så mycket, fast allt syns. Osynligt på desktop
        där env() är 0 — se app-shell.tsx och (marketing)/layout.tsx. */
     padding-top: env(safe-area-inset-top);
-    /* Ingen rubber-band-studs (app-känsla). Den verksamma regeln står på html
-       ovan; den här är kvar för barn som scrollar i egen container. */
-    overscroll-behavior: none;
+    /* Studsen styrs på html ovan; i sidled ingen. */
+    overscroll-behavior-x: none;
     /* App-känsla: ingen text-markering / iOS-"Copy"-callout. Formulärfält
        återställs nedan så man fortfarande kan redigera. */
     -webkit-user-select: none;
@@ -688,36 +689,6 @@ html[data-auth] .header-auth-placeholder {
 }
 .foil-panel--grey .foil-panel__spark {
   opacity: 0.26;
-}
-
-/* GUMMIBAND MED TELEFONENS EGEN STUDS — PROV på Mer-fliken (ägaren 2026-11-25).
- *
- * Dokumentets studs är avstängd i hela appen (html ovan + killBounce i iOS-
- * skalet) och går inte att slå på per sida utan nytt appbygge. Men en INRE
- * scrollyta studsar inbyggt på både iPhone och Android så länge den bär
- * `contain` (inte `none`). En sida som renderar `data-native-bounce` får därför
- * skalet låst till skärmens höjd och <main> som sin scrollyta: sidhuvudet och
- * flikraden står still, innehållet gummibandar med systemets egen fysik.
- *
- * ⛔ Ett JS-gummiband är PRÖVAT OCH FÖRKASTAT samma dag ("super laggy"): en
- * transform per touchmove hänger aldrig med fingret i en WebView.
- * ⛔ Höjden är SAMMA uttryck som skalets min-height (app-shell.tsx) — ändras
- * det ena måste det andra följa med, annars scrollar dokumentet också.
- * Bara under lg: desktop har sidomeny och ingen studs. Utan :has()-stöd
- * (iOS < 15.4) scrollar sidan i dokumentet som förut. */
-@media (max-width: 1023.98px) {
-  [data-route-swipe-shell]:has([data-native-bounce]) {
-    height: calc(100dvh - var(--bottom-tabs-space) - env(safe-area-inset-top));
-  }
-  [data-route-swipe-shell]:has([data-native-bounce]) main {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-  }
-  /* En pixel för mycket: en yta som inte går att scrolla studsar inte heller. */
-  [data-native-bounce] {
-    min-height: calc(100% + 1px);
-  }
 }
 
 @layer utilities {
