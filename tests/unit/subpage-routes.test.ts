@@ -5,7 +5,7 @@
  * Testet vaktar listan mot de sidor som faktiskt använder huvudet.
  */
 import { describe, expect, it } from "vitest";
-import { isSubpageRoute } from "@/lib/subpage-routes";
+import { hidesMobileSiteHeader, isSubpageRoute } from "@/lib/subpage-routes";
 
 describe("isSubpageRoute", () => {
   it("undersidor med SubpageHeader räknas", () => {
@@ -46,5 +46,26 @@ describe("isSubpageRoute", () => {
     expect(isSubpageRoute("/forum/t/")).toBe(false);
     expect(isSubpageRoute(null)).toBe(false);
     expect(isSubpageRoute("")).toBe(false);
+  });
+});
+
+describe("hidesMobileSiteHeader", () => {
+  it("Utforska och Community ritar sin egen överkant på mobil", () => {
+    for (const p of ["/produkter", "/produkter/", "/produkter?spel=one-piece", "/forum"]) {
+      expect(hidesMobileSiteHeader(p), p).toBe(true);
+    }
+  });
+
+  it("alla undersidor döljer logotyphuvudet", () => {
+    for (const p of ["/bevakningar", "/produkter/30th-celebration-elite-trainer-box", "/sets/sv10"]) {
+      expect(hidesMobileSiteHeader(p), p).toBe(true);
+    }
+  });
+
+  it("övriga flikrötter och listor behåller logotyphuvudet", () => {
+    for (const p of ["/", "/samling", "/skanna", "/mer", "/sets", "/nyheter", "/evenemang", "/community"]) {
+      expect(hidesMobileSiteHeader(p), p).toBe(false);
+    }
+    expect(hidesMobileSiteHeader(null)).toBe(false);
   });
 });

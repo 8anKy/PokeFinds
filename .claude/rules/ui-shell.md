@@ -150,6 +150,18 @@ paths:
   riktiga listan under, som var det som hackade förr. Skannerns färdigritade underlägg ligger i viloläget (−25 %, nedtonat)
   under den svarta ytan och följer med när hela skannern dras. Prov utan lokala produkter:
   `NOLOGIN=1 INJECT=1 node work/autoscan/e2e-swipe-back.mjs <scratchpad> /produkter '#prov-lank'`.
+- **UTFORSKA I NYA UTSEENDET (ägarbeslut, släppt 2026-12-02)**: på telefon har `/produkter` INGET sidhuvud (ingen
+  logga, nyhetsknapp eller inloggningsikon) — bara den långa sökrutan med filterknappen i. Sidhuvudet döljs per rutt
+  med `hidesMobileSiteHeader` (`lib/subpage-routes.ts`, vaktat i `subpage-routes.test.ts`); bred skärm har kvar
+  sidhuvudet. Inloggning nås via Mer, nyheter via Mer-raden "Nyheter och evenemang" (samma spak som headerknappen).
+  Snabbraden är ord med turkos linje under de aktiva (samma val och ordning som förut), räknaren står under.
+  Produktkortet (`product-card.tsx`, DELAS med setsidor, liknande produkter och sökträffar): klockan som glascirkel
+  uppe till höger, plus nere till höger, lagret som prick + ord, slutsålt = grå ring + "Slut" + grått pris.
+  Arken (sortera/filtrera, pris, språk, kortspel, set, klockans håll-in-ark) delar `explore-sheet.tsx`: bottenark på
+  telefon, panel till höger på bred skärm. ⛔ SET-FILTRET fungerar som förut (flerval, engelska/japanska, eror,
+  loggor, ägda/totalt) — bara utseendet är nytt; ägaren saknade det på canvasen, ta aldrig bort det.
+  Klockans håll-in-ark: brytarna verkar direkt och "Klar" stänger (förut valde man rad och bekräftade).
+  Prov: `work/autoscan/e2e-utforska.mjs` (72 kontroller mot lokalt sådda produkter, `local-utforska-seed.ts`).
 - **MENYRADEN = "ÖN" (ägarbeslut 2026-12-01, canvasens A · Ö)**: en rundad glasö mitt i nederkanten, bara så bred som
   sitt innehåll. Platsen man står på breddas och får sitt NAMN bredvid ikonen (turkos på en ljusare platta); de andra
   är bara ikoner (44 px). `components/layout/bottom-tabs.tsx`. ⛔ Höljet (`nav`) spänner över hela bredden men har

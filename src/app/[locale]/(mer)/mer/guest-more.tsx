@@ -4,6 +4,7 @@ import { previewAllowedFor } from "@/lib/feature-preview";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { giveawayConfig, giveawayPhase } from "@/lib/giveaway";
 import { HIDDEN_FEATURES } from "@/lib/hidden-features";
+import { newsFeedPublic } from "@/lib/news-feed-gate";
 import { FoilPanel, FollowTiles, MenuRow, Section, type MenuLink } from "./more-ui";
 
 /**
@@ -25,6 +26,9 @@ export async function GuestMore() {
   // Dokumentrader utan ikon med flit — sex olika glyfer för sex texter hade
   // blivit samma dekorbrus som färgerna på den gamla sidan.
   const info: MenuLink[] = [
+    // Nyheter och evenemang — sidhuvudets knapp finns inte på Utforska i telefonen längre;
+    // samma spak som knappen (lib/news-feed-gate.ts).
+    ...(newsFeedPublic() ? [{ href: "/nyheter", label: t("newsRow") }] : []),
     ...(!HIDDEN_FEATURES.giveaway && giveawayPhase(giveawayConfig(), new Date()) === "open"
       ? [{ href: "/giveaway", label: t("giveawayRow") }]
       : []),

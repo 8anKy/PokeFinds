@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/format";
 import { cardNumberLabel, productDisplayName, productMetaLabel } from "@/lib/product-display";
 import { PriceChange } from "@/components/ui/price-change";
-import { StockBadge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/ui/safe-image";
 import { CollectionQuickAdd } from "@/components/features/collection-quick-add";
 import { WatchBell } from "@/components/features/watch-bell";
@@ -117,32 +116,68 @@ function productImageAlt(product: ProductCardProps["product"]): string {
   return withSet.trim() || product.title;
 }
 
+/**
+ * Lagerstatus som en liten prick + ett ord (nya utseendet 2026-12-01, skissen "Utforska"):
+ * fylld turkos prick = går att köpa (Finns, Förhandsboka, Begränsat), tom grå ring = allt
+ * annat (Slut, Okänt, Uppskattat). Orden är desamma som förut (`Stock`-namnrymden).
+ * ⛔ En accent: ingen gul/röd status här — färgen säger bara "går att köpa".
+ */
+const BUYABLE_STATUS = new Set(["IN_STOCK", "PREORDER", "LIMITED"]);
+const KNOWN_STATUS = new Set(["IN_STOCK", "OUT_OF_STOCK", "PREORDER", "LIMITED", "UNKNOWN", "ESTIMATE"]);
+
+function StockDot({ stockStatus }: { stockStatus: string }) {
+  const t = useTranslations("Stock");
+  const status = KNOWN_STATUS.has(stockStatus) ? stockStatus : "UNKNOWN";
+  const buyable = BUYABLE_STATUS.has(status);
+  return (
+    <span
+      data-stock={status}
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1.5 text-[13px] font-medium leading-none",
+        buyable ? "text-ink/85" : "text-ink-muted"
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "h-[7px] w-[7px] shrink-0 rounded-full border-[1.5px]",
+          buyable ? "border-holo-cyan bg-holo-cyan" : "border-ink-faint bg-transparent"
+        )}
+      />
+      <span className="truncate">{t(status)}</span>
+    </span>
+  );
+}
+
 export function ProductCard({ product, className, priority = false }: ProductCardProps) {
   const tProduct = useTranslations("Product");
   const CategoryIcon = CATEGORY_ICONS[product.category] ?? CATEGORY_ICONS.OTHER;
   const name = productDisplayName(product);
   const meta = productMetaLabel(product);
+  // Slutsåld vara: priset är det senast kända, inte ett man kan köpa för — grått (skissen).
+  const soldOut = product.stockStatus === "OUT_OF_STOCK";
 
   return (
     // Kortet är en <div>, inte en <a>: set-raden är en EGEN länk och en <a> i en <a>
     // är ogiltig HTML. Produktlänken täcker i stället hela kortet via after:inset-0
     // ("stretched link") och set-länken lyfts över den med relative z-10.
+    //
+    // NYA UTSEENDET (ägarens godkända skiss 2026-11-27, byggt 2026-12-01): hårlinje på
+    // svart, 20 px rundning, klockan och "+" som glascirklar (44 px), lager som prick +
+    // ord. Hovringen är neutral — turkos betyder bara "på / vald".
     <div
       data-tour="product-card"
       className={cn(
-        "card-surface group relative flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-holo-cyan/40 hover:shadow-glow active:scale-[0.98] focus-within:border-holo-cyan/40 focus-within:ring-2 focus-within:ring-holo-cyan",
+        "group relative flex h-full flex-col overflow-hidden rounded-[20px] border border-surface-border bg-surface transition-[border-color,transform] duration-200 hover:border-ink/25 active:scale-[0.98] [&:has(:focus-visible)]:border-ink/30 [&:has(:focus-visible)]:ring-2 [&:has(:focus-visible)]:ring-holo-cyan",
         className
       )}
     >
       {/* Bild eller kategoriikon som placeholder. Bildbrunnen är SVART som resten
-          av kortet — `surface-overlay` lyste som en grå ruta på den svarta ytan.
-          KVADRATISK, inte 4:3 (2026-07-29): produkterna är stående (boostrar, boxar,
-          kort) så den liggande brunnen kapade dem på höjden och lämnade tomma
-          sidokanter. Kvadrat + mindre luft (p-3 → p-2) ger ~50 % större motiv utan
-          att kortet växer i bredd. Föregående mått finns i taggen `kortlayout-v1`. */}
-      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-surface">
+          av kortet. KVADRATISK (2026-07-29): produkterna är stående (boostrar, boxar,
+          kort) så en liggande brunn kapade dem på höjden och lämnade tomma sidokanter. */}
+      <div className="relative aspect-square w-full shrink-0 overflow-hidden">
         {product.dealPercent != null && product.dealPercent > 0 && (
-          <span className="absolute left-2 top-2 z-10 rounded-md bg-holo-cyan px-1.5 py-0.5 text-[11px] font-bold text-surface shadow">
+          <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-holo-cyan px-2 py-0.5 text-[11px] font-bold tabular-nums text-surface">
             −{product.dealPercent}%
           </span>
         )}
@@ -158,7 +193,7 @@ export function ProductCard({ product, className, priority = false }: ProductCar
           alt={productImageAlt(product)}
           ratio="square"
           priority={priority}
-          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-contain px-3 pb-2 pt-3.5 transition-transform duration-300 group-hover:scale-105"
           fallback={
             <div
               className="flex h-full w-full items-center justify-center text-ink-faint"
@@ -182,9 +217,9 @@ export function ProductCard({ product, className, priority = false }: ProductCar
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-3">
+      <div className="flex flex-1 flex-col px-3 pb-2">
         {/* Bara det officiella namnet — set och nummer får egna rader nedan. */}
-        <h3 className="line-clamp-2 min-h-[2.1rem] text-[12px] font-semibold leading-snug tracking-[-0.01em] text-ink transition-colors group-hover:text-holo-cyan">
+        <h3 className="line-clamp-2 min-h-[2.275rem] text-sm font-semibold leading-[1.3] tracking-[-0.005em] text-ink">
           <Link
             href={`/produkter/${product.slug}`} prefetch={false}
             className="outline-none after:absolute after:inset-0 after:content-['']"
@@ -202,18 +237,18 @@ export function ProductCard({ product, className, priority = false }: ProductCar
                 <Link
                   href={`/produkter?set=${encodeURIComponent(product.setId)}`}
                   title={tProduct("filterBySet", { set: product.setName })}
-                  className="relative z-10 block truncate text-[10.5px] text-ink-faint underline-offset-2 transition-colors hover:text-holo-cyan hover:underline focus-visible:text-holo-cyan focus-visible:underline focus-visible:outline-none"
+                  className="relative z-10 block truncate text-xs text-ink-muted underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:text-ink focus-visible:underline focus-visible:outline-none"
                 >
                   {product.setName}
                 </Link>
               ) : (
-                <p className="truncate text-[10.5px] text-ink-faint">{product.setName}</p>
+                <p className="truncate text-xs text-ink-muted">{product.setName}</p>
               ))}
             {/* Två rader: "Special Illustration Rare · 199/165" ryms inte på en i ett
                 171 px-kort. Prisblocket bottenankras ändå, så en extra rad flyttar
                 inget. Full text i title för de fall även två rader kapar. */}
             {meta && (
-              <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-ink-faint" title={meta}>
+              <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-ink-faint" title={meta}>
                 {meta}
               </p>
             )}
@@ -223,34 +258,35 @@ export function ProductCard({ product, className, priority = false }: ProductCar
         {/* Prisblocket bottenankras (mt-auto) och håller SAMMA höjd på alla kort:
             raderna reserveras även när de är tomma. Annars hamnade prisraden på
             olika höjd i samma rutnätsrad beroende på om kortet hade butiksantal. */}
-        <div className="mt-auto flex flex-col gap-1.5 pt-2.5">
-          {/* Pris och trend på SAMMA rad, lagerstatus och "+" på nästa.
+        <div className="mt-auto flex flex-col pt-2">
+          {/* Pris och veckans förändring på SAMMA rad, lagerstatus och "+" på nästa.
               `whitespace-nowrap`: utan den bröts ett femsiffrigt pris över TRE
               rader i ett 171px-kort ("13 / 712,50 / kr"). `flex-wrap` låter i
-              stället trenden falla ner på egen rad i just de fallen — hellre en
+              stället förändringen falla ner på egen rad i just de fallen — hellre en
               extra rad än ett sönderbrutet pris. Blocket är bottenankrat, så
               lager-/"+"-raden ligger kvar i linje med grannkorten. */}
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1.5">
             <p
               data-price
-              className="whitespace-nowrap font-display text-[17px] font-bold leading-tight tracking-tight text-ink"
+              className={cn(
+                "whitespace-nowrap text-lg font-bold leading-tight tracking-[-0.01em] tabular-nums",
+                soldOut ? "text-ink-muted" : "text-ink"
+              )}
             >
               {formatPrice(product.lowestPrice)}
             </p>
             {product.priceChange7d != null && (
               <PriceChange
                 percent={product.priceChange7d}
-                className="shrink-0 text-[11px]"
+                className="shrink-0 text-xs font-semibold"
                 hideIcon
+                accent
               />
             )}
           </div>
-          <div className="flex min-h-[1.875rem] items-center justify-between gap-2">
-            {product.stockStatus ? (
-              <StockBadge stockStatus={product.stockStatus} />
-            ) : (
-              <span />
-            )}
+          {/* 44 px = "+"-cirkelns höjd — raden är lika hög på kort utan knapp. */}
+          <div className="-mr-1 mt-1 flex min-h-[2.75rem] items-center justify-between gap-2">
+            {product.stockStatus ? <StockDot stockStatus={product.stockStatus} /> : <span />}
             {product.id && (
               <CollectionQuickAdd
                 productId={product.id}
@@ -263,7 +299,7 @@ export function ProductCard({ product, className, priority = false }: ProductCar
             )}
           </div>
           {product.dealListingTitle && (
-            <p className="truncate text-[11px] leading-4 text-ink-faint" title={product.dealListingTitle}>
+            <p className="truncate pb-1 text-[11px] leading-4 text-ink-faint" title={product.dealListingTitle}>
               Tradera: {product.dealListingTitle}
             </p>
           )}

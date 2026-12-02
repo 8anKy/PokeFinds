@@ -201,6 +201,38 @@
   }
 }
 
+/* Utforskas kort (nya utseendet 2026-12-01): klockan svänger till EN gång när en
+   bevakning läggs till (watch-bell.tsx), bocken poppar in när varan hamnat i
+   samlingen (collection-quick-add.tsx). Aldrig i loop. */
+@keyframes bell-swing {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-18deg);
+  }
+  40% {
+    transform: rotate(14deg);
+  }
+  60% {
+    transform: rotate(-9deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes check-pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 /* Siffror i tabeller och priser: lika breda siffror */
 .tabular-nums,
 table td,

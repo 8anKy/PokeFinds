@@ -25,6 +25,7 @@ import { ExploreSearchRow } from "@/components/features/explore-search-row";
 import {
   ExploreActiveChips,
   ExploreFilterPanel,
+  ExploreQuickRow,
 } from "@/components/features/explore-filter-panel";
 import { LinkButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -412,7 +413,9 @@ export default async function ProductsPage({
   // gömd — så den inte fortsätter kosta en Neon-läsning per sidvisning.
 
   return (
-    <div className="mx-auto max-w-7xl px-2.5 py-6 sm:px-6 lg:py-10">
+    // Telefon: inget sidhuvud på Utforska (ägarbeslut 2026-11-27; lib/subpage-routes.ts) —
+    // sökfältet är sidans överkant, 8 px under statusfältet. Bred skärm som förut.
+    <div className="mx-auto max-w-7xl px-2.5 pb-6 pt-2 sm:px-6 lg:py-10">
       {/* Varumärkesschemat bor här för att `/` omdirigerar hit — /produkter ÄR
           sajtens ingång för Google. Se site-schema.tsx. */}
       {/* routeParams, INTE params — `params` är omdefinierad ovan till
@@ -425,9 +428,10 @@ export default async function ProductsPage({
 
       {/* ───────── Mobil: app-känsla ───────── */}
       {/* Sökfältet ligger kvar i ett GET-<form> (Enter = full sökning utan JS);
-          chip-raden inuti navigerar klient-sida och speglar filtren som dolda fält.
-          Träffantalet bor i chip-raden — därav ingen egen rubrikrad här. */}
-      <div className="space-y-8 lg:hidden">
+          snabbraden inuti navigerar klient-sida och speglar filtren som dolda fält.
+          Antalsraden ("N produkter · sortering") bor under snabbraden — därav ingen
+          egen rubrikrad här, och ingen luft mellan den och rutnätet. */}
+      <div className="lg:hidden">
         <div className="space-y-3">
           {/* Veckoserien under sidhuvudet, ovanför sökfältet (ägarbeslut 2026-10-18). */}
           {showStreak && <StreakCard />}
@@ -450,7 +454,7 @@ export default async function ProductsPage({
           </form>
         </div>
 
-        {setHero(true)}
+        {setSummary && <div className="mb-3">{setHero(true)}</div>}
 
         <section>{feed}</section>
       </div>
@@ -493,12 +497,22 @@ export default async function ProductsPage({
               den sticky headern, inte bakom den. */}
           <section id="explore-results" className="scroll-mt-24">
             {setSummary && <div className="mb-4">{setHero()}</div>}
+            {/* Telefonens snabbrad och antalsrad även här (ägaren 2026-12-01). Sidofältet
+                står kvar — båda skriver samma URL-parametrar. */}
+            <ExploreQuickRow
+              gameChoice={gameChoice}
+              categories={categoryOptions}
+              sets={panelSets}
+              languages={languageOptions}
+              total={result.total}
+            />
             <ExploreActiveChips
               categories={panelCategories}
               sets={panelSets}
               retailers={panelRetailers}
               languages={languageOptions}
               total={result.total}
+              sortLabel={sortOptionList.find((o) => o.value === currentSort)?.label}
             />
             {feed}
           </section>

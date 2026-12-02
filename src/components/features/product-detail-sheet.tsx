@@ -21,12 +21,15 @@ export function ProductDetailSheet({
   closeLabel,
   onClose,
   children,
+  hideTitle,
 }: {
   open: boolean;
   title: string;
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
+  /** Arket ritar sin egen rubrik (Utforskas ark: rubriken står kvar när listan rullar). */
+  hideTitle?: boolean;
 }) {
   // 0 = inte monterat, 1 = monterat men stängt (en bildruta), 2 = följer `open`.
   // Steget emellan ger panelen på bred skärm ett stängt läge att glida IN från.
@@ -50,7 +53,7 @@ export function ProductDetailSheet({
   const shown = open && stage === 2;
   return createPortal(
     <SamlingSheetLayer active={shown}>
-      <SamlingSheet open={shown} title={title} closeLabel={closeLabel} onClose={onClose}>
+      <SamlingSheet open={shown} title={title} hideTitle={hideTitle} closeLabel={closeLabel} onClose={onClose}>
         {children}
       </SamlingSheet>
     </SamlingSheetLayer>,

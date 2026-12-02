@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "@/i18n/navigation";
-import { isSubpageRoute } from "@/lib/subpage-routes";
+import { hidesMobileSiteHeader } from "@/lib/subpage-routes";
 
 /**
  * Döljer logotyphuvudet på MOBIL för undersidorna — där tar `SubpageHeader`
@@ -17,7 +17,8 @@ export function SiteHeaderGate({ children }: { children: ReactNode }) {
   // ⛔ En sticky header inuti en lika hög wrapper kan inte följa dokumentet.
   // Det är wrappern som måste fästas, annars scrollar huvudet bort på profilen.
   // Community har en egen mobilrad. Två huvuden tryckte kartan och butikerna
-  // nedanför skärmen innan användaren ens hade valt en butik.
-  const ownsMobileHeader = pathname === "/forum" || isSubpageRoute(pathname);
+  // nedanför skärmen innan användaren ens hade valt en butik. Utforska leder med
+  // sökfältet (ägarbeslut 2026-11-27). Listan bor i lib/subpage-routes.ts.
+  const ownsMobileHeader = hidesMobileSiteHeader(pathname);
   return <div className={`lg:sticky lg:top-0 lg:z-40 ${ownsMobileHeader ? "hidden lg:block" : ""}`}>{children}</div>;
 }

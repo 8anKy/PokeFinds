@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { isSealedCategory } from "@/lib/product-category";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/safe-image";
-import { SetSheet } from "@/components/features/explore-filter-bar";
+import { ExploreTabRow, SetSheet, type ExploreTab } from "@/components/features/explore-filter-bar";
+import { ExploreSheet, ExploreSheetOption } from "@/components/features/explore-sheet";
 import { useExploreParams } from "@/components/features/explore-params";
 import { IconCards, IconCheck, IconFilter, IconX } from "@/components/ui/icons";
 
@@ -545,11 +546,132 @@ export function ExploreFilterPanel({
   );
 }
 
+/* ─────────────────────────── snabbraden (bred skärm) ─────────────────────────── */
+
+/**
+ * Telefonens snabbrad på bred skärm (ägaren 2026-12-01: "an equivalent on desktop"): samma
+ * ord i samma ordning — kortspel ▾ · Förseglat · Singlar · I lager · Språk ▾ · Set ▾ — ovanför
+ * rutnätet. Varje ord skriver samma URL-parameter som sidofältet (som står kvar), så de två
+ * visar alltid samma läge. Arken är panelen till höger (`ExploreSheet`).
+ */
+export function ExploreQuickRow({
+  categories,
+  sets,
+  languages,
+  total,
+  gameChoice = false,
+}: {
+  categories: { value: string }[];
+  sets: FilterSetOption[];
+  languages: FacetOption[];
+  total: number;
+  gameChoice?: boolean;
+}) {
+  const t = useTranslations("Products");
+  const { sp, apply, getCsv } = useExploreParams();
+  const [sheet, setSheet] = useState<"game" | "lang" | "set" | null>(null);
+
+  const game = gameFromParam(sp?.get("spel"));
+  // Förseglat = hela sealed-knippet, Singlar = bara SINGLE_CARD (samma regel som telefonen).
+  const sealedValues = useMemo(() => categories.map((c) => c.value).filter(isSealedCategory), [categories]);
+  const kategori = getCsv("kategori");
+  const kind =
+    kategori.length === 1 && kategori[0] === "SINGLE_CARD"
+      ? "cards"
+      : sealedValues.length > 0 && kategori.length === sealedValues.length && sealedValues.every((v) => kategori.includes(v))
+        ? "sealed"
+        : null;
+  const noCardmarket = sp?.get("lager") === "butik";
+  const langs = getCsv("sprak");
+  const lang = langs.length === 1 ? langs[0] : null;
+  const activeSets = getCsv("set");
+  const soleSet = activeSets.length === 1 ? (sets.find((s) => s.id === activeSets[0]) ?? null) : null;
+  const setLabel =
+    activeSets.length === 0
+      ? null
+      : activeSets.length === 1
+        ? (soleSet?.name ?? t("set"))
+        : t("setsSelected", { count: activeSets.length });
+
+  const tabs: ExploreTab[] = [
+    ...(gameChoice
+      ? [{ key: "game", label: GAME_LABEL[game], active: false, menu: true, image: GAME_LOGO[game], onClick: () => setSheet("game") }]
+      : []),
+    { key: "sealed", label: t("chipSealed"), active: kind === "sealed", onClick: () => apply({ kategori: kind === "sealed" ? null : sealedValues.join(",") }) },
+    { key: "cards", label: t("chipSingles"), active: kind === "cards", onClick: () => apply({ kategori: kind === "cards" ? null : "SINGLE_CARD" }) },
+    { key: "stock", label: t("chipInStockNoCardmarket"), active: noCardmarket, onClick: () => apply({ lager: noCardmarket ? null : "butik" }) },
+    ...(gameHasLanguageChoice(game)
+      ? [{ key: "lang", label: lang ?? t("language"), active: lang !== null, menu: true, onClick: () => setSheet("lang") }]
+      : []),
+    { key: "set", label: setLabel ?? t("set"), active: setLabel !== null, menu: true, logo: soleSet?.logoUrl ?? null, onClick: () => setSheet("set") },
+  ];
+
+  return (
+    <>
+      <ExploreTabRow tabs={tabs} />
+
+      <ExploreSheet open={sheet === "game"} title={t("game")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
+        <div className="flex flex-col" role="menu">
+          {GAMES.map((g) => (
+            <ExploreSheetOption
+              key={g}
+              tall
+              selected={g === game}
+              label={GAME_LABEL[g]}
+              // Set och språk hör till det förra spelet och nollställs (samma regel som sidofältet).
+              onClick={() => {
+                setSheet(null);
+                rememberGame(g);
+                if (g !== game) apply({ spel: gameParam(g) || null, set: null, sprak: null });
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={GAME_LOGO[g]} alt="" className="block h-8 w-[120px] object-contain object-left" />
+            </ExploreSheetOption>
+          ))}
+        </div>
+      </ExploreSheet>
+
+      <ExploreSheet open={sheet === "lang"} title={t("language")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
+        <div className="flex flex-col" role="menu">
+          {[{ value: "", label: t("allLanguages") }, ...languages].map((l) => (
+            <ExploreSheetOption
+              key={l.value || "all"}
+              selected={(lang ?? "") === l.value}
+              onClick={() => {
+                setSheet(null);
+                apply({ sprak: l.value || null });
+              }}
+            >
+              {l.label}
+            </ExploreSheetOption>
+          ))}
+        </div>
+      </ExploreSheet>
+
+      <SetSheet
+        open={sheet === "set"}
+        sets={sets}
+        initialLang={lang === "JP" ? "JP" : lang === "EN" ? "EN" : undefined}
+        activeSetIds={activeSets}
+        baseSelection={{ ...Object.fromEntries(sp?.entries() ?? []), set: undefined }}
+        total={total}
+        onClose={() => setSheet(null)}
+        onApply={(ids) => {
+          setSheet(null);
+          apply({ set: ids.length > 0 ? ids.join(",") : null });
+        }}
+      />
+    </>
+  );
+}
+
 /* ─────────────────────────── aktiva filter-chips ─────────────────────────── */
 
 /**
- * Chipsraden ovanför resultatet: träffantal + ett avfärgbart chip per aktivt
- * filter. Kryss = ta bort precis det filtret (utan att röra de andra).
+ * Chipsraden ovanför resultatet: antalsraden ("2 297 produkter · Bäst matchning", som
+ * på telefonen) + ett avfärgbart chip per aktivt filter. Kryss = ta bort precis det
+ * filtret (utan att röra de andra).
  */
 export function ExploreActiveChips({
   categories,
@@ -557,12 +679,15 @@ export function ExploreActiveChips({
   retailers,
   languages,
   total,
+  sortLabel,
 }: {
   categories: FacetOption[];
   sets: { id: string; name: string }[];
   retailers: FacetOption[];
   languages: FacetOption[];
   total: number;
+  /** Den valda sorteringens namn — andra halvan av antalsraden. */
+  sortLabel?: string;
 }) {
   const t = useTranslations("Products");
   const { sp, apply, toggleCsv, getCsv } = useExploreParams();
@@ -626,15 +751,17 @@ export function ExploreActiveChips({
   }
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2" aria-live="polite">
-      <p className="mr-1 text-sm font-semibold text-ink">{t("resultCount", { count: total })}</p>
+    <div className="mb-3 flex min-h-[2.75rem] flex-wrap items-center gap-2 py-1.5" aria-live="polite">
+      <p className="mr-1 text-[13px] tabular-nums text-ink-muted">
+        {[t("resultCount", { count: total }), sortLabel].filter(Boolean).join(" · ")}
+      </p>
       {chips.map((chip) => (
         <button
           key={chip.key}
           type="button"
           onClick={chip.onRemove}
           aria-label={t("removeFilter", { name: chip.label })}
-          className="inline-flex items-center gap-1.5 rounded-full border border-holo-cyan/40 bg-holo-cyan/10 py-1 pl-3 pr-2 text-xs font-medium text-holo-cyan transition-colors hover:border-holo-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-holo-cyan"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-holo-cyan/50 bg-holo-cyan/10 pl-3 pr-2 text-xs font-semibold text-holo-cyan transition-colors hover:border-holo-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-holo-cyan"
         >
           {chip.label}
           <IconX size={12} aria-hidden />

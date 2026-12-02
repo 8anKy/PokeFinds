@@ -209,6 +209,10 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
+- **UTFORSKA I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, hör till samma paket som raden nedan)**: på telefon inget
+  sidhuvud på `/produkter`, bara den långa sökrutan; snabbraden som ord; nya produktkort (delas med setsidor och
+  sökträffar); arken i samma utseende, panel till höger på bred skärm; set-filtret som förut med putsad design.
+  Regler: `ui-shell.md` "UTFORSKA I NYA UTSEENDET". ⚠️ Provat lokalt mot sådda produkter, inte på telefon.
 - **MENYRAD, TILLÄGGSARK OCH KORTVY I NYA UTSEENDET SEDAN 2026-12-01 (ägarbeslut, släppt för alla i ett svep)**:
   (1) **Menyraden = "Ön"**: platsen man står på breddas och får sitt namn (`bottom-tabs.tsx`, regler i `ui-shell.md`).
   (2) **Tilläggsarket = "5b-K2"** (`collection-quick-add-popover.tsx`): bild + pris, Rått/Graderat och skick som ord, små

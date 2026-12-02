@@ -17,10 +17,16 @@ import { isRealSetLogo } from "@/lib/set-logo";
 import { isSetListed } from "@/lib/set-listing";
 import { eraRank, setEra, type Era } from "@/lib/set-era";
 import { useOwnedSets } from "@/lib/owned-sets";
-import { BottomSheet, BottomSheetCta } from "@/components/ui/bottom-sheet";
+import {
+  ExploreSheet,
+  ExploreSheetLabel,
+  ExploreSheetNavRow,
+  ExploreSheetOption,
+} from "@/components/features/explore-sheet";
+import { SheetV2Primary, sheetV2Pick } from "@/components/features/sheet-v2-parts";
 import type { Game } from "@prisma/client";
 import { DEFAULT_GAME, GAMES, GAME_LABEL, GAME_LOGO, gameFromParam, gameHasLanguageChoice, gameParam, GAME_STORAGE_KEY, rememberGame } from "@/lib/game";
-import { IconCards, IconCheck, IconChevronDown, IconChevronRight, IconFilter, IconSearch, IconX } from "@/components/ui/icons";
+import { IconCheck, IconChevronDown, IconSearch, IconSliders, IconX } from "@/components/ui/icons";
 
 export interface FilterSet {
   id: string;
@@ -385,17 +391,18 @@ export function ExploreFilterBar({
         : `≤ ${krLabel(maxKr)}`;
 
   /**
-   * FILTERRADEN, STIL 2 (ägarbeslut 2026-10-25): ord med en tunn turkos linje under det
-   * valda — Förseglat · Singlar · I lager (utan Cardmarket) · Språk · Set — och antalet på samma rad.
-   * Språk glider upp som ett ark (samma BottomSheet som resten av appen), Set öppnar setarket.
+   * FILTERRADEN (stil 2, ägarbeslut 2026-10-25; nya utseendet 2026-12-01): ord med en tunn
+   * turkos linje under det valda — kortspel · Förseglat · Singlar · I lager (utan Cardmarket) ·
+   * Språk · Set — och antalsraden under. Språk och kortspel glider upp som ark, Set öppnar setarket.
    * "Allt" är BORTTAGET (ägarbeslut 2026-11-05, för att ge lagerfliken plats): ett andra
    * tryck på Förseglat/Singlar stänger av filtret. Lagerfliken visas inte i sökläget —
    * direktsöket filtrerar inte på lager, och en flik som inte påverkar träffarna ljuger.
    */
-  const tabItems: { key: string; label: string; active: boolean; menu?: boolean; selector?: boolean; onClick: () => void }[] = [
+  const tabItems: ExploreTab[] = [
     // Spelväljaren FÖRST (ägarbeslut 2026-11-10): visar det valda spelet, aldrig ordet "Spel".
+    // Spelets logga i stället för namnet (ägarbeslut 2026-11-11); namnet är alt-text.
     ...(gameChoice
-      ? [{ key: "game", label: GAME_LABEL[game], active: false, menu: true, selector: true, onClick: () => setSheet("game") }]
+      ? [{ key: "game", label: GAME_LABEL[game], active: false, menu: true, image: GAME_LOGO[game], onClick: () => setSheet("game") }]
       : []),
     { key: "sealed", label: t("chipSealed"), active: shownKind === "sealed", onClick: () => chooseKind(shownKind === "sealed" ? null : "sealed") },
     { key: "cards", label: t("chipSingles"), active: shownKind === "cards", onClick: () => chooseKind(shownKind === "cards" ? null : "cards") },
@@ -411,48 +418,27 @@ export function ExploreFilterBar({
     ...(gameHasLanguageChoice(game)
       ? [{ key: "lang", label: shownLang ?? t("language"), active: shownLang !== null, menu: true, onClick: () => setSheet("lang") }]
       : []),
-    { key: "set", label: activeSetLabel ?? t("set"), active: activeSetLabel !== null, menu: true, onClick: () => setSheet("set") },
+    // Setfiltret: det valda setets namn (kapat) som ett aktivt ord; logotypen bara vid ETT set.
+    {
+      key: "set",
+      label: activeSetLabel ?? t("set"),
+      active: activeSetLabel !== null,
+      menu: true,
+      logo: soleActiveSet?.logoUrl ?? null,
+      onClick: () => setSheet("set"),
+    },
   ];
-  const chips = (
-    <div className="-mx-2.5 flex items-center border-b border-surface-overlay px-2.5">
-      <div
-        // gap 10 px (var 16): spelchipet + Språk + Set ska rymmas på en 388 px-telefon utan
-        // svep (mätt 2026-11-10: 390 px innehåll mot 368 px yta vid 16 px). Samma tal som rutnätets gap.
-        className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ touchAction: "pan-x pan-y" }}
-      >
-        {tabItems.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={tab.onClick}
-            aria-pressed={tab.menu ? undefined : tab.active}
-            aria-haspopup={tab.menu ? "dialog" : undefined}
-            className={cn(
-              "relative flex h-9 max-w-[9rem] shrink-0 items-center gap-1 text-[13.5px] outline-none transition-colors focus-visible:text-holo-cyan",
-              tab.active || tab.selector ? "font-bold text-ink" : "font-medium text-ink-faint"
-            )}
-          >
-            {tab.key === "set" && soleActiveSet?.logoUrl && (
-              <SafeImage src={soleActiveSet.logoUrl} alt="" className="h-3.5 w-[24px] shrink-0 object-contain" fallback={<></>} />
-            )}
-            {tab.key === "game" ? (
-              // Spelets logga i stället för namnet (ägarbeslut 2026-11-11); namnet är alt-text.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={GAME_LOGO[game]} alt={tab.label} className="h-5 w-auto max-w-[5.5rem] shrink-0 object-contain" />
-            ) : (
-              <span className="truncate">{tab.label}</span>
-            )}
-            {tab.menu && <IconChevronDown size={11} strokeWidth={3} className="shrink-0" />}
-            <span
-              aria-hidden
-              className={cn("absolute inset-x-0 -bottom-px h-0.5 rounded-full", tab.active ? "bg-holo-cyan" : "bg-transparent")}
-            />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  // Raden går kant till kant (sidans luft är 10 px, se ui-shell.md) och rullar i sidled.
+  const chips = <ExploreTabRow tabs={tabItems} className="-mx-2.5 mt-1.5 px-2.5" />;
+
+  // ANTALSRADEN (skissen: "2 297 produkter · Bäst matchning"): serverns träffantal för de
+  // applicerade filtren + den valda sorteringen. I sökläget: direktsökets antal medan man skriver.
+  const sortLabel = sortOptions.find((o) => o.value === sort)?.label ?? null;
+  const countLine = searching
+    ? query.trim().length >= 2 && instantTotal !== null
+      ? t("resultCount", { count: instantTotal })
+      : null
+    : [t("resultCount", { count: total }), sortLabel].filter(Boolean).join(" · ");
 
   return (
     <div
@@ -460,7 +446,7 @@ export function ExploreFilterBar({
         searching
           ? // Helskärm OVANPÅ sidhuvudet (z-40) och flikarna; overlayn lyfts till z-70.
             "fixed inset-0 z-[45] flex flex-col bg-surface px-2.5 pt-[calc(env(safe-area-inset-top)+0.5rem)]"
-          : "space-y-3"
+          : undefined
       )}
     >
       {/* Dolda fält: Enter utan JS skickar formuläret — utan dem tappas aktiva filter. */}
@@ -472,11 +458,14 @@ export function ExploreFilterBar({
         }
       />
 
-      {/* ⛔ Samma fält-nod i båda lägena — bara klasserna byts. Byts noden tappar
+      {/* SÖKFÄLTET ÄR SIDANS ÖVERKANT på telefon (ägarbeslut 2026-11-27: inget sidhuvud —
+          "just a long search bar"): en rundad glasplatta, 50 px, förstoringsglas till
+          vänster och "Sortera och filtrera" inuti till höger.
+          ⛔ Samma fält-nod i båda lägena — bara klasserna byts. Byts noden tappar
           iOS fokus och tangentbordet stängs mitt i trycket. */}
       <div className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-surface-border bg-surface px-3 transition-colors focus-within:border-holo-cyan/60">
-          <IconSearch size={18} className="shrink-0 text-ink-muted" />
+        <div className="flex h-[50px] min-w-0 flex-1 items-center gap-2.5 rounded-full border border-ink/[0.12] bg-ink/[0.07] pl-4 pr-1.5 transition-colors focus-within:border-ink/30">
+          <IconSearch size={20} className="shrink-0 text-ink-muted" />
           <input
             ref={inputRef}
             name="q"
@@ -494,7 +483,8 @@ export function ExploreFilterBar({
             aria-label={game === "ONE_PIECE" ? t("mobileSearchPlaceholderOnePiece") : t("mobileSearchPlaceholder")}
             autoComplete="off"
             enterKeyHint="search"
-            className="w-full min-w-0 flex-1 bg-transparent py-3 text-sm text-ink placeholder:text-ink-faint focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+            // 16 px: under det zoomar iOS in sidan när fältet får fokus.
+            className="h-11 w-full min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {searching && query.length > 0 ? (
             <button
@@ -504,10 +494,10 @@ export function ExploreFilterBar({
                 inputRef.current?.focus();
               }}
               aria-label={t("clearSearch")}
-              className="-mr-1.5 grid h-11 w-9 shrink-0 place-items-center"
+              className="grid h-10 w-10 shrink-0 place-items-center"
             >
-              <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-ink-faint/40 text-surface">
-                <IconX size={11} strokeWidth={3} />
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-ink/25 text-surface">
+                <IconX size={12} strokeWidth={3} />
               </span>
             </button>
           ) : !searching ? (
@@ -515,17 +505,13 @@ export function ExploreFilterBar({
               type="button"
               onClick={() => setSheet("sort")}
               aria-label={t("sortAndFilter")}
-              className="-mr-1.5 flex h-11 shrink-0 items-center justify-center px-1.5"
+              // Bara ikonen — ingen platta bakom. Aktiva filter/sortering syns på FÄRGEN.
+              className={cn(
+                "grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors",
+                filterActive ? "text-holo-cyan" : "text-ink/80"
+              )}
             >
-              {/* Bara ikonen — ingen platta bakom. Aktiva filter/sortering syns på FÄRGEN. */}
-              <span
-                className={cn(
-                  "grid h-[30px] w-[30px] place-items-center transition-colors",
-                  filterActive ? "text-holo-cyan" : "text-ink"
-                )}
-              >
-                <IconFilter size={18} />
-              </span>
+              <IconSliders size={20} strokeWidth={1.8} />
             </button>
           ) : null}
         </div>
@@ -533,7 +519,7 @@ export function ExploreFilterBar({
           <button
             type="button"
             onClick={cancelSearch}
-            className="shrink-0 px-1 py-2 text-[15px] font-medium text-holo-cyan"
+            className="h-11 shrink-0 px-1.5 text-[15px] font-semibold text-ink"
           >
             {t("cancelSearch")}
           </button>
@@ -541,6 +527,12 @@ export function ExploreFilterBar({
       </div>
 
       {chips}
+
+      {/* Antalsraden. Tom i sökläget tills direktsöket svarat — höjden står kvar, så
+          träffarna hoppar inte när talet kommer. */}
+      <p className="flex h-[34px] shrink-0 items-center px-1.5 text-[13px] tabular-nums text-ink-muted" aria-live="polite">
+        {countLine}
+      </p>
 
       {searching && (
         // Ett svep i träffarna fäller tangentbordet (ägaren 2026-10-26); sökläget står kvar
@@ -596,52 +588,47 @@ export function ExploreFilterBar({
         }
         cta={t("resultCount", { count: total })}
       >
-        <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
-          {t("filterSection")}
-        </p>
-        <div className="flex flex-col gap-0.5">
-          <FilterRow label={t("priceShort")} value={priceActive ? priceLabel : null} onClick={() => setSheet("price")} />
-          <FilterRow
+        <ExploreSheetLabel className="mt-1.5">{t("filterSection")}</ExploreSheetLabel>
+        <div className="flex flex-col">
+          <ExploreSheetNavRow
+            label={t("priceShort")}
+            value={priceActive ? priceLabel : t("all")}
+            active={priceActive}
+            onClick={() => setSheet("price")}
+          />
+          <ExploreSheetNavRow
             label={t("moreFiltersLong")}
-            value={moreCount > 0 ? String(moreCount) : null}
+            value={moreCount > 0 ? String(moreCount) : t("all")}
+            active={moreCount > 0}
             onClick={() => setSheet("more")}
           />
           {inStock && (
-            <FilterRow
+            <ExploreSheetNavRow
               label={t("inStockShort")}
               value={t("on")}
+              active
+              clear
               onClick={() => {
                 pushParams({ lager: undefined });
                 setSheet(null);
               }}
-              clear
             />
           )}
         </div>
-        <p className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
-          {t("sortBy")}
-        </p>
-        <div className="flex flex-col gap-0.5">
-          {sortOptions.map((o) => {
-            const selected = o.value === sort;
-            return (
-              <button
-                key={o.value}
-                type="button"
-                onClick={() => {
-                  pushParams({ sortera: o.value === defaultSort ? undefined : o.value });
-                  setSheet(null);
-                }}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors",
-                  selected ? "bg-holo-cyan/10 text-holo-cyan" : "text-ink"
-                )}
-              >
-                {o.label}
-                {selected && <IconCheck size={17} className="shrink-0 text-holo-cyan" />}
-              </button>
-            );
-          })}
+        <ExploreSheetLabel className="mt-5">{t("sortBy")}</ExploreSheetLabel>
+        <div className="flex flex-col" role="menu">
+          {sortOptions.map((o) => (
+            <ExploreSheetOption
+              key={o.value}
+              selected={o.value === sort}
+              onClick={() => {
+                pushParams({ sortera: o.value === defaultSort ? undefined : o.value });
+                setSheet(null);
+              }}
+            >
+              {o.label}
+            </ExploreSheetOption>
+          ))}
         </div>
         {/* Rankningstransparens (EU:s Omnibus-regler): förklaringen av "Bäst
             matchning" ska gå att nå därifrån rangordningen visas — inte bara
@@ -649,65 +636,34 @@ export function ExploreFilterBar({
             borttagen. */}
         <Link
           href="/om#ranking"
-          className="mt-1 block px-3 py-1.5 text-[11px] text-ink-faint/60 underline-offset-2 hover:text-ink-muted hover:underline"
+          className="mt-2 block py-1.5 text-xs text-ink-faint underline-offset-2 hover:text-ink-muted hover:underline"
         >
           {t("howWeRank")}
         </Link>
       </Sheet>
 
-      {/* Kortspelet — samma radform som språkarket; ett tryck väljer och stänger. */}
-      <BottomSheet open={sheet === "game"} title={t("game")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
-        <div className="flex flex-col gap-0.5 pb-6">
-          {GAMES.map((g) => {
-            const selected = game === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                onClick={() => chooseGame(g)}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors",
-                  selected ? "bg-holo-cyan/10 text-holo-cyan" : "text-ink"
-                )}
-              >
-                <span className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={GAME_LOGO[g]} alt="" className="h-7 w-20 shrink-0 object-contain object-left" />
-                  {GAME_LABEL[g]}
-                </span>
-                {selected && <IconCheck size={17} className="shrink-0 text-holo-cyan" />}
-              </button>
-            );
-          })}
+      {/* Kortspelet — spelens loggor på höga rader; ett tryck väljer och stänger. */}
+      <ExploreSheet open={sheet === "game"} title={t("game")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
+        <div className="flex flex-col" role="menu">
+          {GAMES.map((g) => (
+            <ExploreSheetOption key={g} tall selected={game === g} label={GAME_LABEL[g]} onClick={() => chooseGame(g)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={GAME_LOGO[g]} alt="" className="block h-8 w-[120px] object-contain object-left" />
+            </ExploreSheetOption>
+          ))}
         </div>
-      </BottomSheet>
+      </ExploreSheet>
 
       {/* Samma rader som sorteringen i filterarket — ett tryck väljer och stänger. */}
-      <BottomSheet open={sheet === "lang"} title={t("language")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
-        <div className="flex flex-col gap-0.5 pb-6">
-          {[{ value: null as string | null, label: t("allLanguages") }, ...languages].map((l) => {
-            const selected = shownLang === l.value;
-            return (
-              <button
-                key={l.value ?? "all"}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                onClick={() => chooseLang(l.value)}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors",
-                  selected ? "bg-holo-cyan/10 text-holo-cyan" : "text-ink"
-                )}
-              >
-                {l.label}
-                {selected && <IconCheck size={17} className="shrink-0 text-holo-cyan" />}
-              </button>
-            );
-          })}
+      <ExploreSheet open={sheet === "lang"} title={t("language")} onClose={() => setSheet(null)} closeLabel={t("closeSheet")}>
+        <div className="flex flex-col" role="menu">
+          {[{ value: null as string | null, label: t("allLanguages") }, ...languages].map((l) => (
+            <ExploreSheetOption key={l.value ?? "all"} selected={shownLang === l.value} onClick={() => chooseLang(l.value)}>
+              {l.label}
+            </ExploreSheetOption>
+          ))}
         </div>
-      </BottomSheet>
+      </ExploreSheet>
 
       <SetSheet
         open={sheet === "set"}
@@ -761,31 +717,110 @@ export function ExploreFilterBar({
   );
 }
 
-/** En rad i "Sortera och filtrera" som öppnar ett eget ark. */
-function FilterRow({
-  label,
-  value,
-  onClick,
-  clear,
-}: {
+/* ────────────────────────── Snabbraden ────────────────────────── */
+
+export interface ExploreTab {
+  key: string;
   label: string;
-  value: string | null;
+  active: boolean;
+  /** Öppnar ett ark (▾) i stället för att slå av/på ett filter. */
+  menu?: boolean;
+  /** Bild i stället för ordet (kortspelets logga); `label` blir alt-text. */
+  image?: string;
+  /** Liten logotyp före ordet (det valda setet). */
+  logo?: string | null;
   onClick: () => void;
-  /** Raden STÄNGER AV filtret i stället för att öppna ett ark (gamla ?lager=1). */
-  clear?: boolean;
-}) {
+}
+
+/**
+ * Snabbraden under sökfältet (nya utseendet 2026-12-01): rena ord — det valda vitt med en
+ * tunn turkos linje under ordet, övriga grå. Rullar i sidled; kanten där det finns mer att
+ * se tonas ut (bara då — en rad som ryms har ingen toning). Delas av telefonen
+ * (`ExploreFilterBar`) och bred skärm (`ExploreQuickRow` i explore-filter-panel.tsx).
+ */
+export function ExploreTabRow({ tabs, className }: { tabs: ExploreTab[]; className?: string }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+  // Radens innehåll (ett valt set byter ordet mot setets namn) — mät om när det ändras.
+  const shape = tabs.map((tab) => `${tab.key}:${tab.label}:${tab.active ? 1 : 0}`).join("|");
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const sync = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const next = { left: el.scrollLeft > 2, right: el.scrollLeft < max - 2 };
+      setFade((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+    };
+    // Ett valt ark-filter (setets namn) som hamnat utanför kanten rullas in — annars
+    // syns det inte att filtret är på.
+    const chosen = el.querySelector<HTMLElement>('[data-tab-chosen="true"]');
+    if (chosen) {
+      const overflow = chosen.offsetLeft + chosen.offsetWidth - (el.scrollLeft + el.clientWidth);
+      if (overflow > 0) el.scrollLeft += overflow + 12;
+    }
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", sync);
+      ro?.disconnect();
+    };
+  }, [shape]);
+
+  const mask =
+    fade.left || fade.right
+      ? `linear-gradient(to right, transparent 0, black ${fade.left ? 28 : 0}px, black calc(100% - ${fade.right ? 28 : 0}px), transparent 100%)`
+      : undefined;
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm text-ink"
-    >
-      <span>{label}</span>
-      <span className="flex items-center gap-1.5 text-ink-muted">
-        {value && <span className="font-medium text-holo-cyan">{value}</span>}
-        {clear ? <IconX size={15} /> : <IconChevronRight size={16} />}
-      </span>
-    </button>
+    <div className={cn("border-b border-ink/[0.08]", className)}>
+      <div
+        ref={scrollRef}
+        // gap 10 px: kortspel + Språk + Set ska rymmas på en 390 px-telefon utan svep
+        // (ägaren 2026-12-01: setfiltret får inte ligga utanför kanten). Samma tal som rutnätets gap.
+        className="relative flex items-center gap-2.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:gap-6"
+        style={{ touchAction: "pan-x pan-y", maskImage: mask, WebkitMaskImage: mask }}
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={tab.onClick}
+            data-tab={tab.key}
+            data-tab-chosen={tab.menu && tab.active ? "true" : undefined}
+            aria-pressed={tab.menu ? undefined : tab.active}
+            aria-haspopup={tab.menu ? "dialog" : undefined}
+            className={cn(
+              "flex h-11 shrink-0 items-center gap-1 text-sm font-semibold outline-none transition-colors focus-visible:text-holo-cyan lg:text-[15px]",
+              // Hovringen bara på bred skärm: på telefon ligger den kvar efter ett tryck och
+              // ett avstängt ord hade sett valt ut.
+              tab.active || tab.image ? "text-ink" : "text-ink-muted lg:hover:text-ink"
+            )}
+          >
+            {tab.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={tab.image} alt={tab.label} className="h-[22px] w-auto max-w-[5.5rem] shrink-0 object-contain" />
+            ) : (
+              // Linjen sitter under ORDET (2 px, 6 px luft) — 8 px överst väger upp den.
+              <span
+                className={cn(
+                  "flex max-w-[8.5rem] items-center gap-1.5 border-b-2 pb-1.5 pt-2",
+                  tab.active ? "border-holo-cyan" : "border-transparent"
+                )}
+              >
+                {tab.logo && (
+                  <SafeImage src={tab.logo} alt="" className="h-3.5 w-6 shrink-0 object-contain" fallback={<></>} />
+                )}
+                <span className="truncate">{tab.label}</span>
+              </span>
+            )}
+            {tab.menu && <IconChevronDown size={12} strokeWidth={2.6} className="shrink-0" />}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -810,25 +845,20 @@ function Sheet({
   children: ReactNode;
 }) {
   const t = useTranslations("Products");
-  // Skalet (overlay, tangentbordslyft, panel, handtag, fot) bor i
-  // ui/bottom-sheet.tsx sedan 2026-08-02 — snabbtillägget i samlingen skulle
-  // kännas som filtren, och tangentbordsmätningen med sin Capacitor-fälla får
-  // inte finnas i två exemplar. Här återstår bara filtrens EGNA copy.
+  // Skalet bor i explore-sheet.tsx (telefon: appens bottenark med tangentbordslyft och
+  // svep nedåt; bred skärm: panelen till höger). Här återstår bara filtrens EGNA copy:
+  // "Rensa" vid rubriken och den vita knappen "Visa N produkter".
   return (
-    <BottomSheet
+    <ExploreSheet
       open={open}
       title={title}
       onClose={onClose}
       closeLabel={t("closeSheet")}
-      headerAction={onClear ? { label: t("clear"), onClick: onClear } : undefined}
-      footer={
-        <BottomSheetCta onClick={onCta ?? onClose}>
-          {t("showResults", { results: cta })}
-        </BottomSheetCta>
-      }
+      action={onClear ? { label: t("clear"), onClick: onClear } : undefined}
+      footer={<SheetV2Primary onClick={onCta ?? onClose}>{t("showResults", { results: cta })}</SheetV2Primary>}
     >
       {children}
-    </BottomSheet>
+    </ExploreSheet>
   );
 }
 
@@ -837,8 +867,9 @@ function Sheet({
 /**
  * Exporterad sedan 2026-08-11: desktop-sidofältets "Bläddra bland alla set"
  * öppnar SAMMA ark (ägarbeslut — set väljs med logotypbrickor grupperade på
- * serie, en implementation). Kolumnantalet är därför responsivt; telefonen på
- * höjden får exakt de tre kolumner den alltid haft.
+ * serie, en implementation). Sedan 2026-12-01 är arket en panel till höger på
+ * bred skärm (ägaren: samma som Utforskas övriga ark) — lika brett som telefonens
+ * ark, alltså tre rutor i bredd överallt.
  */
 export function SetSheet({
   open,
@@ -921,24 +952,29 @@ export function SetSheet({
   // själv, utan specialfall.
   const groupedJp = groupBySeries(jpSets);
 
+  // SETRUTAN (putsad 2026-12-01, ägaren: "add it like we have today, but fix the design a bit"):
+  // samma ruta som förut — logotypen, namnet, ägda/totalt för inloggade — på arkens glasyta.
+  // Turkos betyder BARA "vald": ramen, den svaga fyllningen och bocken. Framsteget är vitt.
   const tile = (s: FilterSet) => {
     const selected = picked.includes(s.id);
     const mine = owned?.[s.id]?.owned ?? 0;
     const dim = loggedIn === true && owned !== null && mine === 0 && !selected;
     const logo = isRealSetLogo(s.logoUrl, s.game) ? s.logoUrl : null;
     const pct = s.total ? Math.min(100, (mine / s.total) * 100) : 0;
+    const name = s.game === "ONE_PIECE" ? withOpCode(s.name, s.code) : s.name;
     return (
       <button
         key={s.id}
         type="button"
         aria-pressed={selected}
+        data-set-tile={s.id}
         onClick={() => setPicked((prev) => (selected ? prev.filter((id) => id !== s.id) : [...prev, s.id]))}
-        className="flex flex-col gap-1.5 text-center"
+        className="group flex flex-col gap-1.5 text-center outline-none"
       >
         <span
           className={cn(
-            "relative flex h-16 items-center justify-center overflow-hidden rounded-[10px] border bg-surface px-2 transition-all",
-            selected ? "border-holo-cyan shadow-glow" : "border-surface-border"
+            "relative flex h-[68px] w-full items-center justify-center overflow-hidden rounded-2xl border px-2.5 py-2 transition-colors group-focus-visible:border-ink/40",
+            selected ? "border-holo-cyan bg-holo-cyan/10" : "border-ink/10 bg-ink/[0.06] group-hover:border-ink/25"
           )}
         >
           {logo ? (
@@ -946,34 +982,39 @@ export function SetSheet({
               src={logo}
               alt=""
               className={cn("max-h-full max-w-full object-contain transition", dim && "opacity-60 saturate-[0.25]")}
-              fallback={<SetNameTile name={s.game === "ONE_PIECE" ? withOpCode(s.name, s.code) : s.name} compact />}
+              fallback={<SetNameTile name={name} compact />}
             />
           ) : (
-            <SetNameTile name={s.game === "ONE_PIECE" ? withOpCode(s.name, s.code) : s.name} compact className={cn(dim && "opacity-60")} />
+            <SetNameTile name={name} compact className={cn(dim && "opacity-60")} />
           )}
-          {/* Framstegsstapeln (foliekant) längst ned i brickan. */}
+          {/* Framstegsstapeln längst ned i rutan (inloggad som äger kort ur setet). */}
           {mine > 0 && s.total ? (
-            <span className="absolute inset-x-0 bottom-0 h-[3px] bg-surface-overlay">
-              <span className="block h-full bg-gradient-to-r from-holo-cyan via-holo-violet to-holo-pink" style={{ width: pct + "%" }} />
+            <span className="absolute inset-x-0 bottom-0 h-[3px] bg-ink/10">
+              <span className="block h-full bg-ink/70" style={{ width: pct + "%" }} />
             </span>
           ) : null}
           {selected && (
-            <span className="absolute right-1 top-1 grid h-[15px] w-[15px] place-items-center rounded-full bg-holo-cyan text-surface">
-              <IconCheck size={10} strokeWidth={3.4} />
+            <span className="absolute right-1.5 top-1.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-holo-cyan text-surface">
+              <IconCheck size={11} strokeWidth={3.2} />
             </span>
           )}
         </span>
-        <span className={cn("line-clamp-2 text-[11px] font-medium leading-snug", dim ? "text-ink-muted" : "text-ink")}>{s.game === "ONE_PIECE" ? withOpCode(s.name, s.code) : s.name}</span>
+        <span
+          className={cn(
+            "line-clamp-2 text-xs font-medium leading-snug",
+            selected ? "text-ink" : dim ? "text-ink-muted" : "text-ink/90"
+          )}
+        >
+          {name}
+        </span>
         {loggedIn && s.total ? (
-          <span className={cn("-mt-1 text-[10px] tabular-nums", mine > 0 ? "text-holo-cyan" : "text-ink-faint")}>
+          <span className={cn("-mt-1 text-[11px] tabular-nums", mine > 0 ? "text-ink" : "text-ink-faint")}>
             {mine}/{s.total}
           </span>
         ) : null}
       </button>
     );
   };
-
-
 
   return (
     <Sheet
@@ -984,9 +1025,9 @@ export function SetSheet({
       cta={t("resultCount", { count: pendingCount })}
       onCta={() => onApply(picked)}
     >
-      <div className="mb-4 flex items-end justify-between gap-4 border-b border-surface-border">
-        {jpSets.length > 0 ? (
-        <div role="tablist" className="flex gap-6">
+      {/* Språkflikarna: samma ord-med-linje som snabbraden. Bara när japanska set finns. */}
+      {jpSets.length > 0 && (
+        <div role="tablist" className="mb-1 flex gap-6 border-b border-ink/[0.08]">
           {(["EN", "JP"] as const).map((code) => (
             <button
               key={code}
@@ -999,29 +1040,25 @@ export function SetSheet({
               role="tab"
               aria-selected={lang === code}
               className={cn(
-                "relative -mb-px border-b-2 pb-2 text-sm font-semibold transition-colors",
-                lang === code ? "border-holo-cyan text-ink" : "border-transparent text-ink-muted hover:text-ink"
+                "flex h-12 items-center gap-1.5 text-[15px] font-semibold transition-colors",
+                lang === code ? "text-ink" : "text-ink-muted hover:text-ink"
               )}
             >
-              {code === "EN" ? t("setLanguageEn") : t("setLanguageJp")}
-              <span className="ml-1.5 text-xs font-normal text-ink-faint">{code === "EN" ? enSets.length : jpSets.length}</span>
+              <span className={cn("border-b-2 pb-1.5 pt-2", lang === code ? "border-holo-cyan" : "border-transparent")}>
+                {code === "EN" ? t("setLanguageEn") : t("setLanguageJp")}
+              </span>
+              <span className="text-xs font-medium tabular-nums text-ink-faint">{code === "EN" ? enSets.length : jpSets.length}</span>
             </button>
           ))}
         </div>
-        ) : (
-          <span />
-        )}
-      </div>
+      )}
 
-      <div className="space-y-5 pb-2">
+      <div className="space-y-5 pb-2 pt-3">
         {(lang === "JP" ? groupedJp : grouped).map((group) => (
           <div key={group.series}>
-            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
-              {group.series}
-            </p>
-            {/* md/xl-stegen gäller bara när arket öppnas från desktop-sidofältet —
-                mobilens filterrad renderas enbart under lg. */}
-            <div className="grid grid-cols-3 gap-2.5 md:grid-cols-5 xl:grid-cols-8">{group.items.map(tile)}</div>
+            <ExploreSheetLabel className="mb-2.5">{group.series}</ExploreSheetLabel>
+            {/* Tre i bredd: telefonens ark och panelen till höger på bred skärm är lika breda. */}
+            <div className="grid grid-cols-3 gap-2.5">{group.items.map(tile)}</div>
           </div>
         ))}
       </div>
@@ -1076,9 +1113,9 @@ function PriceSheet({
       <div className="pb-2">
         {/* Fälten är REDIGERBARA — reglaget är grovt (50 kr/steg, 0–5 000) och
             duger inte för "visa mig allt över 12 000". Tomt Till-fält = inget tak. */}
-        <div className="mb-4 flex items-end justify-center gap-2.5">
-          <label className="flex-1 rounded-[9px] border border-surface-border px-3 py-2 focus-within:border-holo-cyan/60">
-            <span className="block text-[9.5px] font-medium uppercase tracking-[0.08em] text-ink-faint">
+        <div className="mb-4 mt-2 flex items-end justify-center gap-2.5">
+          <label className="flex-1 rounded-2xl border border-ink/10 bg-ink/[0.06] px-4 py-2.5 transition-colors focus-within:border-ink/30">
+            <span className="block text-xs text-ink-muted">
               {t("priceFrom")}
             </span>
             <span className="flex items-baseline gap-1">
@@ -1091,14 +1128,14 @@ function PriceSheet({
                 placeholder="0"
                 onChange={(e) => setMin(parseKrInput(e.target.value) ?? 0)}
                 aria-label={t("minAria")}
-                className="w-full min-w-0 border-0 bg-transparent p-0 text-[15px] font-bold tabular-nums text-ink outline-none placeholder:text-ink-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="w-full min-w-0 border-0 bg-transparent p-0 text-xl font-bold tabular-nums tracking-[-0.02em] text-ink outline-none placeholder:text-ink-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="shrink-0 text-[11px] text-ink-faint">kr</span>
+              <span className="shrink-0 text-sm text-ink-muted">kr</span>
             </span>
           </label>
-          <span className="shrink-0 pb-2 text-ink-faint">–</span>
-          <label className="flex-1 rounded-[9px] border border-surface-border px-3 py-2 focus-within:border-holo-cyan/60">
-            <span className="block text-[9.5px] font-medium uppercase tracking-[0.08em] text-ink-faint">
+          <span className="shrink-0 pb-4 text-ink-muted">–</span>
+          <label className="flex-1 rounded-2xl border border-ink/10 bg-ink/[0.06] px-4 py-2.5 transition-colors focus-within:border-ink/30">
+            <span className="block text-xs text-ink-muted">
               {t("priceTo")}
             </span>
             <span className="flex items-baseline gap-1">
@@ -1110,9 +1147,9 @@ function PriceSheet({
                 placeholder={t("priceNoMax")}
                 onChange={(e) => setMax(parseKrInput(e.target.value))}
                 aria-label={t("maxAria")}
-                className="w-full min-w-0 border-0 bg-transparent p-0 text-[15px] font-bold tabular-nums text-holo-cyan outline-none placeholder:font-semibold placeholder:text-ink-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="w-full min-w-0 border-0 bg-transparent p-0 text-xl font-bold tabular-nums tracking-[-0.02em] text-ink outline-none placeholder:text-base placeholder:font-semibold placeholder:tracking-normal placeholder:text-ink-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="shrink-0 text-[11px] text-ink-faint">kr</span>
+              <span className="shrink-0 text-sm text-ink-muted">kr</span>
             </span>
           </label>
         </div>
@@ -1124,7 +1161,7 @@ function PriceSheet({
             handtaget tvärstanna mot det andra var precis det som kändes trasigt. */}
         <div className="flex flex-col gap-1">
           <label className="flex items-center gap-2.5">
-            <span className="w-7 shrink-0 text-[10.5px] font-medium text-ink-faint">
+            <span className="w-8 shrink-0 text-xs text-ink-muted">
               {t("min")}
             </span>
             <input
@@ -1135,12 +1172,12 @@ function PriceSheet({
               value={Math.min(min, PRICE_MAX)}
               onChange={(e) => setMin(Number(e.target.value))}
               style={{ touchAction: "none" }}
-              className="h-8 flex-1 cursor-pointer bg-transparent accent-holo-cyan"
+              className="h-11 flex-1 cursor-pointer bg-transparent accent-holo-cyan"
               aria-label={t("minAria")}
             />
           </label>
           <label className="flex items-center gap-2.5">
-            <span className="w-7 shrink-0 text-[10.5px] font-medium text-ink-faint">
+            <span className="w-8 shrink-0 text-xs text-ink-muted">
               {t("max")}
             </span>
             <input
@@ -1155,13 +1192,13 @@ function PriceSheet({
                 setMax(v >= PRICE_MAX ? null : v);
               }}
               style={{ touchAction: "none" }}
-              className="h-8 flex-1 cursor-pointer bg-transparent accent-holo-cyan"
+              className="h-11 flex-1 cursor-pointer bg-transparent accent-holo-cyan"
               aria-label={t("maxAria")}
             />
           </label>
         </div>
 
-        <div className="mt-3.5 flex flex-wrap gap-1.5">
+        <div className="mt-3.5 flex flex-wrap gap-2">
           {PRICE_SHORTCUTS.map(([lo, hi]) => {
             const active = min === lo && max === hi;
             const label =
@@ -1178,11 +1215,10 @@ function PriceSheet({
                   setMin(lo);
                   setMax(hi);
                 }}
+                aria-pressed={active}
                 className={cn(
-                  "min-w-[64px] flex-1 whitespace-nowrap rounded-lg border px-1 py-2.5 text-[11.5px] font-semibold transition-colors",
-                  active
-                    ? "border-holo-cyan/45 bg-holo-cyan/[0.12] text-holo-cyan"
-                    : "border-surface-border text-ink-muted"
+                  "h-10 min-w-[64px] flex-auto whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold tabular-nums transition-colors duration-150",
+                  sheetV2Pick(active)
                 )}
               >
                 {label}
@@ -1300,24 +1336,20 @@ function MoreSheet({
         onApply({ kategori: join(kategori), butik: join(butik), sprak: join(sprak) })
       }
     >
-      <div className="space-y-5 pb-2">
+      <div className="space-y-5 pb-2 pt-2">
         {groups.map((g) => (
           <div key={g.label}>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
-              {g.label}
-            </p>
+            <ExploreSheetLabel className="mb-2.5">{g.label}</ExploreSheetLabel>
             {/* FLERVAL: varje värde slås av och på för sig, och "Alla …" är inte ett
                 värde utan nollställningen av gruppen (aktiv när inget är valt). */}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 aria-pressed={g.values.length === 0}
                 onClick={() => g.set(() => [])}
                 className={cn(
-                  "rounded-full border px-3 py-2 text-[12.5px] font-semibold leading-none transition-colors",
-                  g.values.length === 0
-                    ? "border-holo-cyan/45 bg-holo-cyan/[0.14] text-holo-cyan"
-                    : "border-surface-border text-ink-muted"
+                  "h-10 rounded-full border px-3.5 text-sm font-semibold transition-colors duration-150",
+                  sheetV2Pick(g.values.length === 0)
                 )}
               >
                 {g.all}
@@ -1328,10 +1360,8 @@ function MoreSheet({
                   aria-pressed={g.bulk.active}
                   onClick={g.bulk.onClick}
                   className={cn(
-                    "rounded-full border px-3 py-2 text-[12.5px] font-semibold leading-none transition-colors",
-                    g.bulk.active
-                      ? "border-holo-cyan/45 bg-holo-cyan/[0.14] text-holo-cyan"
-                      : "border-surface-border text-ink-muted"
+                    "h-10 rounded-full border px-3.5 text-sm font-semibold transition-colors duration-150",
+                    sheetV2Pick(g.bulk.active)
                   )}
                 >
                   {g.bulk.label}
@@ -1352,10 +1382,8 @@ function MoreSheet({
                       )
                     }
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-[12.5px] font-semibold leading-none transition-colors",
-                      active
-                        ? "border-holo-cyan/45 bg-holo-cyan/[0.14] text-holo-cyan"
-                        : "border-surface-border text-ink-muted"
+                      "inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors duration-150",
+                      sheetV2Pick(active)
                     )}
                   >
                     {active && <IconCheck size={12} strokeWidth={3} className="shrink-0" />}

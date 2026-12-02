@@ -80,7 +80,7 @@ export function SearchRecents({ onPick }: { onPick: (query: string) => void }) {
                 clearRecentSearches();
                 setSearches([]);
               }}
-              className="px-1 py-1.5 text-[13px] font-medium text-holo-cyan"
+              className="px-1 py-1.5 text-[13px] font-semibold text-ink-muted"
             >
               {t("clear")}
             </button>
@@ -258,7 +258,7 @@ export function InstantResults({
       <button
         type="button"
         onClick={onShowAll}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-surface-border px-4 py-3.5 text-sm font-semibold text-holo-cyan"
+        className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-ink/[0.12] bg-ink/[0.07] px-4 text-[15px] font-semibold text-ink"
       >
         <IconSearch size={16} />
         {t("suggestShowAll", { query: q })}

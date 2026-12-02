@@ -18,7 +18,9 @@ import {
   IconChevronRight,
   IconInfo,
   IconGift,
+  IconNews,
 } from "@/components/ui/icons";
+import { newsFeedPublic } from "@/lib/news-feed-gate";
 import { giveawayConfig, giveawayPhase } from "@/lib/giveaway";
 import { HIDDEN_FEATURES } from "@/lib/hidden-features";
 import { LogoutButton } from "./logout-button";
@@ -158,6 +160,10 @@ export default async function MerPage() {
   const activity: MenuLink[] = [
     { href: "/bevakningar", label: t("watches"), icon: IconBell, tour: "watches-row" },
     { href: "/mer/utmarkelser", label: tA("title"), icon: IconMedal },
+    // Nyheter och evenemang: knappen satt i sidhuvudet, som Utforska inte längre har på
+    // telefon (ägarbeslut 2026-11-27) — raden är vägen dit. Samma spak som knappen
+    // (lib/news-feed-gate.ts): dold tills ägaren släpper flödet.
+    ...(newsFeedPublic() ? [{ href: "/nyheter", label: t("newsRow"), icon: IconNews, unseen: "news" as const }] : []),
     // Giveawayn (lib/giveaway.ts) — raden finns bara medan den PÅGÅR (dold före starten).
     ...(!HIDDEN_FEATURES.giveaway && giveawayPhase(giveawayConfig(), new Date()) === "open"
       ? [{ href: "/giveaway", label: t("giveawayRow"), icon: IconGift }]
