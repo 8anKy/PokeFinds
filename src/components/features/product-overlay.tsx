@@ -447,7 +447,7 @@ export function ProductOverlayHost() {
         ref={panelRef}
         tabIndex={-1}
         style={{ touchAction: "pan-y" }}
-        className="absolute inset-x-0 bottom-0 top-[env(safe-area-inset-top)] overflow-y-auto overscroll-none bg-surface pb-[calc(4rem+env(safe-area-inset-bottom))] outline-none"
+        className="absolute inset-x-0 bottom-0 top-[env(safe-area-inset-top)] overflow-y-auto overscroll-y-contain bg-surface pb-[calc(4rem+env(safe-area-inset-bottom))] outline-none"
       >
         {/* Inget logotyphuvud i overlayn sedan 2026-09-05 — produktvyn bär sin
             egen flytande bakåtcirkel (router.back() stänger via history-markören

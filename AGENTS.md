@@ -209,6 +209,12 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
+- **GUMMIBANDSSTUDS PÅ VARJE SIDA SEDAN 2026-12-02 (ägaren)**: telefonens egen studs på dokumentet (html
+  `overscroll-behavior-y: auto`, studsvakten i `pwa-register.tsx` borttagen) och på sidornas egna scrollytor (SwipeBack,
+  produktvyn, profilens helskärm: `overscroll-y-contain`). ⚠️ iPhone kräver NYTT APPBYGGE: `native/ios/AppDelegate.swift`
+  slår nu PÅ `bounces` på dokumentets scrollvy (installerade appar stänger av den, och deras gamla skal stänger även av
+  inre ytors studs vid återkomst från bakgrunden = "första svepet studsar inte"). Android får det direkt. ⛔ Lås aldrig
+  skalet till skärmens höjd för en studs (Mer-provet gav svarta band).
 - **MER (M-E), BEVAKNINGAR OCH INSTÄLLNINGAR I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, godkänt på canvasen)**:
   Mer utan foliekort och utan logotyphuvud på telefon (`/mer` i `OWN_MOBILE_TOP`): namnet som rubrik, "Kvar i <månad>" som
   två glasrutor (skanningar ∞ för Pro, AI-gradering x av y med turkos streck, ikonen en slab), vit Pro-knapp för gratis,
