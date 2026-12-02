@@ -195,7 +195,9 @@
     "scanPhotoHint": "The photo from each scan is stored together with the card you chose, so we can measure and improve how well the scanner recognises cards.",
     "scanPhotoFooter": "Optional and off by default. Only Scoutr sees the photos, they are never used to train AI models, and they are deleted when you switch this off or delete your account.",
     "scanPhotoOnToast": "Thanks! Your scans help the scanner get better.",
-    "scanPhotoOffToast": "Switched off — your saved scan photos have been deleted."
+    "scanPhotoOffToast": "Switched off — your saved scan photos have been deleted.",
+    "planManage": "Manage your subscription",
+    "planUpgradeSub": "Unlimited price tracking, AI grading and bulk scanning"
   },
   "Nav": {
     "unseen": "New since your last visit",
@@ -2198,7 +2200,36 @@
     "guestChip": "Guest",
     "tourAgain": "Show the guide again",
     "newsRow": "News and events",
-    "giveawayRow": "Giveaway – win a 30th Celebration ETB"
+    "giveawayRow": "Giveaway – win a 30th Celebration ETB",
+    "quotaTitle": "Left in {month}",
+    "quotaTitleGuest": "Left to use",
+    "quotaScans": "Scans",
+    "quotaGrading": "AI grading",
+    "quotaLeft": "left",
+    "quotaOf": "of {limit} · resets {date}",
+    "quotaUnlimitedPro": "Unlimited with Pro",
+    "quotaUnlimited": "Unlimited",
+    "quotaGuestOf": "of {limit} · no account",
+    "quotaNeedsAccount": "Needs an account",
+    "quotaLogin": "Log in",
+    "upsellButton": "Unlimited with Pro · {price}",
+    "headSub": "Member since {since} · Account",
+    "headSubFallback": "Account",
+    "guestName": "Guest",
+    "guestHeadSub": "Cards you scan are saved on your phone",
+    "messagesRow": "Messages",
+    "messagesNew": "{count} new",
+    "badgesRow": "Achievements",
+    "inviteRowTitle": "Invite {count} friends",
+    "inviteRowSub": "1 month of Pro free",
+    "inviteRowValue": "{count} of {required}",
+    "upgradeSub": "Unlimited scanning and {grades} gradings",
+    "aboutRow": "About Scoutr",
+    "contactRow": "Contact",
+    "pricingRow": "Pricing and Pro",
+    "legalTerms": "Terms",
+    "legalPrivacy": "Privacy policy",
+    "legalCookies": "Cookies"
   },
   "Invite": {
     "h1": "Invite friends",
@@ -2369,7 +2400,13 @@
     "setInStock": " · {count} in stock",
     "viewSet": "View set",
     "emptyProducts": "You're not watching any products yet. Tap the bell on a product to watch it.",
-    "setsEmpty": "You're not watching any sets. Tap the bell on a set page to watch every sealed product in it."
+    "setsEmpty": "You're not watching any sets. Tap the bell on a set page to watch every sealed product in it.",
+    "toggleOn": "On",
+    "toggleOff": "Off",
+    "togglePaused": "Paused",
+    "countProducts": "{count, plural, one {# product} other {# products}}",
+    "countSets": "{count, plural, one {# set} other {# sets}}",
+    "setsHint": "Tap the bell on a set page to watch every sealed product in the set."
   },
   "Category": {
     "SINGLE_CARD": "Single card",

@@ -103,14 +103,12 @@ export default async function WatchlistPage() {
     // Sidbytet (kant-svep + parallax). Helsidesytan är `fixed` och lämnar skalets luft
     // bakom sig, så sidan bär sin egen. `restLayer={false}`: se ui/swipe-back.tsx.
     <SwipeBack fallback="/mer" coverViewport restLayer={false}>
-    <div className="space-y-8 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
+    <div className="space-y-6 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
       <div>
-        {/* ⛔ Underrubriken lovade "vi larmar dig vid prisfall och målpriser".
-            Sant fram till 2026-08-26, en lögn efter — och den står rakt ovanför
-            listan med målpriser. Originaltexten är kvar under sin egen nyckel. */}
+        {/* Ingen underrubrik (canvasen, godkänt 2026-12-02) — flikarna och korten säger
+            vad sidan är. Löftet om larm står vid reglagen, där det kan vara sant. */}
         <SubpageHeader
           title={t("h1")}
-          subtitle={t(alertCopyKey("subtitle", pricePaused))}
           action={
             <CircleButton label={t("findProducts")} href="/produkter">
               <IconPlus size={20} />
@@ -142,18 +140,6 @@ export default async function WatchlistPage() {
         />
       ) : (
         <div>
-          {missed > 0 && (
-            <div className="mb-4 rounded-lg border border-holo-cyan/40 bg-holo-cyan/10 px-4 py-3 text-sm text-ink">
-              {t.rich("missedRestocks", {
-                count: missed,
-                link: (c) => (
-                  <ProTextLink source="missed-restocks" className="font-semibold text-holo-cyan hover:underline">
-                    {c}
-                  </ProTextLink>
-                ),
-              })}
-            </div>
-          )}
           <WatchlistTable
             initialItems={rows}
             initialSets={setWatches.map((s) => ({
@@ -167,46 +153,40 @@ export default async function WatchlistPage() {
             }))}
             isPro={session.user.isPro}
             restockPaused={restockPaused}
+            missed={missed}
           />
         </div>
       )}
 
-      {/* Larmhistoriken — hopfälld längst ned (designpasset 2026-10-25: sidan är
-          Produkter · Set, historiken är en uppslagning, inte en egen flik). */}
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-1 py-2 text-sm font-semibold text-ink-muted [&::-webkit-details-marker]:hidden">
+      {/* Larmhistoriken — hopfälld längst ned, en uppslagning och ingen egen flik. */}
+      <details className="group border-t border-surface-border">
+        <summary className="flex h-[60px] cursor-pointer list-none items-center justify-between text-base font-semibold text-ink [&::-webkit-details-marker]:hidden">
           {t("alertHistory")}
-          <IconChevronDown size={16} className="transition-transform group-open:rotate-180" />
+          <IconChevronDown size={18} className="text-ink-muted transition-transform group-open:rotate-180" />
         </summary>
-      <Card className="mt-2">
-        <CardContent className="p-0">
-          {alerts.items.length === 0 ? (
-            <p className="px-5 py-8 text-center text-sm text-ink-muted">
-              {t("noAlerts")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-surface-border">
-              {alerts.items.map((a) => {
-                const status = ALERT_STATUS[a.status] ?? ALERT_STATUS.PENDING;
-                return (
-                  <li key={a.id} className="flex items-start justify-between gap-3 px-5 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm text-ink">{a.message}</p>
-                      <p className="mt-0.5 text-xs text-ink-faint">
-                        {t("triggered", { when: formatRelative(a.triggeredAt, locale) })}
-                        {a.sentAt ? t("sentSuffix", { when: formatDateTime(a.sentAt, locale) }) : ""}
-                      </p>
-                    </div>
-                    <Badge variant={status.variant} className="shrink-0">
-                      {t(status.labelKey)}
-                    </Badge>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        {alerts.items.length === 0 ? (
+          <p className="border-t border-surface-border py-6 text-sm text-ink-muted">{t("noAlerts")}</p>
+        ) : (
+          <ul>
+            {alerts.items.map((a) => (
+              <li
+                key={a.id}
+                className="flex min-h-16 items-center justify-between gap-3 border-t border-surface-border py-2.5"
+              >
+                <span className="flex min-w-0 flex-col gap-[3px]">
+                  <span className="text-[15px] font-medium leading-[1.3] text-ink">{a.message}</span>
+                  <span className="text-[13px] text-ink-muted">
+                    {t("triggered", { when: formatRelative(a.triggeredAt, locale) })}
+                    {a.sentAt ? t("sentSuffix", { when: formatDateTime(a.sentAt, locale) }) : ""}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[13px] text-[#d4d4d8]">
+                  {t((ALERT_STATUS[a.status] ?? ALERT_STATUS.PENDING).labelKey)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </details>
     </div>
     </SwipeBack>

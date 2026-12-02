@@ -48,8 +48,8 @@ describe("app-tour", () => {
     for (const s of TOUR_STEPS) {
       const literal = src.includes(`data-tour="${s.target}"`);
       const tab = s.target.startsWith("tab-") && src.includes("data-tour={`tab-${t.key}`}");
-      // Mer-raderna bär målet som data (`tour: "watches-row"` → MenuRow).
-      const menuRow = src.includes(`tour: "${s.target}"`) && src.includes("data-tour={link.tour}");
+      // Mer-raderna bär målet som data (`tour: "watches-row"` → MerRow).
+      const menuRow = src.includes(`tour: "${s.target}"`) && src.includes("data-tour={row.tour}");
       expect(literal || tab || menuRow, s.target).toBe(true);
     }
   });

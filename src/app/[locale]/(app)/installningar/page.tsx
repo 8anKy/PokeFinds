@@ -19,8 +19,8 @@ export default async function SettingsPage() {
     // Sidbytet (kant-svep + parallax). Helsidesytan är `fixed` och lämnar skalets luft
     // bakom sig, så sidan bär sin egen. `restLayer={false}`: se ui/swipe-back.tsx.
     <SwipeBack fallback="/mer" coverViewport restLayer={false}>
-    <div className="mx-auto max-w-md space-y-6 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
-      <SubpageHeader title={t("pageTitle")} subtitle={t("pageSubtitle")} fallback="/mer" />
+    <div className="mx-auto max-w-md space-y-4 px-2.5 pb-[calc(var(--bottom-tabs-space)+1.5rem)] sm:px-6 lg:px-0 lg:pb-6">
+      <SubpageHeader title={t("pageTitle")} fallback="/mer" />
       <Suspense>
         <SettingsIndex user={user} />
       </Suspense>

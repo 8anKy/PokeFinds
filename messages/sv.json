@@ -195,7 +195,9 @@
     "scanPhotoHint": "Bilden från varje skanning sparas tillsammans med kortet du valde, så att vi kan mäta och förbättra hur bra skannern känner igen kort.",
     "scanPhotoFooter": "Frivilligt och avstängt från början. Bara Scoutr ser bilderna, de används aldrig för att träna AI-modeller, och när du stänger av reglaget eller raderar kontot raderas de.",
     "scanPhotoOnToast": "Tack! Dina skanningar hjälper skannern att bli bättre.",
-    "scanPhotoOffToast": "Avstängt — dina sparade skanningsbilder har raderats."
+    "scanPhotoOffToast": "Avstängt — dina sparade skanningsbilder har raderats.",
+    "planManage": "Hantera din prenumeration",
+    "planUpgradeSub": "Obegränsad prisbevakning, AI-gradering och bulkskanning"
   },
   "Nav": {
     "unseen": "Nytt sedan sist",
@@ -2198,7 +2200,36 @@
     "guestChip": "Gäst",
     "tourAgain": "Visa guiden igen",
     "newsRow": "Nyheter och evenemang",
-    "giveawayRow": "Giveaway – vinn en 30th Celebration ETB"
+    "giveawayRow": "Giveaway – vinn en 30th Celebration ETB",
+    "quotaTitle": "Kvar i {month}",
+    "quotaTitleGuest": "Kvar att använda",
+    "quotaScans": "Skanningar",
+    "quotaGrading": "AI-gradering",
+    "quotaLeft": "kvar",
+    "quotaOf": "av {limit} · nollställs {date}",
+    "quotaUnlimitedPro": "Obegränsat med Pro",
+    "quotaUnlimited": "Obegränsat",
+    "quotaGuestOf": "av {limit} · utan konto",
+    "quotaNeedsAccount": "Kräver konto",
+    "quotaLogin": "Logga in",
+    "upsellButton": "Obegränsat med Pro · {price}",
+    "headSub": "Medlem sedan {since} · Konto",
+    "headSubFallback": "Konto",
+    "guestName": "Gäst",
+    "guestHeadSub": "Korten du skannar sparas på telefonen",
+    "messagesRow": "Meddelanden",
+    "messagesNew": "{count, plural, one {# nytt} other {# nya}}",
+    "badgesRow": "Utmärkelser",
+    "inviteRowTitle": "Bjud in {count} vänner",
+    "inviteRowSub": "1 månad Pro gratis",
+    "inviteRowValue": "{count} av {required}",
+    "upgradeSub": "Obegränsad skanning och {grades} graderingar",
+    "aboutRow": "Om Scoutr",
+    "contactRow": "Kontakt",
+    "pricingRow": "Priser och Pro",
+    "legalTerms": "Villkor",
+    "legalPrivacy": "Integritetspolicy",
+    "legalCookies": "Cookies"
   },
   "Invite": {
     "h1": "Bjud in vänner",
@@ -2369,7 +2400,13 @@
     "setInStock": " · {count, plural, =1 {1 i lager} other {# i lager}}",
     "viewSet": "Visa setet",
     "emptyProducts": "Du bevakar inga produkter ännu. Tryck på klockan på en produkt för att bevaka den.",
-    "setsEmpty": "Du bevakar inga set. Tryck på klockan på en setsida för att bevaka alla förseglade produkter i setet."
+    "setsEmpty": "Du bevakar inga set. Tryck på klockan på en setsida för att bevaka alla förseglade produkter i setet.",
+    "toggleOn": "På",
+    "toggleOff": "Av",
+    "togglePaused": "Pausad",
+    "countProducts": "{count, plural, one {# produkt} other {# produkter}}",
+    "countSets": "{count} set",
+    "setsHint": "Tryck på klockan på en setsida för att bevaka alla förseglade produkter i setet."
   },
   "Category": {
     "SINGLE_CARD": "Singelkort",

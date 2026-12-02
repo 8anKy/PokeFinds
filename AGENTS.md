@@ -209,6 +209,13 @@ inspirations-/konkurrentsidor i kod, copy eller docs.
 > hand nedanför sin markör.
 
 ## Nuläge
+- **MER (M-E), BEVAKNINGAR OCH INSTÄLLNINGAR I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, godkänt på canvasen)**:
+  Mer utan foliekort och utan logotyphuvud på telefon (`/mer` i `OWN_MOBILE_TOP`): namnet som rubrik, "Kvar i <månad>" som
+  två glasrutor (skanningar ∞ för Pro, AI-gradering x av y med turkos streck, ikonen en slab), vit Pro-knapp för gratis,
+  en platt lista (Inställningar = reglage-ikon). Gästen: samma sida, skanningsrutan läses på telefonen (enhets-id).
+  Bevakningar: ordflikar + antal, en PRO-rad överst för gratis (missade påfyllningar när de finns), glasreglage.
+  Inställningar: sökpiller + platta rader + "Plan". Kvar på canvasen: Notiser, Utmärkelser, Bjud in, Gradera,
+  Meddelanden, Nyheter (tre förslag var, väntar på ägarens val). Prov: `work/autoscan/e2e-mer.mjs`.
 - **UTFORSKA I NYA UTSEENDET SEDAN 2026-12-02 (ägarbeslut, hör till samma paket som raden nedan)**: på telefon inget
   sidhuvud på `/produkter`, bara den långa sökrutan; snabbraden som ord; nya produktkort (delas med setsidor och
   sökträffar); arken i samma utseende, panel till höger på bred skärm; set-filtret som förut med putsad design.
