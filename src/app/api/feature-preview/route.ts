@@ -12,7 +12,7 @@ import { previewAllowedFor, type PreviewFeature } from "@/lib/feature-preview";
 
 export const dynamic = "force-dynamic";
 
-const CLIENT_FEATURES = new Set<PreviewFeature>(["APP_TOUR"]);
+const CLIENT_FEATURES = new Set<PreviewFeature>(["APP_TOUR", "TRADERA_FRAME"]);
 
 export async function GET(req: Request) {
   const feature = new URL(req.url).searchParams.get("feature") as PreviewFeature | null;
