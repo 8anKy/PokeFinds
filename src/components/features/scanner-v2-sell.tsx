@@ -63,6 +63,7 @@ import {
 import { optionsForPackage, type ShippingOption } from "@/lib/tradera-shipping";
 import { CONDITION_LABELS, LANGUAGE_LABELS } from "@/lib/collection-labels";
 import { EDGE_ZONE_PX, resolveBackSwipe } from "@/lib/swipe-gesture";
+import { frameListingImage } from "@/lib/listing-frame";
 import { pageMotionTransition, restoreUnderlayScroll, swipeSettleDuration, underlayDimOpacity, underlayShiftPercent } from "@/lib/page-motion";
 import { cloneSwipeShell, mountShellCopy } from "@/components/layout/route-swipe-snapshot";
 import {
@@ -399,6 +400,21 @@ export function ScanSellFlow(props: {
   const [vatOn, setVatOn] = useState(false);
   const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
   const [forum, setForum] = useState(false);
+  // Scoutr-ramen på annonsens första bild (förhandsvisning TRADERA_FRAME, lib/listing-frame.ts).
+  // Grinden frågas en gång; säljaren kan alltid slå av ramen.
+  const [frameAllowed, setFrameAllowed] = useState(false);
+  const [frameOn, setFrameOn] = useState(true);
+  const [framePreview, setFramePreview] = useState<{ src: string; url: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/feature-preview?feature=TRADERA_FRAME", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { allowed?: boolean } | null) => alive && setFrameAllowed(j?.allowed === true))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   // ---- annonsernas egna ----
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [off, setOff] = useState<Record<string, true>>({});
@@ -852,7 +868,7 @@ export function ScanSellFlow(props: {
         condition: d.cond,
         ...(d.co && d.grade ? { gradingCompany: d.co, grade: d.grade } : {}),
         description: textOf(l).trim() || undefined,
-        imagesBase64: d.images,
+        imagesBase64: frameAllowed && frameOn && d.images.length > 0 ? [await frameListingImage(d.images[0]), ...d.images.slice(1)] : d.images,
       },
     });
     return url;
@@ -942,6 +958,18 @@ export function ScanSellFlow(props: {
   const subId = sub?.id ?? null;
   const subListing = subId ? listingById.get(subId) : undefined;
   const subDraft = subId ? draftOf(subId) : null;
+  // Förhandsvisningen av ramen: räknas om bara när första bilden byts.
+  const firstPhoto = sub?.name === "bilder" && frameAllowed && frameOn ? (subDraft?.images[0] ?? null) : null;
+  useEffect(() => {
+    if (!firstPhoto || framePreview?.src === firstPhoto) return;
+    let alive = true;
+    frameListingImage(firstPhoto)
+      .then((url) => alive && setFramePreview({ src: firstPhoto, url }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [firstPhoto, framePreview?.src]);
   const subTitle = sub ? { pris: t("sfPriceTitle"), skick: isSealed(subListing) ? t("sfCond") : t("sfCondTitle"), bilder: t("sfPhotosTitle"), frakt: t("sfShipTitle"), text: t("sfTextTitle"), mer: t("sfMoreTitle"), ex: t("sfCopiesTitle") }[sub.name] : "";
 
   // Fraktarket: den gemensamma frakten, eller EN annons egen.
@@ -1369,6 +1397,15 @@ export function ScanSellFlow(props: {
                 </button>
               )}
             </div>
+            {frameAllowed && (
+              <div style={sx("margin-top: 14px")}>
+                <Switch label={t("sfFrameSwitch")} sub={t("sfFrameSub")} on={frameOn} onTap={() => setFrameOn((v) => !v)} />
+                {frameOn && framePreview && framePreview.src === subDraft.images[0] && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={framePreview.url} alt={t("sfFramePreview")} style={sx("display: block; width: 160px; height: 160px; margin-top: 12px; border-radius: 12px")} />
+                )}
+              </div>
+            )}
           </div>
         )}
 
