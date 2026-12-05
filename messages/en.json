@@ -467,6 +467,8 @@
     "company": "Company",
     "grade": "Grade",
     "perPiece": "Each. Leave empty to remove the price.",
+    "boughtOn": "Bought",
+    "addedOn": "Added {date}. Pick another date if you bought it earlier.",
     "sealed": "Sealed",
     "sealedClosed": "Sealed",
     "sealedOpened": "Opened",

@@ -13,7 +13,7 @@
  *    skrivs mot samma API. Bara ytan är ny.
  * ⛔ Färgerna står som literaler med flit: de är tavlans, inte temats.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
@@ -44,6 +44,16 @@ import { SET_SORTS, sortSetRows, type SetMeasure, type SetSort } from "./set-pro
 import { toSellItem } from "./sell-item";
 import { SamlingCardSheet } from "./samling-v2-card-sheet";
 import { STAR_PATH, v2Price as formatPrice } from "./samling-v2-logic";
+
+const RETURN_TAB_KEY = "scoutr:samling-return-tab";
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+function markReturnToSets() {
+  try {
+    sessionStorage.setItem(RETURN_TAB_KEY, "set");
+  } catch {
+    /* privat läge */
+  }
+}
 
 const TQ = "#2dd4bf";
 const GREY = "#a1a1aa";
@@ -175,6 +185,17 @@ export function SamlingV2(props: SamlingV2Props) {
   const defaultPortfolioId = portfolios.find((p) => p.isDefault)?.id ?? null;
 
   const [tab, setTab] = useState<"samling" | "set" | "salt">("samling");
+  // ⛔ Tillbaka från ett set (svep eller bakåtcirkeln) ska landa på SET-fliken igen, inte på
+  //    samlingen (ägaren 2026-12-05). Fliken är lokalt tillstånd och sidan monteras om vid
+  //    bakåt ⇒ setlänken lämnar en engångsmarkering som läses (och raderas) före första målningen.
+  useIsoLayoutEffect(() => {
+    try {
+      if (sessionStorage.getItem(RETURN_TAB_KEY) === "set") setTab("set");
+      sessionStorage.removeItem(RETURN_TAB_KEY);
+    } catch {
+      /* privat läge */
+    }
+  }, []);
   const [range, setRange] = useState<string>(isPro ? "max" : "6m");
   const [pct, setPct] = useState(false);
   const [query, setQuery] = useState("");
@@ -1077,7 +1098,7 @@ export function SamlingV2(props: SamlingV2Props) {
                 const total = measure === "master" ? s.printings : s.total;
                 const ratio = total ? Math.min(1, owned / total) : null;
                 return (
-                  <Link key={s.setId} href={`/samling/set/${s.setId}`} prefetch={false} className="flex h-[84px] items-center gap-3.5 border-b border-[#1f1f23] text-left">
+                  <Link key={s.setId} href={`/samling/set/${s.setId}`} prefetch={false} onClick={markReturnToSets} className="flex h-[84px] items-center gap-3.5 border-b border-[#1f1f23] text-left">
                     {s.logoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={s.logoUrl} alt="" loading="lazy" className="h-[46px] w-[84px] shrink-0 object-contain" />

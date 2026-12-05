@@ -13,9 +13,12 @@
  * ⛔ PÄRMEN ÄR KÖPETS, inte exemplarets: byter man pärm på ett exemplar följer hela köpet med
  *    (ett köp med antal 3 är tre oskiljaktiga kort i databasen).
  * ⛔ Tomt prisfält = "vet inte" (null), aldrig 0 kr.
+ * ⛔ INKÖPSDATUMET (ägaren 2026-12-05: "man ser inte när man köpte") står i Köpt för-arket och är
+ *    KÖPETS, som pärmen: det skrivs direkt (PATCH purchaseDate) och gäller alla exemplar i köpet.
+ *    Saknas det visas när posten lades in — aldrig ett påhittat köpdatum.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { apiFetch } from "@/lib/client-api";
 import { planCopyEdits } from "@/lib/collection-lots";
 import { parseKronorToOre } from "@/lib/purchase-price";
@@ -172,6 +175,9 @@ export function SamlingCardSheet(props: {
   const [subOpen, setSubOpen] = useState(false);
   const [fav, setFav] = useState<Record<string, boolean>>({});
   const favTouched = useRef(false);
+  /** Inköpsdatumet skrevs direkt (sidan ska läsas om, men ingen "uppdaterad"-kvittens krävs). */
+  const dateTouched = useRef(false);
+  const locale = useLocale();
   const closing = useRef(false);
 
   useEffect(() => {
@@ -183,6 +189,7 @@ export function SamlingCardSheet(props: {
     setSubOpen(false);
     setFav(Object.fromEntries(props.lots.map((l) => [l.id, !!l.favorite])));
     favTouched.current = false;
+    dateTouched.current = false;
     closing.current = false;
     setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -212,7 +219,7 @@ export function SamlingCardSheet(props: {
     });
     const gradedLot = newGrade ? lotById.get(newGrade.lotId) : undefined;
     props.onClosed({
-      changed: dirty || favTouched.current,
+      changed: dirty || favTouched.current || dateTouched.current,
       favOnly: !dirty,
       failed,
       removed,
@@ -261,6 +268,17 @@ export function SamlingCardSheet(props: {
     paid += parsed.ore;
     gain += v - parsed.ore;
   }
+  /** Köpets datum (YYYY-MM-DD) skrivs direkt — det hör till köpet, inte exemplaret. */
+  function setPurchaseDate(value: string) {
+    if (!lot) return;
+    const iso = value ? new Date(`${value}T12:00:00Z`).toISOString() : null;
+    const id = lot.id;
+    dateTouched.current = true;
+    setLots((prev) => prev.map((l) => (l.id === id ? { ...l, purchaseDate: iso } : l)));
+    void apiFetch(`/api/collection/${id}`, { method: "PATCH", body: { purchaseDate: iso } }).catch(() => undefined);
+  }
+  const dateValue = lot?.purchaseDate ? lot.purchaseDate.slice(0, 10) : "";
+  const addedText = lot?.addedAt ? new Date(lot.addedAt).toLocaleDateString(locale === "en" ? "en-GB" : "sv-SE", { day: "numeric", month: "long", year: "numeric" }) : null;
   const signKr = (ore: number) => `${ore < 0 ? "−" : "+"}${formatPrice(Math.abs(ore))}`;
   const signPct = (part: number, whole: number) => `${part < 0 ? "−" : "+"}${whole > 0 ? Math.abs(Math.round((part / whole) * 100)) : 0} %`;
   const favOn = !!(lot && fav[lot.id]);
@@ -460,6 +478,18 @@ export function SamlingCardSheet(props: {
                 <span className="text-[22px] font-semibold text-[#a1a1aa]">kr</span>
               </label>
               <div className="mt-2 text-[13px] leading-snug text-[#a1a1aa]">{t("perPiece")}</div>
+              <label className="mt-4 flex h-14 items-center justify-between gap-3 border-y border-[#2a2a2f]">
+                <span className="text-base font-semibold">{t("boughtOn")}</span>
+                <input
+                  type="date"
+                  value={dateValue}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  aria-label={t("boughtOn")}
+                  className="h-11 min-w-[150px] rounded-xl bg-white/[0.06] px-3 text-right text-[15px] font-semibold tabular-nums text-[#fafafa] outline-none [color-scheme:dark]"
+                />
+              </label>
+              {!dateValue && addedText && <div className="mt-2 text-[13px] leading-snug text-[#a1a1aa]">{t("addedOn", { date: addedText })}</div>}
               <button type="button" onClick={() => setSubOpen(false)} className="mt-[18px] h-[52px] w-full rounded-full bg-[#fafafa] text-base font-semibold text-[#0a0a0b]">
                 {tp("close")}
               </button>
