@@ -257,6 +257,13 @@ export function SamlingV2(props: SamlingV2Props) {
   // Esc lämnar väljläget (ägaren 2026-12-01: på bred skärm gick det inte att komma ur). Ligger ett ark
   // eller en panel öppen stänger Esc den först — panelen fångar tangenten före den här lyssnaren.
   const overlayOpen = sheetOpen || cardLots != null || sellOpen;
+  // Menyraden göms medan väljläget är på — åtgärdsraden tar dess plats längst ned (ägaren 2026-12-05).
+  useEffect(() => {
+    if (!selectMode) return;
+    const root = document.documentElement;
+    root.setAttribute("data-hide-bottom-tabs", "");
+    return () => root.removeAttribute("data-hide-bottom-tabs");
+  }, [selectMode]);
   useEffect(() => {
     if (!selectMode || overlayOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1197,7 +1204,7 @@ export function SamlingV2(props: SamlingV2Props) {
               <div className="text-[17px] font-semibold tabular-nums">{t("selected", { count: pickedGroups.length })}</div>
               <div aria-hidden="true" className="w-11" />
             </div>
-            <div className="fixed inset-x-0 z-[35] flex gap-2 border-t border-[#1f1f23] bg-black/[0.82] px-4 py-3 backdrop-blur-xl lg:hidden" style={{ bottom: "var(--bottom-tabs-space, 0px)" }} data-samling-select-bar>
+            <div className="fixed inset-x-0 bottom-0 z-[35] flex gap-2 border-t border-[#1f1f23] bg-black/[0.82] px-4 pt-3 backdrop-blur-xl lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }} data-samling-select-bar>
               {many && (
                 <button type="button" disabled={pickedLots.length === 0} onClick={() => openSheet("move")} className={`h-[52px] shrink-0 px-[18px] text-[15px] ${GLASS_BTN}`} style={{ opacity: pickedLots.length ? 1 : 0.4 }}>
                   {tp("move")}

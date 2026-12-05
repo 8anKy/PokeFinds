@@ -155,6 +155,8 @@ export function BottomTabs() {
           bred som sitt innehåll, och sidan bredvid den ska gå att trycka på. */}
       <nav
         aria-label="Huvudnavigering"
+        // Samlingens väljläge döljer raden (html[data-hide-bottom-tabs], globals.css) — åtgärderna tar dess plats.
+        data-bottom-tabs
         className="pointer-events-none fixed inset-x-0 bottom-[calc(0.5rem_+_env(safe-area-inset-bottom))] z-40 flex h-14 justify-center px-2.5 lg:hidden"
       >
       <ul
