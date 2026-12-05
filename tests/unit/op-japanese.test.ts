@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onePieceGuidePrice, onePieceJpName, onePieceSealedCategory } from "@/jobs/op-sealed-import";
+import { onePieceGuidePrice, onePieceJpName, onePieceJpSealedPrice, onePieceSealedCategory } from "@/jobs/op-sealed-import";
 import { onePieceSinglePrice } from "@/jobs/op-singles-import";
 import { cardmarketOnePieceProductUrl } from "@/lib/marketplace-urls";
 
@@ -33,5 +33,14 @@ describe("japansk One Piece", () => {
     expect(onePieceGuidePrice({ idProduct: 1, low: 5, trend: 60 })).toEqual({ eur: 60, live: false });
     expect(onePieceGuidePrice({ idProduct: 1, low: null, trend: null, avg: null })).toBeNull();
     expect(onePieceGuidePrice(undefined)).toBeNull();
+  });
+  it("japansk sealed: leverantörens lowest_JP först, guiden bara när leverantören saknar pris", () => {
+    // "Carrying on his Will Booster Box (Non-English)" hos leverantören 2026-12-05 (lowest_KR 97,98 ignoreras).
+    const cm = { lowest: null, lowest_JP: 110, "30d_average": 114.73, available_items: 278 };
+    expect(onePieceJpSealedPrice(cm, { idProduct: 844831, low: 97.98, trend: 112 })).toEqual({ eur: 110, live: true });
+    // "(Asia Region Legal)" har prices: null ⇒ guiden.
+    expect(onePieceJpSealedPrice(null, { idProduct: 904795, low: 63, trend: 64.95 })).toEqual({ eur: 63, live: true });
+    // Utrop långt över snittet ⇒ snittet som uppskattning, aldrig guiden.
+    expect(onePieceJpSealedPrice({ lowest_JP: 900, "30d_average": 110, available_items: 3 }, { idProduct: 1, low: 50, trend: 60 })).toEqual({ eur: 110, live: false });
   });
 });

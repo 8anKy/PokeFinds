@@ -78,7 +78,15 @@ export interface OpApiProduct {
   lang?: string | null;
   cardmarket_id: number | null;
   image?: string | null;
-  prices?: { cardmarket?: { lowest?: number | null; available_items?: number | null; "30d_average"?: number | null } | null } | null;
+  prices?: {
+    cardmarket?: {
+      lowest?: number | null;
+      /** Japanska produkter: lägsta JAPANSKA annonsen (`lowest` är null där). */
+      lowest_JP?: number | null;
+      available_items?: number | null;
+      "30d_average"?: number | null;
+    } | null;
+  } | null;
   episode?: { id?: number | null } | null;
 }
 
@@ -162,6 +170,28 @@ export interface CmGuideRow {
  * Ren dom: guidens rad → { eur, live }. `low` när den ligger inom 3× trenden (samma vakt som
  * engelsk sealed); annars trenden som UPPSKATTNING (live: false ⇒ offern OUT_OF_STOCK).
  */
+/**
+ * Ren dom för JAPANSK sealed: leverantörens `lowest_JP` först (samma vakt mot 30-dagarssnittet
+ * som engelsk sealed). ⛔ Ägaren 2026-12-05: leverantören HAR priser — de står i `lowest_JP`,
+ * inte i `lowest` (jag läste fel fält och påstod att de saknades). 72 av 106 rader har det;
+ * de nyare "(Asia Region Legal)"-produkterna har `prices: null` ⇒ Cardmarkets prisguide som
+ * reserv. Guiden kommer SIST: på de äldre "(Non-English)"-produkterna blandar den japanska och
+ * koreanska annonser, `lowest_JP` gör det inte.
+ */
+export function onePieceJpSealedPrice(
+  cm: NonNullable<OpApiProduct["prices"]>["cardmarket"] | null | undefined,
+  guideRow: CmGuideRow | undefined
+): { eur: number; live: boolean } | null {
+  const fromProvider = onePieceAcceptedEur(cm ? { ...cm, lowest: cm.lowest_JP ?? null } : null);
+  if (fromProvider != null) return { eur: fromProvider, live: true };
+  if (cm?.lowest_JP != null || cm?.["30d_average"] != null) {
+    // Leverantören har raden men priset föll på vakten (eller saknar annons): snittet som uppskattning.
+    const avg = cm?.["30d_average"];
+    if (typeof avg === "number" && avg > 0) return { eur: avg, live: false };
+  }
+  return onePieceGuidePrice(guideRow);
+}
+
 export function onePieceGuidePrice(row: CmGuideRow | undefined): { eur: number; live: boolean } | null {
   if (!row) return null;
   const low = typeof row.low === "number" && row.low > 0 ? row.low : null;
@@ -340,7 +370,7 @@ export async function runOnePieceSealedImport(
       if (res.noIdSamples.length < 25) res.noIdSamples.push(rawName);
       continue;
     }
-    const guidePrice = jp ? onePieceGuidePrice(guide.get(idProduct)) : null;
+    const guidePrice = jp ? onePieceJpSealedPrice(it.prices?.cardmarket, guide.get(idProduct)) : null;
     const eur = jp ? (guidePrice?.eur ?? null) : onePieceAcceptedEur(it.prices?.cardmarket ?? null);
     const priceOre = eur == null ? null : priceOreFromEur(eur, rates);
     const inStock = jp ? !!guidePrice?.live : (it.prices?.cardmarket?.available_items ?? 0) > 0;
