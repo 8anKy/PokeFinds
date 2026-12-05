@@ -467,6 +467,8 @@
     "company": "Bolag",
     "grade": "Betyg",
     "perPiece": "Per styck. Lämna tomt för att ta bort priset.",
+    "boughtOn": "Köpt",
+    "addedOn": "Tillagd {date}. Välj ett annat datum om du köpte det tidigare.",
     "sealed": "Förseglat",
     "sealedClosed": "Förseglad",
     "sealedOpened": "Öppnad",
