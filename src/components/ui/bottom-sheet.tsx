@@ -16,6 +16,19 @@ let overflowBeforeSheets = "";
 const SHEET_CLOSE_MS = 300;
 
 /**
+ * Bred skärm (lg)? Läses SYNKRONT (samma som `explore-sheet.tsx`) så att ett ark som monteras
+ * först när det öppnas ritas direkt i rätt form. Servern och hydreringen svarar "telefon".
+ */
+const WIDE = "(min-width: 1024px)";
+function subscribeWide(onChange: () => void): () => void {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+const wideNow = (): boolean => window.matchMedia(WIDE).matches;
+const wideOnServer = (): boolean => false;
+
+/**
  * Bottenark — appens ENDA glid-upp-panel.
  *
  * Formen kommer från katalogens filter-/sorteringsark: mörk överlagring, rundad
@@ -32,6 +45,12 @@ const SHEET_CLOSE_MS = 300;
  * ner det, jag måste trycka Inte nu"). Gesten är porterad rakt av från skannerns
  * ark, som betalade för läxorna — se kommentaren vid effekten och
  * `lib/sheet-drag.ts`, där själva domen bor och är testad.
+ *
+ * ⛔ BRED SKÄRM (lg) = PANELEN TILL HÖGER UNDER SIDHUVUDET (ägaren 2026-12-05: "popuperna är inte
+ * gjorda för datorn" — tilläggsarket låg som ett telefonark längst ned på skärmen). Samma form som
+ * Samlingens, kortvyns och Utforskas paneler (`samling-v2-panel.tsx`): 420 px, glider in från höger,
+ * kryss uppe till vänster, ingen dragning. Anroparens `panelClassName` är telefonens form och gäller
+ * INTE där — allt ark-innehåll får panelens bredd, utan att varje anropare behöver veta om det.
  */
 export interface BottomSheetProps {
   open: boolean;
@@ -151,6 +170,7 @@ export function BottomSheet({
   // bevakningsarket och deras väljare. Portalen ligger sist i <body>, så samma
   // z-index som overlayn målas ovanpå den.
   const hostElevated = useSyncExternalStore(onOverlayElevationChange, overlayIsElevated, () => false);
+  const wide = useSyncExternalStore(subscribeWide, wideNow, wideOnServer);
 
   useEffect(() => {
     if (!open) return;
@@ -193,7 +213,8 @@ export function BottomSheet({
    * STÄNGER PÅ STRÄCKA **ELLER** FART (`shouldCloseSheet`).
    */
   useEffect(() => {
-    if (!open) return;
+    // Panelen på bred skärm dras inte — krysset, Escape och ett klick utanför stänger.
+    if (!open || wide) return;
     const panel = panelRef.current;
     if (!panel) return;
     let startX = 0;
@@ -363,7 +384,7 @@ export function BottomSheet({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [open, onClose]);
+  }, [open, onClose, wide]);
 
   if ((!open && !mounted) || typeof document === "undefined") return null;
 
@@ -387,14 +408,16 @@ export function BottomSheet({
       // landar ovanpå det, och max-h räknas mot den mindre ytan så innehållet
       // scrollar i stället för att tryckas utanför skärmen.
       className={cn(
-        "fixed inset-x-0 top-0 flex flex-col justify-end bg-black/55 transition-opacity duration-300",
+        "fixed inset-x-0 bg-black/55 transition-opacity duration-300",
+        // Bred skärm: lagret börjar under sajtens sidhuvud (64 px) så att huvudet ligger kvar.
+        wide ? (elevated || hostElevated ? "top-0" : "top-16") : "top-0 flex flex-col justify-end",
         // Mörkningen tonar in som Samlingens. ⛔ Bara medan arket är öppet: en fylld animation hade hållit
         // opaciteten på 1 och vunnit över utoningen.
         leaving ? "pointer-events-none opacity-0" : !entered && "animate-[sheet-dim_0.3s_ease-out_both]",
         // ⛔ INGEN OSKÄRPA ÖVER EN HELSKÄRMSVÄRD (skannern): att sudda en levande kamerabild varje bildruta medan
         // arket glider är det som hackade (ägaren 2026-11-28). Mörkningen räcker där.
         elevated || hostElevated ? "z-[70]" : "z-50",
-        !(elevated || hostElevated) && "backdrop-blur-[3px]",
+        !(elevated || hostElevated) && !wide && "backdrop-blur-[3px]",
       )}
       style={{ bottom: kbHeight }}
       role="dialog"
@@ -422,13 +445,17 @@ export function BottomSheet({
           if (e.target === e.currentTarget) setEntered(true);
         }}
         className={cn(
-          "relative flex max-h-[84%] flex-col rounded-t-[20px] bg-surface pt-2 shadow-[0_-1px_0_0_rgba(255,255,255,0.06)] will-change-transform",
+          wide
+            ? "absolute inset-y-0 right-0 flex w-[420px] max-w-full flex-col border-l border-white/[0.12] bg-[#121214] will-change-transform"
+            : "relative flex max-h-[84%] flex-col rounded-t-[20px] bg-surface pt-2 shadow-[0_-1px_0_0_rgba(255,255,255,0.06)] will-change-transform",
           // Uppglidningens animation pinnar transform (fill-mode both) — vid stängning byts den mot en övergång.
           leaving
-            ? "translate-y-[101%] transition-transform duration-300 ease-in"
-            : !entered && "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]",
+            ? wide
+              ? "translate-x-[102%] transition-transform duration-300 ease-in"
+              : "translate-y-[101%] transition-transform duration-300 ease-in"
+            : !entered && (wide ? "animate-[sheet-side_0.4s_cubic-bezier(0.22,1,0.36,1)_both]" : "animate-[scanv2-sheet_0.4s_cubic-bezier(0.22,1,0.36,1)_both]"),
           shown.background != null && "overflow-hidden",
-          panelClassName
+          !wide && panelClassName
         )}
       >
         {shown.background != null && (
@@ -437,29 +464,45 @@ export function BottomSheet({
           </div>
         )}
         {/* Handtag + rubrikrad = alltid en dragyta, oavsett hur kroppen står. */}
-        <div data-sheet-handle="" className="relative cursor-grab touch-none select-none">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "mx-auto mt-1.5 block h-1 w-9 rounded-full",
-              bare ? "mb-1 bg-ink/35" : "mb-3 bg-surface-border"
-            )}
-          />
+        <div data-sheet-handle="" className={cn("relative select-none", !wide && "cursor-grab touch-none")}>
+          {wide ? (
+            <div className="flex h-12 items-center px-3">
+              <button
+                type="button"
+                aria-label={closeLabel}
+                onClick={onClose}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#d4d4d8] transition-colors hover:bg-white/[0.06]"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" }}>
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "mx-auto mt-1.5 block h-1 w-9 rounded-full",
+                bare ? "mb-1 bg-ink/35" : "mb-3 bg-surface-border"
+              )}
+            />
+          )}
           {!bare && (
             <div
               className={cn(
-                "flex items-center px-[18px] pb-3",
-                centerTitle ? "relative min-h-[28px] justify-center" : "justify-between"
+                "flex items-center pb-3",
+                wide ? "px-5" : "px-[18px]",
+                centerTitle && !wide ? "relative min-h-[28px] justify-center" : "justify-between"
               )}
             >
-              <p className="text-base font-bold tracking-[-0.01em] text-ink">{title}</p>
+              <p className={cn("font-bold text-ink", wide ? "text-[22px] tracking-tight" : "text-base tracking-[-0.01em]")}>{title}</p>
               {headerAction && (
                 <button
                   type="button"
                   onClick={headerAction.onClick}
                   className={cn(
                     "transition-colors",
-                    centerTitle && "absolute right-[18px] top-1/2 -translate-y-1/2",
+                    centerTitle && !wide && "absolute right-[18px] top-1/2 -translate-y-1/2",
                     headerAction.tone === "danger"
                       ? "text-xs font-semibold text-fall hover:text-fall/80"
                       : headerAction.tone === "accent"
@@ -473,14 +516,15 @@ export function BottomSheet({
             </div>
           )}
         </div>
-        <div className="relative min-h-0 flex-1 overflow-y-auto px-[18px]">{shown.children}</div>
+        <div className={cn("relative min-h-0 flex-1 overflow-y-auto", wide ? "overscroll-contain px-5" : "px-[18px]")}>{shown.children}</div>
         {shown.footer && (
           <div
             className={cn(
-              "relative px-[18px] pt-3.5",
+              "relative pt-3.5",
+              wide ? "px-5" : "px-[18px]",
               // Tangentbord uppe: överlagringen slutar redan ovanför det → ingen
               // extra säkerhetsmarginal (den hade lyft knappen 30px för högt).
-              kbHeight > 0 ? "pb-3.5" : "pb-[max(1.875rem,env(safe-area-inset-bottom))]"
+              wide ? "pb-6" : kbHeight > 0 ? "pb-3.5" : "pb-[max(1.875rem,env(safe-area-inset-bottom))]"
             )}
           >
             {shown.footer}

@@ -904,6 +904,11 @@ html[data-auth] .header-auth-placeholder {
   from { transform: translateY(101%); }
   to { transform: none; }
 }
+/* Bottenarket på bred skärm = panelen till höger (ui/bottom-sheet.tsx). */
+@keyframes sheet-side {
+  from { transform: translateX(102%); }
+  to { transform: none; }
+}
 /* Bottenarkets mörkning tonar in i samma takt som Samlingens ark (ui/bottom-sheet.tsx). */
 @keyframes sheet-dim {
   from { opacity: 0; }
