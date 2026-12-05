@@ -13,6 +13,8 @@ describe("japansk One Piece", () => {
   });
   it("grossistlådor fälls även på japanska", () => {
     expect(onePieceSealedCategory(onePieceJpName("Heroines Edition Vol.2 Booster Box Case (Asia Region Legal)"))).toBeNull();
+    expect(onePieceSealedCategory(onePieceJpName("500 Years into the Future (12x Booster Box) (Asia Region Legal)"))).toBeNull();
+    expect(onePieceJpName("Starter Deck: Zoro & Sanji (Japanese) (Non-English)")).toBe("Starter Deck: Zoro & Sanji");
     expect(onePieceSealedCategory(onePieceJpName("Heroines Edition Vol.2 Booster Box (Asia Region Legal)"))).toBe("BOOSTER_BOX");
   });
   it("priset tas på japanska NM-From, aldrig det engelska", () => {

@@ -47,7 +47,7 @@ export const OP_JP_SET_EXTERNAL_PREFIX = "tcggo-opjp:";
  */
 export function onePieceJpName(name: string): string {
   return name
-    .replace(/\s*\((?:asia region lega?l?|non-english)\)\s*/gi, " ")
+    .replace(/\s*\((?:asia region lega?l?|non-english|japanese)\)\s*/gi, " ")
     .replace(/\s+JP\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -58,7 +58,7 @@ const OP_SEALED_CATEGORIES = new Set<string>(["BOOSTER_PACK", "BOOSTER_BOX", "CO
  * Grossist: "Booster Box Case (12x Booster Box)", "Treasure Boosters Set Case" (släpptes igenom av
  * en smalare regel 2026-11-10). Varje "case" fälls — ett "Card Case" är tillbehör och fälls ändå.
  */
-const WHOLESALE_RE = /\bcase\b/i;
+const WHOLESALE_RE = /\bcase\b|\(\s*\d+\s*x\s+booster\s+box(?:es)?\s*\)/i;
 /** Tillbehör som leverantören blandar in i produktlistan sedan 2026-11 (sleeves, dice, coins …). */
 const ACCESSORY_RE =
   /\bsleeves?\b|\bplay\s?mat\b|\bplaymat\b|\bdeck\s*box\b|\bdeckbox\b|\bdeck\s*case\b|\bcard\s*case\b|\bbinder\b|\bportfolio\b|\balbum\b|\bdice\b|\bcoins?\b|\bpins?\b|\bstorage\b|\btoploader\b|\bdon!!\s*card\s*sleeve/i;
