@@ -167,8 +167,8 @@ export interface CmGuideRow {
 }
 
 /**
- * Ren dom: guidens rad → { eur, live }. `low` när den ligger inom 3× trenden (samma vakt som
- * engelsk sealed); annars trenden som UPPSKATTNING (live: false ⇒ offern OUT_OF_STOCK).
+ * Ren dom: guidens rad → { eur, live }. `low` när den ligger mellan halva och tre gånger trenden;
+ * annars trenden som UPPSKATTNING (live: false ⇒ offern OUT_OF_STOCK).
  */
 /**
  * Ren dom för JAPANSK sealed: leverantörens `lowest_JP` först (samma vakt mot 30-dagarssnittet
@@ -196,7 +196,9 @@ export function onePieceGuidePrice(row: CmGuideRow | undefined): { eur: number; 
   if (!row) return null;
   const low = typeof row.low === "number" && row.low > 0 ? row.low : null;
   const ref = [row.trend, row.avg].find((v): v is number => typeof v === "number" && v > 0) ?? null;
-  if (low != null && (ref == null || (low >= ref / 3 && low <= ref * 3))) return { eur: low, live: true };
+  // ⛔ Golvet är HALVA trenden (som Cardmarket-only-korten, cm-pricing.md): guidens `low` är EN
+  //    annons, och OP-14/OP-15 (JP) stod på ~27 € mot trend 64–71 € — en felprissatt/skadad låda.
+  if (low != null && (ref == null || (low >= ref / 2 && low <= ref * 3))) return { eur: low, live: true };
   return ref != null ? { eur: ref, live: false } : null;
 }
 
