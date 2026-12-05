@@ -1,0 +1,34 @@
+name: One Piece JP (sond)
+
+# SOND (2026-12-05, ägaren: "kolla japansk One Piece igen"): har leverantören fått japansk
+# One Piece sedan 2026-11-10 (då svarade /one-piece-jp/* 200 med 0 rader)? DB-fri,
+# ~8 RapidAPI-anrop. Bara manuell start.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}
+      KEY: ${{ secrets.CARDMARKET_RAPIDAPI_KEY }}
+    steps:
+      - name: Fråga leverantören
+        run: |
+          H="${HOST:-cardmarket-api-tcg.p.rapidapi.com}"
+          for p in /one-piece-jp/episodes /one-piece-jp/products /one-piece-jp/cards /one-piece-japanese/episodes /one-piece/episodes "/one-piece/episodes?page=5"; do
+            sleep 2
+            case "$p" in *\?*) url="https://$H$p";; *) url="https://$H$p?page=1";; esac
+            code=$(curl -s -o out.json -w '%{http_code}' -H "x-rapidapi-key: $KEY" -H "x-rapidapi-host: $H" "$url")
+            echo "=== $p → HTTP $code"
+            jq -c '{n: (.data|length? // null), paging: (.paging // .results // null), first: ((.data // [])[0:3] | map({id, name, code, lang: (.lang // .language // null), released_at}))}' out.json 2>/dev/null || head -c 300 out.json
+          done
+          # Hela engelska listan: finns några lang != en eller "japanese" i namnen?
+          for page in 1 2 3 4 5 6; do
+            sleep 2
+            curl -s -H "x-rapidapi-key: $KEY" -H "x-rapidapi-host: $H" "https://$H/one-piece/episodes?page=$page" | jq -r '.data[]? | "\(.lang // .language // "?")\t\(.code // "")\t\(.name)"'
+          done | sort | awk -F'\t' '{print}' > eps.tsv
+          echo "=== /one-piece/episodes språkfördelning"; cut -f1 eps.tsv | sort | uniq -c
+          echo "=== namn med japan/jp"; grep -i -E "japan|\bjp\b|-jp" eps.tsv || echo "(inga)"
