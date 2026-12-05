@@ -31,6 +31,8 @@ describe("japansk One Piece", () => {
     expect(onePieceGuidePrice({ idProduct: 904795, low: 63, trend: 64.95, avg: 88.57 })).toEqual({ eur: 63, live: true });
     // En felprissatt annons långt under trenden blir aldrig priset.
     expect(onePieceGuidePrice({ idProduct: 1, low: 5, trend: 60 })).toEqual({ eur: 60, live: false });
+    // OP-14 Booster Box (JP), guiden 2026-12-05: en låda för 26,98 € mot trend 64,46 €.
+    expect(onePieceGuidePrice({ idProduct: 861763, low: 26.98, trend: 64.46, avg: 69.38 })).toEqual({ eur: 64.46, live: false });
     expect(onePieceGuidePrice({ idProduct: 1, low: null, trend: null, avg: null })).toBeNull();
     expect(onePieceGuidePrice(undefined)).toBeNull();
   });
