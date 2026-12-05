@@ -142,6 +142,34 @@ export interface OpSealedImportResult {
  */
 const CM_OP_NONSINGLES_URL = "https://downloads.s3.cardmarket.com/productCatalog/productList/products_nonsingles_18.json";
 
+/**
+ * Cardmarkets EGEN prisguide för One Piece (spel 18, publik fil, ingen kvot). JAPANSK sealed
+ * (2026-12-05): leverantören ger `prices: null` på alla /one-piece-jp-produkter, och katalogen
+ * visar aldrig en produkt utan pris ⇒ de 80 produkterna syntes inte (ägaren: "varför bara
+ * singlarna?"). Guidens rad gäller CM:s JAPANSKA produkt (eget idProduct), så `low` är lägsta
+ * annonsen av just den varan — inget språkfel som i Pokémons engelska sealed.
+ */
+const CM_OP_PRICE_GUIDE_URL = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_18.json";
+
+export interface CmGuideRow {
+  idProduct: number;
+  low?: number | null;
+  trend?: number | null;
+  avg?: number | null;
+}
+
+/**
+ * Ren dom: guidens rad → { eur, live }. `low` när den ligger inom 3× trenden (samma vakt som
+ * engelsk sealed); annars trenden som UPPSKATTNING (live: false ⇒ offern OUT_OF_STOCK).
+ */
+export function onePieceGuidePrice(row: CmGuideRow | undefined): { eur: number; live: boolean } | null {
+  if (!row) return null;
+  const low = typeof row.low === "number" && row.low > 0 ? row.low : null;
+  const ref = [row.trend, row.avg].find((v): v is number => typeof v === "number" && v > 0) ?? null;
+  if (low != null && (ref == null || (low >= ref / 3 && low <= ref * 3))) return { eur: low, live: true };
+  return ref != null ? { eur: ref, live: false } : null;
+}
+
 /** Jämförelsenyckel: CM-filen skriver citattecken dubblerade (`""Captain""`), leverantören HTML-kodar. */
 export function opCatalogNameKey(name: string): string {
   return cmCatalogNameKey(decodeEntities(name).replace(/"{2,}/g, '"'));
@@ -271,6 +299,15 @@ export async function runOnePieceSealedImport(
     if (cmCatalog?.products?.length) res.idFromCatalog = backfillOnePieceIds(items, cmCatalog.products);
     else log("[op-import] Cardmarkets One Piece-katalog gick inte att läsa — rader utan id väntar.");
   }
+  // Japanska: priset ur Cardmarkets egen prisguide (leverantören har inget). Fail soft: utan
+  // filen står gamla priser kvar och nya produkter väntar utan pris.
+  const guide = new Map<number, CmGuideRow>();
+  if (jp) {
+    const g = await fetchOrNull(CM_OP_PRICE_GUIDE_URL);
+    const gj = g?.ok ? await jsonOrNull<{ priceGuides?: CmGuideRow[] }>(g) : null;
+    for (const r of gj?.priceGuides ?? []) guide.set(r.idProduct, r);
+    if (guide.size === 0) log(`${tag} Cardmarkets prisguide gick inte att läsa — japanska priser väntar.`);
+  }
   const offers = await prisma.offer.findMany({
     where: { retailerId: cm.id, url: { contains: "/OnePiece/" } },
     select: { id: true, url: true, price: true, productId: true, product: { select: { title: true } } },
@@ -303,9 +340,10 @@ export async function runOnePieceSealedImport(
       if (res.noIdSamples.length < 25) res.noIdSamples.push(rawName);
       continue;
     }
-    const eur = onePieceAcceptedEur(it.prices?.cardmarket ?? null);
+    const guidePrice = jp ? onePieceGuidePrice(guide.get(idProduct)) : null;
+    const eur = jp ? (guidePrice?.eur ?? null) : onePieceAcceptedEur(it.prices?.cardmarket ?? null);
     const priceOre = eur == null ? null : priceOreFromEur(eur, rates);
-    const inStock = (it.prices?.cardmarket?.available_items ?? 0) > 0;
+    const inStock = jp ? !!guidePrice?.live : (it.prices?.cardmarket?.available_items ?? 0) > 0;
 
     const owned = offerByIdProduct.get(idProduct);
     if (owned) {
