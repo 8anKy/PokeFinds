@@ -140,8 +140,12 @@ function Tile({
 }
 
 /** Flikens set: One Piece-fliken = One Piece, språkflikarna = Pokémon på det språket. */
-function inTab(s: SetTile, tab: "EN" | "JP" | "OP"): boolean {
-  return tab === "OP" ? s.game === "ONE_PIECE" : s.game !== "ONE_PIECE" && s.language === tab;
+type Tab = "EN" | "JP" | "OP" | "OPJP";
+/** "OPJP" = japansk One Piece (2026-12-05) — egen flik, seten heter samma sak som de engelska. */
+function inTab(s: SetTile, tab: Tab): boolean {
+  if (tab === "OP") return s.game === "ONE_PIECE" && s.language === "EN";
+  if (tab === "OPJP") return s.game === "ONE_PIECE" && s.language === "JP";
+  return s.game !== "ONE_PIECE" && s.language === tab;
 }
 
 export function SetsGallery({ sets }: { sets: SetTile[] }) {
@@ -150,7 +154,7 @@ export function SetsGallery({ sets }: { sets: SetTile[] }) {
   const router = useRouter();
   const { loggedIn, owned } = useOwnedSets();
   // "OP" = One Piece (2026-11-10). EN/JP är Pokémons språkflikar som förut.
-  const [tab, setTab] = useState<"EN" | "JP" | "OP">("EN");
+  const [tab, setTab] = useState<Tab>("EN");
   const [q, setQ] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
   const [activeEra, setActiveEra] = useState<string | null>(null);
@@ -159,13 +163,13 @@ export function SetsGallery({ sets }: { sets: SetTile[] }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(TAB_KEY);
-      if (saved === "JP" || saved === "OP") setTab(saved);
+      if (saved === "JP" || saved === "OP" || saved === "OPJP") setTab(saved);
     } catch {
       /* privat läge */
     }
   }, []);
 
-  function pickTab(next: "EN" | "JP" | "OP") {
+  function pickTab(next: Tab) {
     setTab(next);
     try {
       window.localStorage.setItem(TAB_KEY, next);
@@ -176,9 +180,10 @@ export function SetsGallery({ sets }: { sets: SetTile[] }) {
 
   const counts = useMemo(
     () => ({
-      EN: sets.filter((s) => s.game !== "ONE_PIECE" && s.language === "EN").length,
-      JP: sets.filter((s) => s.game !== "ONE_PIECE" && s.language === "JP").length,
-      OP: sets.filter((s) => s.game === "ONE_PIECE").length,
+      EN: sets.filter((s) => inTab(s, "EN")).length,
+      JP: sets.filter((s) => inTab(s, "JP")).length,
+      OP: sets.filter((s) => inTab(s, "OP")).length,
+      OPJP: sets.filter((s) => inTab(s, "OPJP")).length,
     }),
     [sets]
   );
@@ -230,8 +235,9 @@ export function SetsGallery({ sets }: { sets: SetTile[] }) {
     <div className="mt-6">
       {/* Kontrollrad: språkflikar · sök · bara mina */}
       <div className="flex flex-col gap-3 border-b border-surface-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" className="flex gap-5">
-          {(["EN", "JP", "OP"] as const).map((l) =>
+        {/* Fyra flikar sedan japansk One Piece (2026-12-05): raden rullar i sidled i stället för att bryta på smal telefon. */}
+        <div role="tablist" className="-mb-[15px] flex gap-5 overflow-x-auto whitespace-nowrap pb-[15px] [scrollbar-width:none]">
+          {(["EN", "JP", "OP", "OPJP"] as const).map((l) =>
             counts[l] === 0 ? null : (
               <button
                 key={l}
@@ -239,11 +245,11 @@ export function SetsGallery({ sets }: { sets: SetTile[] }) {
                 aria-selected={tab === l}
                 onClick={() => pickTab(l)}
                 className={cn(
-                  "relative pb-1.5 text-sm font-semibold transition-colors",
+                  "relative shrink-0 pb-1.5 text-sm font-semibold transition-colors",
                   tab === l ? "text-ink" : "text-ink-muted hover:text-ink"
                 )}
               >
-                {l === "EN" ? t("tabEn") : l === "JP" ? t("tabJp") : t("tabOnePiece")}
+                {l === "EN" ? t("tabEn") : l === "JP" ? t("tabJp") : l === "OP" ? t("tabOnePiece") : t("tabOnePieceJp")}
                 <span className="ml-1.5 text-xs font-normal text-ink-faint">{counts[l]}</span>
                 <span
                   aria-hidden
