@@ -21,6 +21,15 @@ paths:
 `work/app-redesign-canvas/tpl/col.*`). Den gamla vyn (rutnät med Sälj-knappar, nyckeltalskort, pärmbrickor,
 gästsidan med fördelslistan) är BORTTAGEN — det finns ingen spak och ingen andra yta att hålla i takt.
 
+- **VÄRDEKÄLLAN CARDMARKET/TRADERA (Pro, ägarbeslut 2026-12-05)**: växeln under "Totalt värde" räknar HELA sidan
+  (totalen, korten, vinsten, procenten, grafen) i Tradera-värde = medianen av Tradera-SÅLT 90 dygn
+  (`Product.settledTraderaOre`/`settledTraderaSales`, fryst av `settleTraderaValues` i nattens settle-steg). Valet bor i
+  kakan `scoutr_value_source`, planen avgör (`effectiveValueSource` — gratis ⇒ Cardmarket, växeln öppnar Pro-arket).
+  En post utan godkänd median BEHÅLLER Cardmarket och märks "CM" (ägarens val). ⛔ `acceptTraderaValue`: < 3 affärer
+  räknas bara inom 3× Cardmarket — mätt 46 % av ägda produkter > 3× ifrån, 1–2 affärer långt ifrån var felmatchningar;
+  billiga kort HÖGT på Tradera med ≥ 3 affärer är Traderas riktiga golv och står kvar. Grafen i Tradera-läget läser
+  `TraderaValueSnapshot` (bara ÄGDA produkter, en punkt per natt sedan 2026-12-05) och börjar den första natten —
+  aldrig bakåtdiktad. Slabbar värderas på sina graderade affärer i båda lägena. Prov: `work/autoscan/e2e-tradera-value.mjs`.
 - ⛔ **HELA YTAN RITAS AV `samling-v2.tsx`** (+ `samling-v2-card-sheet.tsx`, `samling-v2-panel.tsx`, ren logik i
   `samling-v2-logic.ts`, raderna byggs av `toCollectionRows` i `collection-row.ts`).
   **Telefon**: pärmen som EN knapp överst (→ arket Pärmar), flikarna Samling · Set · Sålt, värdet med två tal

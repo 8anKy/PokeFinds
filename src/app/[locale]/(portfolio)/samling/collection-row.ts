@@ -1,4 +1,5 @@
 import type { ItemGradedValue } from "@/lib/graded-value";
+import type { ItemValueSource } from "@/services/collection";
 
 /**
  * EN SAMLINGSPOST som samlingens ytor ritar den (ett köp, med antal). Byggs på servern av
@@ -33,6 +34,8 @@ export interface CollectionRow {
    * undefined = ograderad post, eller gratiskonto (värdet är då alltid ograderat).
    */
   gradedValue?: ItemGradedValue;
+  /** Tradera-läget (Pro): Tradera-sålt (antal affärer) eller Cardmarket-reserv. undefined = Cardmarket-läget. */
+  valueSource?: ItemValueSource;
   notes: string | null;
   /** Pärm; null = standardpärmen. */
   portfolioId: string | null;
@@ -76,6 +79,7 @@ export function toCollectionRows(
   opts: {
     values: Record<string, number>;
     graded?: Record<string, ItemGradedValue>;
+    sources?: Record<string, ItemValueSource>;
     slugByCard: ReadonlyMap<string, string>;
     unknownName: string;
   }
@@ -99,6 +103,7 @@ export function toCollectionRows(
     gradingCompany: item.gradingCompany,
     grade: item.grade,
     gradedValue: opts.graded?.[item.id],
+    valueSource: opts.sources?.[item.id],
     notes: item.notes,
     portfolioId: item.portfolioId,
     // Förseglad produkt = en post utan kort (se isSealedCollectionItem).

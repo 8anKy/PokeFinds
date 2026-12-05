@@ -677,6 +677,11 @@ model Product {
   // Grafens ANKARE (2026-10-12): senaste snapshot-avgPrice när värdet frystes. Portföljgrafen
   // räknar historiken relativt detta i stället för dagens (rörliga) snapshot.
   settledTrendOre    Int?
+  // TRADERA-VÄRDET (ägarbeslut 2026-12-05, Pro-växeln Cardmarket/Tradera i samlingen): medianen av
+  // Tradera-SÅLT de senaste 90 dygnen + antalet affärer, fruset av samma nattsteg som settledValueOre.
+  // null = inga affärer ⇒ samlingen behåller Cardmarket-värdet (märkt) i Tradera-läget.
+  settledTraderaOre   Int?
+  settledTraderaSales Int?
   // ⛔ OANVÄND sedan 2026-10-10 (MSRP borttaget ur Discord-inläggen, ägarbeslut — ingen
   // rad hade någonsin ett värde). Ligger kvar tills en separat migration droppar den:
   // en drop i samma deploy hade slagit ut den gamla instansen under bytet.
@@ -737,6 +742,7 @@ model Product {
   alerts             Alert[]
   collectionItems    CollectionItem[]
   priceSnapshots     PriceSnapshot[]
+  traderaValueSnapshots TraderaValueSnapshot[]
   traderaListings    TraderaListing[]
   communityPosts     CommunityPost[]
   storeListings      StoreListing[]
@@ -1132,6 +1138,21 @@ model PriceObservation {
 }
 
 // Daglig aggregerad prisdata för snabba grafer
+/// TRADERA-VÄRDET PER DAG (2026-12-05) — portföljgrafen i Tradera-läget. Skrivs av nattens
+/// settle-steg bara för produkter som någon ÄGER (grafen är det enda som läser den).
+/// Historik byggs framåt från första natten; den hittas aldrig på bakåt.
+model TraderaValueSnapshot {
+  id        String   @id @default(cuid())
+  productId String
+  date      DateTime @db.Date
+  valueOre  Int
+  sales     Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, date])
+}
+
 model PriceSnapshot {
   id        String   @id @default(cuid())
   productId String

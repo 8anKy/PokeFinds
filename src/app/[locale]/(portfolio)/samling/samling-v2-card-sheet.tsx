@@ -350,6 +350,11 @@ export function SamlingCardSheet(props: {
                       {lot.gradedValue ? tc("gridGradedSold", { source: lot.gradedValue.source === "ebay" ? "eBay" : "Tradera", count: lot.gradedValue.count }) : tc("gridGradedNoSales")}
                     </div>
                   )}
+                  {lot.valueSource && !graded && (
+                    <div className="mt-1 text-xs text-[#d4d4d8]" data-value-source-line>
+                      {lot.valueSource.kind === "tradera" ? t("traderaSalesLine", { count: lot.valueSource.sales }) : t("cmFallbackLine")}
+                    </div>
+                  )}
                   {live.length > 1 && <div className="mt-1 text-[13px] tabular-nums text-[#d4d4d8]">{t("sumLine", { count: live.length, value: formatPrice(sum) })}</div>}
                   {costed > 0 && (
                     <div className="mt-1 text-[13px] font-semibold tabular-nums" style={{ color: gain >= 0 ? TQ : GREY }}>

@@ -20,6 +20,8 @@ import {
 } from "@/lib/graded-value";
 import { PRO_USER_SELECT, isPro } from "@/lib/plan";
 import { priceForCondition } from "@/lib/condition-prices";
+import { NOT_REVERSE_PRINTING } from "@/lib/print-variant";
+import { acceptTraderaValue, type ValueSource } from "@/lib/tradera-value";
 import type { CardCondition, CardLanguage } from "@prisma/client";
 
 /**
@@ -252,7 +254,7 @@ export async function removeCollectionItem(userId: string, itemId: string) {
  */
 export async function valueCollectionItems(
   items: ValuableItem[],
-  opts?: { graded?: boolean }
+  opts?: { graded?: boolean; source?: ValueSource }
 ): Promise<Map<string, number>> {
   return (await valueCollectionItemsDetailed(items, opts)).values;
 }
@@ -280,17 +282,24 @@ type ValuableItem = {
  */
 export async function valueCollectionItemsDetailed(
   items: ValuableItem[],
-  opts?: { graded?: boolean }
-): Promise<{ values: Map<string, number>; graded: Map<string, ItemGradedValue> }> {
-  const values = await valueRawCollectionItems(items);
+  opts?: { graded?: boolean; source?: ValueSource }
+): Promise<{
+  values: Map<string, number>;
+  graded: Map<string, ItemGradedValue>;
+  /** Tradera-läget: itemId → vad värdet bygger på. Tom i Cardmarket-läget. */
+  sources: Map<string, ItemValueSource>;
+  /** Tradera-läget: itemId → produkten vars Tradera-median värderar posten (grafens serie). */
+  traderaProduct: Map<string, string>;
+}> {
+  const { values, sources, traderaProduct } = await valueRawCollectionItems(items, opts?.source ?? "cardmarket");
   const graded = new Map<string, ItemGradedValue>();
-  if (!opts?.graded) return { values, graded };
+  if (!opts?.graded) return { values, graded, sources, traderaProduct };
 
   const gradedItems = items.flatMap((i) => {
     const g = collectionGrading(i.gradingCompany, i.grade);
     return g ? [{ item: i, ...g }] : [];
   });
-  if (gradedItems.length === 0) return { values, graded };
+  if (gradedItems.length === 0) return { values, graded, sources, traderaProduct };
 
   // Kortposter utan produkt: kortets alla tryckningar är kandidater.
   const cardOnly = [...new Set(gradedItems.filter((g) => !g.item.productId && g.item.cardId).map((g) => g.item.cardId!))];
@@ -345,25 +354,76 @@ export async function valueCollectionItemsDetailed(
     if (best) {
       values.set(g.item.id, best.valueOre);
       graded.set(g.item.id, { source: best.source, count: best.count });
+      // En slab värderas på sina graderade affärer i båda lägena — inte på det lösa kortets median.
+      sources.delete(g.item.id);
+      traderaProduct.delete(g.item.id);
     } else {
       graded.set(g.item.id, null);
     }
   }
-  return { values, graded };
+  return { values, graded, sources, traderaProduct };
 }
 
-async function valueRawCollectionItems(items: ValuableItem[]): Promise<Map<string, number>> {
+/** Tradera-läget: värdet bygger på Tradera-sålt (antal affärer i fönstret) eller är Cardmarket som reserv. */
+export type ItemValueSource = { kind: "tradera"; sales: number } | { kind: "cardmarket" };
+
+/**
+ * Tradera-medianen per post (öre/st, före skick). Produktposten: produktens egen median.
+ * Kortposten utan produkt: kortets tryckningar utom reverse (samma urval som getCardValues),
+ * den med flest affärer bär värdet. Läser bara den nattfrysta kolumnen — ingen ny tabell per request.
+ */
+async function traderaValuesFor(
+  items: ValuableItem[]
+): Promise<Map<string, { productId: string; ore: number; sales: number }>> {
+  const out = new Map<string, { productId: string; ore: number; sales: number }>();
+  const productIds = [...new Set(items.map((i) => i.productId).filter((v): v is string => v != null))];
+  const cardIds = [...new Set(items.filter((i) => !i.productId && i.cardId).map((i) => i.cardId!))];
+  if (productIds.length === 0 && cardIds.length === 0) return out;
+  const rows = await prisma.product.findMany({
+    where: {
+      settledTraderaOre: { not: null },
+      OR: [
+        ...(productIds.length ? [{ id: { in: productIds } }] : []),
+        ...(cardIds.length ? [{ cardId: { in: cardIds }, ...NOT_REVERSE_PRINTING }] : []),
+      ],
+    },
+    select: { id: true, cardId: true, settledTraderaOre: true, settledTraderaSales: true, settledValueOre: true },
+  });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const bestByCard = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    if (!r.cardId || !cardIds.includes(r.cardId)) continue;
+    const prev = bestByCard.get(r.cardId);
+    if (!prev || (r.settledTraderaSales ?? 0) > (prev.settledTraderaSales ?? 0)) bestByCard.set(r.cardId, r);
+  }
+  for (const i of items) {
+    const r = i.productId ? byId.get(i.productId) : i.cardId ? bestByCard.get(i.cardId) : undefined;
+    // Få affärer långt från Cardmarket = en felmatchad affär ⇒ ingen Tradera-värdering (acceptTraderaValue).
+    if (r?.settledTraderaOre != null && acceptTraderaValue(r.settledTraderaOre, r.settledTraderaSales ?? 0, r.settledValueOre)) {
+      out.set(i.id, { productId: r.id, ore: r.settledTraderaOre, sales: r.settledTraderaSales ?? 0 });
+    }
+  }
+  return out;
+}
+
+async function valueRawCollectionItems(
+  items: ValuableItem[],
+  source: ValueSource = "cardmarket"
+): Promise<{ values: Map<string, number>; sources: Map<string, ItemValueSource>; traderaProduct: Map<string, string> }> {
   const cardIds = items.map((i) => i.cardId).filter((v): v is string => v != null);
   const productIds = items
     .map((i) => i.productId)
     .filter((v): v is string => v != null);
 
-  const [cardValues, productValues] = await Promise.all([
+  const [cardValues, productValues, tradera] = await Promise.all([
     getCardValues(cardIds),
     getProductValues(productIds),
+    source === "tradera" ? traderaValuesFor(items) : Promise.resolve(new Map<string, { productId: string; ore: number; sales: number }>()),
   ]);
 
   const result = new Map<string, number>();
+  const sources = new Map<string, ItemValueSource>();
+  const traderaProduct = new Map<string, string>();
   for (const item of items) {
     // ⛔ `productId` FÖRE `cardId`. Tryckningen ÄR identitet — den produkt
     // användaren valde är varan. Ordningen är dessutom BÄRANDE sedan
@@ -371,9 +431,17 @@ async function valueRawCollectionItems(items: ValuableItem[]): Promise<Map<strin
     // undantar reverse-varianter med flit (products.ts, REVERSE_VARIANT_LABELS),
     // så med kortet först hade varje reverse-post värderats som det ordinarie
     // kortet — tyst, och alltid för lågt.
-    const live =
+    // TRADERA-LÄGET (Pro, 2026-12-05): medianen av Tradera-sålt när varan har affärer,
+    // annars Cardmarket som förut — märkt, så totalen aldrig faller av att Tradera saknar data.
+    const t = tradera.get(item.id);
+    const cm =
       (item.productId != null ? productValues.get(item.productId) : undefined) ??
       (item.cardId != null ? cardValues.get(item.cardId) : undefined);
+    const live = t?.ore ?? cm;
+    if (source === "tradera" && t) {
+      sources.set(item.id, { kind: "tradera", sales: t.sales });
+      traderaProduct.set(item.id, t.productId);
+    }
     // SKICKET (ägarbeslut 2026-10-26): ett löst kort värderas till sitt skicks pris, samma
     // procent av NM som tilläggsarket visar. Bara kortposter (förseglat bär inget skick)
     // och bara marknadsvärdet — ett eget `estimatedValue` är redan postens eget tal.
@@ -384,8 +452,10 @@ async function valueRawCollectionItems(items: ValuableItem[]): Promise<Map<strin
           : live
         : (item.estimatedValue ?? null);
     if (value != null) result.set(item.id, value);
+    // Utan Tradera-affärer: Cardmarket (eller postens sparade ögonblicksbild) — märkt som reserv.
+    if (source === "tradera" && !t && value != null) sources.set(item.id, { kind: "cardmarket" });
   }
-  return result;
+  return { values: result, sources, traderaProduct };
 }
 
 export interface CollectionMover {
@@ -462,9 +532,16 @@ export async function computeCollectionValue(
      * veckopush och samlingssidan säger samma tal.
      */
     graded?: boolean;
+    /**
+     * Värdekällan (Pro-växeln, 2026-12-05). "tradera" = medianen av Tradera-sålt per vara,
+     * Cardmarket som märkt reserv; totalen, vinsten, procenten och grafen följer. Anroparen
+     * avgör planen (effectiveValueSource) — den här funktionen litar på värdet.
+     */
+    source?: ValueSource;
   }
 ) {
   const owned = opts?.ownedOnOrBefore;
+  const source: ValueSource = opts?.source ?? "cardmarket";
   const items = await prisma.collectionItem.findMany({
     where: {
       userId,
@@ -483,9 +560,12 @@ export async function computeCollectionValue(
       .then((u) => (u ? isPro(u) : false)));
   // Live-värde per objekt (per styck), Cardmarket-trend med snapshot-fallback.
   // Graderade poster (Pro) på sålda affärer — se valueCollectionItemsDetailed.
-  const { values: itemValues, graded: itemGraded } = await valueCollectionItemsDetailed(items, {
-    graded: gradedOn,
-  });
+  const {
+    values: itemValues,
+    graded: itemGraded,
+    sources: itemSources,
+    traderaProduct,
+  } = await valueCollectionItemsDetailed(items, { graded: gradedOn, source });
   /** Värderad på graderade affärer — ingen CM-trend beskriver den, kurvan är platt. */
   const gradedValued = (id: string) => itemGraded.get(id) != null;
   const valueOf = (id: string): number | null => itemValues.get(id) ?? null;
@@ -599,8 +679,33 @@ export async function computeCollectionValue(
     const prodSnaps = new Map<string, SnapSeries>();
     for (const p of prods) prodSnaps.set(p.id, { snaps: p.priceSnapshots, anchor: p.settledTrendOre });
 
-    const seriesForItem = (i: (typeof items)[number]): SnapSeries | undefined =>
-      i.cardId ? cardSnaps.get(i.cardId) : i.productId ? prodSnaps.get(i.productId) : undefined;
+    // TRADERA-LÄGET: poster som värderas på Tradera rör sig med produktens Tradera-punkter
+    // (TraderaValueSnapshot, en per natt sedan 2026-12-05), ankrade i den frysta medianen.
+    const traderaSnaps = new Map<string, SnapSeries>();
+    let traderaFrom: Date | null = null;
+    if (source === "tradera" && traderaProduct.size > 0) {
+      const ids = [...new Set(traderaProduct.values())];
+      const [tRows, anchors] = await Promise.all([
+        prisma.traderaValueSnapshot.findMany({
+          where: { productId: { in: ids }, date: settledAt ? { gte: startDay, lt: endDate } : { gte: startDay } },
+          select: { productId: true, date: true, valueOre: true },
+          orderBy: { date: "asc" },
+        }),
+        prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, settledTraderaOre: true } }),
+        ]);
+      const anchorById = new Map(anchors.map((a) => [a.id, a.settledTraderaOre]));
+      for (const id of ids) traderaSnaps.set(id, { snaps: [], anchor: anchorById.get(id) ?? null });
+      for (const r of tRows) {
+        traderaSnaps.get(r.productId)!.snaps.push({ date: r.date, avgPrice: r.valueOre });
+        if (!traderaFrom || r.date < traderaFrom) traderaFrom = r.date;
+      }
+    }
+
+    const seriesForItem = (i: (typeof items)[number]): SnapSeries | undefined => {
+      const tp = traderaProduct.get(i.id);
+      if (tp) return traderaSnaps.get(tp);
+      return i.cardId ? cardSnaps.get(i.cardId) : i.productId ? prodSnaps.get(i.productId) : undefined;
+    };
     const snapsForItem = (i: (typeof items)[number]): Snap[] | undefined => seriesForItem(i)?.snaps;
 
     // Värdeutveckling: per objekt ANKRAS i dess AKTUELLA värde (samma källa som
@@ -632,7 +737,13 @@ export async function computeCollectionValue(
       opts?.maxDays != null
         ? startOfDay(new Date(endMs - opts.maxDays * 86_400_000))
         : null;
-    const seriesStart = capStart && capStart > startDay ? capStart : startDay;
+    let seriesStart = capStart && capStart > startDay ? capStart : startDay;
+    // Tradera-grafen börjar natten då de första Tradera-punkterna skrevs — aldrig bakåtdiktad.
+    // Före första natten finns bara slutpunkten (= Totalt värde).
+    if (source === "tradera") {
+      const tStart = traderaFrom ? startOfDay(traderaFrom) : endDate;
+      if (tStart > seriesStart) seriesStart = tStart;
+    }
     const cursor = new Date(seriesStart);
     while (cursor.getTime() <= endMs) {
       const dayEnd = new Date(
@@ -711,6 +822,10 @@ export async function computeCollectionValue(
      * affärer, `null` = inga affärer ännu ⇒ ograderat värde. Ograderade poster saknas.
      */
     itemGraded: Object.fromEntries(itemGraded) as Record<string, ItemGradedValue>,
+    /** Värdekällan som räknades. */
+    valueSource: source,
+    /** Tradera-läget: itemId → Tradera-sålt (antal affärer) eller Cardmarket-reserv. */
+    itemSources: Object.fromEntries(itemSources) as Record<string, ItemValueSource>,
   };
 }
 

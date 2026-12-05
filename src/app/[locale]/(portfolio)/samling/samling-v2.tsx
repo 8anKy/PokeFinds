@@ -13,7 +13,7 @@
  *    skrivs mot samma API. Bara ytan är ny.
  * ⛔ Färgerna står som literaler med flit: de är tavlans, inte temats.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
@@ -34,6 +34,7 @@ import { slabPaywallOptions } from "@/lib/slab-preview";
 import { hapticTick } from "@/lib/haptics";
 import { invalidatePortfolios, setLastPortfolioId, type PortfolioSummary } from "@/lib/portfolios-client";
 import { useCommunityV2 } from "@/lib/use-community-v2";
+import { VALUE_SOURCE_COOKIE, type ValueSource } from "@/lib/tradera-value";
 import type { SellItem } from "@/components/features/sell-sheet";
 import type { SetPortfolioRow } from "@/services/set-portfolio";
 import type { SaleRow } from "@/services/sales";
@@ -46,6 +47,10 @@ import { SamlingCardSheet } from "./samling-v2-card-sheet";
 import { STAR_PATH, v2Price as formatPrice } from "./samling-v2-logic";
 
 const RETURN_TAB_KEY = "scoutr:samling-return-tab";
+/** Valet sparas i en kaka i ett år; servern räknar hela samlingen i den källan (lib/tradera-value). */
+function storeValueSource(v: ValueSource) {
+  document.cookie = `${VALUE_SOURCE_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+}
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 function markReturnToSets() {
   try {
@@ -108,6 +113,8 @@ function soldSummary(sales: readonly SaleRow[]) {
 }
 
 export interface SamlingV2Props {
+  /** Värdekällan som sidan räknades i (Pro-växeln Cardmarket/Tradera, 2026-12-05). */
+  valueSource?: ValueSource;
   rows: CollectionRow[];
   portfolios: PortfolioSummary[];
   selectedPortfolioId: string | null;
@@ -176,6 +183,19 @@ export function SamlingV2(props: SamlingV2Props) {
   const tshare = useTranslations("ShareCard");
   const ts = useTranslations("Scanner");
   const router = useRouter();
+  const valueSource: ValueSource = props.valueSource ?? "cardmarket";
+  const [sourcePending, startSourceSwitch] = useTransition();
+  // Cardmarket ↔ Tradera: hela sidan räknas om på servern (totalen, korten, vinsten, grafen).
+  // Gratiskontot: Tradera öppnar Pro-arket (ägarbeslut 2026-12-05).
+  function pickValueSource(next: ValueSource) {
+    if (next === valueSource) return;
+    if (next === "tradera" && !props.isPro) {
+      openPaywallOrNavigate(router, { source: "collection-tradera-value" });
+      return;
+    }
+    storeValueSource(next);
+    startSourceSwitch(() => router.refresh());
+  }
   const { toast } = useToast();
   const communityV2 = useCommunityV2();
   const { rows, portfolios, isPro } = props;
@@ -784,7 +804,22 @@ export function SamlingV2(props: SamlingV2Props) {
               <div className="lg:mt-7 lg:flex lg:items-end lg:gap-10">
               <div className="mt-6 flex flex-col items-center gap-2 lg:mt-0 lg:w-80 lg:flex-none lg:items-start">
                 <div className="text-[13px] text-[#a1a1aa]">{tc("totalValueLabel")}</div>
-                <div className="text-5xl font-bold leading-none tracking-[-0.035em] tabular-nums lg:text-[58px]">{formatPrice(props.totalValue)}</div>
+                {/* Värdekällan: Cardmarket eller Tradera (Pro). */}
+                <div role="group" aria-label={t("valueSourceAria")} className="-mt-2 flex items-center gap-4" data-value-source>
+                  <Word on={valueSource === "cardmarket"} onClick={() => pickValueSource("cardmarket")} size={13}>
+                    Cardmarket
+                  </Word>
+                  <Word on={valueSource === "tradera"} onClick={() => pickValueSource("tradera")} size={13}>
+                    {isPro ? (
+                      "Tradera"
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <Lock /> Tradera
+                      </span>
+                    )}
+                  </Word>
+                </div>
+                <div className="text-5xl font-bold leading-none tracking-[-0.035em] tabular-nums transition-opacity lg:text-[58px]" style={{ opacity: sourcePending ? 0.45 : 1 }}>{formatPrice(props.totalValue)}</div>
                 {/* Telefonen: de två talen under värdet. Bred skärm: de står på verktygsraden (se nedan). */}
                 {props.profit.has ? (
                   <div className="mt-1 flex items-center lg:hidden">
@@ -810,7 +845,7 @@ export function SamlingV2(props: SamlingV2Props) {
               </div>
               <div className="lg:min-w-0 lg:flex-1">
               <div className="-mx-4 mt-3.5 lg:mx-0 lg:mt-0">
-                <PriceChartLazy data={filtered} minimal height={wide ? 150 : 132} emptyDescription={tc("valueChartEmpty")} />
+                <PriceChartLazy data={filtered} minimal height={wide ? 150 : 132} emptyDescription={valueSource === "tradera" ? t("traderaChartEmpty") : tc("valueChartEmpty")} />
               </div>
               <div className="mt-0.5 flex justify-between px-[18px] lg:justify-end lg:gap-1.5 lg:px-0">
                 {RANGES.map((opt) => (
@@ -999,7 +1034,15 @@ export function SamlingV2(props: SamlingV2Props) {
                           )}
                         </span>
                         <span className="w-full truncate text-xs text-[#a1a1aa]">{lot.name}</span>
-                        <span className="-mt-[3px] text-sm font-semibold tabular-nums">{unit != null ? formatPrice(unit) : "–"}</span>
+                        <span className="-mt-[3px] text-sm font-semibold tabular-nums">
+                          {unit != null ? formatPrice(unit) : "–"}
+                          {/* Tradera-läget: varan saknar Tradera-affärer ⇒ Cardmarket-värdet, märkt. */}
+                          {valueSource === "tradera" && unit != null && lot.valueSource?.kind === "cardmarket" && (
+                            <span className="ml-1 text-[10px] font-semibold text-[#a1a1aa]" title={t("cmFallbackLine")}>
+                              CM
+                            </span>
+                          )}
+                        </span>
                         {profit && (
                           <span className="-mt-1 whitespace-nowrap text-[11px] font-semibold tabular-nums" style={{ color: profit.amount >= 0 ? TQ : GREY }}>
                             {signKr(profit.amount)}
