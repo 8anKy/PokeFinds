@@ -414,7 +414,7 @@ export function ExploreFilterBar({
           active: noCardmarket,
           onClick: () => pushParams({ lager: noCardmarket ? undefined : "butik" }),
         }]),
-    // Språk bara där spelet finns på flera språk — One Piece är bara engelska (ägarbeslut 2026-11-10).
+    // Språk bara där spelet finns på flera språk (båda sedan japansk One Piece 2026-12-05).
     ...(gameHasLanguageChoice(game)
       ? [{ key: "lang", label: shownLang ?? t("language"), active: shownLang !== null, menu: true, onClick: () => setSheet("lang") }]
       : []),

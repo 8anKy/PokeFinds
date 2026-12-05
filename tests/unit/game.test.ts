@@ -18,8 +18,8 @@ describe("kortspelet i katalogens URL", () => {
     expect(gameParam("ONE_PIECE")).toBe("one-piece");
     expect(gameFromParam(gameParam("ONE_PIECE"))).toBe("ONE_PIECE");
   });
-  it("språkvalet finns bara för Pokémon", () => {
+  it("språkvalet finns för båda spelen", () => {
     expect(gameHasLanguageChoice("POKEMON")).toBe(true);
-    expect(gameHasLanguageChoice("ONE_PIECE")).toBe(false);
+    expect(gameHasLanguageChoice("ONE_PIECE")).toBe(true); // japansk One Piece sedan 2026-12-05
   });
 });

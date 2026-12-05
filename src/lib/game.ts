@@ -37,9 +37,12 @@ export function gameParam(game: Game): string | null {
   return game === DEFAULT_GAME ? null : SLUG_BY_GAME[game];
 }
 
-/** Språkfiltret betyder bara något där spelet finns på flera språk (One Piece: bara engelska). */
+/**
+ * Språkfiltret betyder bara något där spelet finns på flera språk. Sedan 2026-12-05 finns
+ * japansk One Piece också (ägaren: "språkfiltret försvinner när man byter till One Piece").
+ */
 export function gameHasLanguageChoice(game: Game): boolean {
-  return game === "POKEMON";
+  return game === "POKEMON" || game === "ONE_PIECE";
 }
 
 /** Enhetens senast valda kortspel i katalogen (localStorage). Bara ett val — ingen användardata. */
