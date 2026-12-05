@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onePieceJpName, onePieceSealedCategory } from "@/jobs/op-sealed-import";
+import { onePieceGuidePrice, onePieceJpName, onePieceSealedCategory } from "@/jobs/op-sealed-import";
 import { onePieceSinglePrice } from "@/jobs/op-singles-import";
 import { cardmarketOnePieceProductUrl } from "@/lib/marketplace-urls";
 
@@ -25,5 +25,13 @@ describe("japansk One Piece", () => {
   it("CM-länken filtrerar på japanska annonser", () => {
     expect(cardmarketOnePieceProductUrl(904923, "jp")).toContain("language=7");
     expect(cardmarketOnePieceProductUrl(904923)).toContain("language=1");
+  });
+  it("sealed-priset ur CM:s prisguide: lägsta annonsen, annars trenden som uppskattning", () => {
+    // OP-17 Booster Box (JP), guiden 2026-12-05.
+    expect(onePieceGuidePrice({ idProduct: 904795, low: 63, trend: 64.95, avg: 88.57 })).toEqual({ eur: 63, live: true });
+    // En felprissatt annons långt under trenden blir aldrig priset.
+    expect(onePieceGuidePrice({ idProduct: 1, low: 5, trend: 60 })).toEqual({ eur: 60, live: false });
+    expect(onePieceGuidePrice({ idProduct: 1, low: null, trend: null, avg: null })).toBeNull();
+    expect(onePieceGuidePrice(undefined)).toBeNull();
   });
 });
