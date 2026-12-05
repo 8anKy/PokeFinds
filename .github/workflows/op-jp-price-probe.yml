@@ -1,0 +1,27 @@
+name: One Piece JP-priser (sond)
+
+# SOND (2026-12-05, ägaren: "leverantören HAR priser på japansk sealed"). Läser alla
+# /one-piece-jp/products-rader + en enskild produkt och skriver ut prisfälten som de är. DB-fri, ~10 anrop.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}
+      KEY: ${{ secrets.CARDMARKET_RAPIDAPI_KEY }}
+    steps:
+      - run: |
+          H="${HOST:-cardmarket-api-tcg.p.rapidapi.com}"
+          get() { sleep 2; curl -s -H "x-rapidapi-key: $KEY" -H "x-rapidapi-host: $H" "https://$H$1"; }
+          for p in 1 2 3 4 5 6; do get "/one-piece-jp/products?page=$p" > p$p.json; done
+          echo "=== rader med prices != null"; jq -s '[.[].data[]] | map(select(.prices != null)) | length' p*.json
+          echo "=== alla rader"; jq -s '[.[].data[]] | length' p*.json
+          echo "=== prisobjekt (första 3 med pris)"; jq -s '[.[].data[]] | map(select(.prices != null)) | .[0:3] | map({id, name, prices})' p*.json
+          echo "=== alla nycklar på en rad"; jq -s '[.[].data[]][0] | keys' p*.json
+          echo "=== OP-17 Booster Box (JP)"; jq -s '[.[].data[]] | map(select(.cardmarket_id == 904795))' p*.json
+          echo "=== enskild produkt"; get "/one-piece-jp/products/98863" | head -c 2500; echo
+          echo "=== engelsk motsvarighet (jämförelse)"; get "/one-piece/products?page=1" | jq '.data[0:2] | map({name, prices})'
