@@ -13,6 +13,11 @@
  *     ⛔ Saknas From, eller är den ett UTROP (> 10× snittet OCH > 25 € över det — samma regel som
  *     Pokémon), blir priset snittet och offern OUT_OF_STOCK ⇒ "Uppskattat" i UI:t.
  *
+ * JAPANSKA (2026-12-05): samma jobb med `lang: "jp"` läser `/one-piece-jp/cards`. Namnet är
+ * leverantörens `name_en` + "(JP)" (som Pokémons japanska singlar), priset `lowest_near_mint_JP`
+ * (CM:s japanska NM-From), kort-id `tcggo-opjp-card:<id>`, seten ur sealed-importens japanska
+ * episoder, CM-länken `language=7`.
+ *
  * ⛔ Skannern, eBay/graderat, TCGdex-fakta, konstavtryck och bildlagningen är Pokémon och hoppar
  * över One Piece (`set.game`/`game`-filter i respektive jobb + lib/scanner-exclusion).
  */
@@ -26,6 +31,8 @@ import { mapPool } from "@/lib/concurrency";
 const THROTTLE_MS = 200;
 const SET_EXTERNAL_PREFIX = "tcggo-op:";
 export const OP_CARD_EXTERNAL_PREFIX = "tcggo-op-card:";
+export const OP_JP_CARD_EXTERNAL_PREFIX = "tcggo-opjp-card:";
+const JP_SET_EXTERNAL_PREFIX = "tcggo-opjp:";
 /** Utropsvakten — samma tal som Pokémon-singlarna (cm-pricing.md punkt 1, ändrad 2026-10-16). */
 const ASK_MULT = 10;
 const ASK_GAP_EUR = 25;
@@ -33,6 +40,8 @@ const ASK_GAP_EUR = 25;
 export interface OpApiCard {
   id: number;
   name: string;
+  /** Japanska kort: det engelska namnet (`name` är japanskt). */
+  name_en?: string | null;
   card_number?: string | number | null;
   card_code_number?: string | number | null;
   rarity?: string | null;
@@ -45,6 +54,7 @@ export interface OpApiCard {
   prices?: {
     cardmarket?: {
       lowest_near_mint?: number | null;
+      lowest_near_mint_JP?: number | null;
       available_items?: number | null;
       "30d_average"?: number | null;
       "7d_average"?: number | null;
@@ -57,9 +67,11 @@ export interface OpApiCard {
  * annars en uppskattning ur snitten. null = inget pris alls.
  */
 export function onePieceSinglePrice(
-  cm: NonNullable<OpApiCard["prices"]>["cardmarket"] | null | undefined
+  cm: NonNullable<OpApiCard["prices"]>["cardmarket"] | null | undefined,
+  lang: "en" | "jp" = "en"
 ): { eur: number; live: boolean } | null {
-  const nm = typeof cm?.lowest_near_mint === "number" && cm.lowest_near_mint > 0 ? cm.lowest_near_mint : null;
+  const from = lang === "jp" ? cm?.lowest_near_mint_JP : cm?.lowest_near_mint;
+  const nm = typeof from === "number" && from > 0 ? from : null;
   const avgs = [cm?.["7d_average"], cm?.["30d_average"]].filter((v): v is number => typeof v === "number" && v > 0);
   const avgMax = avgs.length ? Math.max(...avgs) : null;
   const ask = nm != null && avgMax != null && nm > avgMax * ASK_MULT && nm - avgMax > ASK_GAP_EUR;
@@ -105,15 +117,15 @@ export interface OpSinglesImportResult {
   samples: string[];
 }
 
-async function fetchAllCards(host: string, key: string, res: OpSinglesImportResult): Promise<OpApiCard[]> {
+async function fetchAllCards(host: string, key: string, res: OpSinglesImportResult, api: string): Promise<OpApiCard[]> {
   const out: OpApiCard[] = [];
   let page = 1;
   let total = 1;
   do {
-    const r = await fetch(`https://${host}/one-piece/cards?page=${page}`, { headers: { "x-rapidapi-key": key, "x-rapidapi-host": host } });
+    const r = await fetch(`https://${host}${api}/cards?page=${page}`, { headers: { "x-rapidapi-key": key, "x-rapidapi-host": host } });
     res.apiCalls++;
     // ⛔ Fail loud: en tappad sida = tyst uteblivna kort (och uteblivna prisuppdateringar).
-    if (!r.ok) throw new Error(`[op-singles] /one-piece/cards?page=${page} HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`[op-singles] ${api}/cards?page=${page} HTTP ${r.status}`);
     const d = (await r.json()) as { data?: OpApiCard[]; paging?: { total?: number } };
     total = d.paging?.total ?? 1;
     out.push(...(d.data ?? []));
@@ -124,9 +136,15 @@ async function fetchAllCards(host: string, key: string, res: OpSinglesImportResu
 }
 
 export async function runOnePieceSinglesImport(
-  opts: { apply?: boolean; log?: (s: string) => void } = {}
+  opts: { apply?: boolean; lang?: "en" | "jp"; log?: (s: string) => void } = {}
 ): Promise<OpSinglesImportResult> {
   const apply = opts.apply ?? false;
+  const lang = opts.lang ?? "en";
+  const jp = lang === "jp";
+  const LANG = jp ? ("JP" as const) : ("EN" as const);
+  const cardPrefix = jp ? OP_JP_CARD_EXTERNAL_PREFIX : OP_CARD_EXTERNAL_PREFIX;
+  const setPrefix = jp ? JP_SET_EXTERNAL_PREFIX : SET_EXTERNAL_PREFIX;
+  const tag = jp ? "[op-singles-jp]" : "[op-singles]";
   const log = opts.log ?? ((s: string) => console.log(s));
   const res: OpSinglesImportResult = {
     apiCalls: 0, listed: 0, cardsCreated: 0, productsCreated: 0, priced: 0, estimated: 0, historyPoints: 0,
@@ -141,17 +159,17 @@ export async function runOnePieceSinglesImport(
 
   // Seten finns redan (sealed-importen skapar dem per episod, före det här steget).
   const sets = await prisma.cardSet.findMany({
-    where: { game: "ONE_PIECE", externalId: { startsWith: SET_EXTERNAL_PREFIX } },
+    where: { game: "ONE_PIECE", externalId: { startsWith: setPrefix } },
     select: { id: true, externalId: true },
   });
-  const setByEpisode = new Map(sets.map((s) => [parseInt(s.externalId!.slice(SET_EXTERNAL_PREFIX.length), 10), s.id]));
+  const setByEpisode = new Map(sets.map((s) => [parseInt(s.externalId!.slice(setPrefix.length), 10), s.id]));
 
-  const all = (await fetchAllCards(HOST, KEY, res)).filter((c) => (c.lang ?? "en") === "en");
+  const all = (await fetchAllCards(HOST, KEY, res, jp ? "/one-piece-jp" : "/one-piece")).filter((c) => (c.lang ?? "en") === lang);
   res.listed = all.length;
 
   // Befintligt: kort på externt id, produkter + CM-offers på kort-id.
   const existingCards = await prisma.card.findMany({
-    where: { tcgExternalId: { startsWith: OP_CARD_EXTERNAL_PREFIX } },
+    where: { tcgExternalId: { startsWith: cardPrefix } },
     select: {
       id: true,
       tcgExternalId: true,
@@ -184,22 +202,24 @@ export async function runOnePieceSinglesImport(
     if (!setId) { res.skippedNoSet++; return; }
     const number = onePieceCardNumber(c);
     if (!number) { res.skippedNoId++; return; }
-    const name = decodeEntities(String(c.name ?? "")).trim();
-    if (!name) return;
+    // Japanska: det engelska namnet + "(JP)" (som Pokémons japanska singlar). Utan engelskt namn skapas inget.
+    const baseName = decodeEntities(String((jp ? c.name_en : c.name) ?? "")).trim();
+    if (!baseName) return;
+    const name = jp ? `${baseName} (JP)` : baseName;
     const rarity = decodeEntities(String(c.rarity ?? "")).trim() || null;
     const version = c.version != null ? String(c.version).trim() || null : null;
     const dup = (rarityCount.get(`${c.episode?.id}\t${number}\t${(c.rarity ?? "").toLowerCase()}`) ?? 0) > 1;
     const title = onePieceSingleTitle(name, number, rarity, version, dup);
-    const price = onePieceSinglePrice(c.prices?.cardmarket);
+    const price = onePieceSinglePrice(c.prices?.cardmarket, lang);
     const priceOre = price ? priceOreFromEur(price.eur, rates) : null;
     const stockStatus = priceOre != null && price?.live ? "IN_STOCK" : "OUT_OF_STOCK";
     if (priceOre != null) {
       if (price?.live) res.priced++;
       else res.estimated++;
     }
-    const ext = `${OP_CARD_EXTERNAL_PREFIX}${c.id}`;
+    const ext = `${cardPrefix}${c.id}`;
     const image = c.image ?? null;
-    const url = withNearMint(cardmarketOnePieceProductUrl(idProduct));
+    const url = withNearMint(cardmarketOnePieceProductUrl(idProduct, lang));
 
     const existing = cardByExt.get(ext);
     if (existing) {
@@ -220,7 +240,7 @@ export async function runOnePieceSinglesImport(
         }
       } else {
         await prisma.offer.create({
-          data: { productId: product.id, retailerId: cm.id, condition: "NEAR_MINT", language: "EN", price: priceOre, currency: "SEK", stockStatus, url },
+          data: { productId: product.id, retailerId: cm.id, condition: "NEAR_MINT", language: LANG, price: priceOre, currency: "SEK", stockStatus, url },
         });
       }
       return;
@@ -235,7 +255,7 @@ export async function runOnePieceSinglesImport(
     const card = await prisma.card
       .create({
         data: {
-          setId, name, number, rarity: rarity ?? "", imageUrl: image, language: "EN",
+          setId, name, number, rarity: rarity ?? "", imageUrl: image, language: LANG,
           tcgExternalId: ext, tcggoId: c.id, cardmarketId: idProduct, artist: c.artist?.name ?? null,
         },
         select: { id: true },
@@ -249,10 +269,10 @@ export async function runOnePieceSinglesImport(
         // cardmarketId @unique: ett annat kort bär redan id:t (leverantörsfel, 11 st 2026-11-10) ⇒
         // skapa utan. ⛔ Då får kortet INGEN offer: länken och priset tillhör det andra kortet.
         borrowedId = true;
-        console.warn(`[op-singles] ${title}: Cardmarket-id ${idProduct} tillhör redan ett annat kort — skapas utan pris`);
+        console.warn(`${tag} ${title}: Cardmarket-id ${idProduct} tillhör redan ett annat kort — skapas utan pris`);
         return prisma.card
           .create({
-            data: { setId, name, number, rarity: rarity ?? "", imageUrl: image, language: "EN", tcgExternalId: ext, tcggoId: c.id, artist: c.artist?.name ?? null },
+            data: { setId, name, number, rarity: rarity ?? "", imageUrl: image, language: LANG, tcgExternalId: ext, tcggoId: c.id, artist: c.artist?.name ?? null },
             select: { id: true },
           })
           .catch(async (e) => {
@@ -266,14 +286,14 @@ export async function runOnePieceSinglesImport(
       return;
     }
 
-    let slug = slugify(`one piece ${name} ${number}${isOnePieceAltVersion(version) ? ` ${version}` : ""}`) || `one-piece-card-${c.id}`;
+    let slug = slugify(`one piece ${name} ${number}${isOnePieceAltVersion(version) ? ` ${version}` : ""}`) || `one-piece-${jp ? "jp-" : ""}card-${c.id}`;
     // Reservera synkront (mapPool kör parallellt), sedan mot databasen.
     if (usedSlugs.has(slug)) slug = `${slug}-${c.id}`;
     usedSlugs.add(slug);
     if (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) slug = `${slug}-${c.id}`;
     const product = await prisma.product.create({
       data: {
-        title, normalizedTitle: normalizeTitle(title), slug, category: "SINGLE_CARD", language: "EN", game: "ONE_PIECE",
+        title, normalizedTitle: normalizeTitle(title), slug, category: "SINGLE_CARD", language: LANG, game: "ONE_PIECE",
         cardId: card.id, setId, imageUrl: image,
       },
       select: { id: true },
@@ -281,7 +301,7 @@ export async function runOnePieceSinglesImport(
     if (borrowedId) return;
     if (priceOre != null) points.push({ productId: product.id, priceOre });
     await prisma.offer.create({
-      data: { productId: product.id, retailerId: cm.id, condition: "NEAR_MINT", language: "EN", price: priceOre, currency: "SEK", stockStatus, url },
+      data: { productId: product.id, retailerId: cm.id, condition: "NEAR_MINT", language: LANG, price: priceOre, currency: "SEK", stockStatus, url },
     });
   });
 
@@ -292,7 +312,7 @@ export async function runOnePieceSinglesImport(
   }
 
   log(
-    `[op-singles] ${res.listed} kort hos leverantören → ${res.cardsCreated} ${apply ? "skapade" : "SKULLE skapas"}, ` +
+    `${tag} ${res.listed} kort hos leverantören → ${res.cardsCreated} ${apply ? "skapade" : "SKULLE skapas"}, ` +
       `${res.priced} med NM-pris, ${res.estimated} uppskattade, ${res.skippedNoId} utan CM-id, ${res.skippedNoSet} utan set. ` +
       `${res.apiCalls} API-anrop.`
   );

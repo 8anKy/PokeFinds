@@ -1,6 +1,7 @@
 /**
  * One Piece sealed ur leverantören (src/jobs/op-sealed-import.ts).
  *
+ *   (+ --jp för japansk One Piece)
  *   railway run npx tsx scripts/op-sealed-import.ts            (torrkörning: vad skulle skapas)
  *   railway run npx tsx scripts/op-sealed-import.ts --apply    (skriver; nya produkter DOLDA)
  *
@@ -13,7 +14,7 @@ import { runOnePieceSealedImport } from "../src/jobs/op-sealed-import";
 async function main() {
   const apply = process.argv.includes("--apply");
   await ensureDbAwake();
-  const res = await runOnePieceSealedImport({ apply });
+  const res = await runOnePieceSealedImport({ apply, lang: process.argv.includes("--jp") ? "jp" : "en" });
   for (const t of res.createdTitles) console.log(`  + ${t}`);
   if (res.filteredSamples.length) console.log(`\nFälld (urval):\n  - ${res.filteredSamples.join("\n  - ")}`);
 }

@@ -2246,10 +2246,12 @@ const OP_SETS = new WeakMap<MatchIndex, OpCatalogSet[]>();
  */
 async function loadOnePieceSets(): Promise<OpCatalogSet[]> {
   try {
-    return await prisma.$queryRaw<OpCatalogSet[]>`SELECT id, name, code FROM "CardSet" WHERE game::text = 'ONE_PIECE'`;
+    // ⛔ Bara ENGELSKA set (2026-12-05): japansk One Piece delar setkoderna, och butikerna/Tradera
+    //    matchas bara mot engelska produkter (asiatiska annonser fälls i lib/one-piece-listing).
+    return await prisma.$queryRaw<OpCatalogSet[]>`SELECT id, name, code FROM "CardSet" WHERE game::text = 'ONE_PIECE' AND language::text = 'EN'`;
   } catch {
     try {
-      const rows = await prisma.cardSet.findMany({ where: { game: "ONE_PIECE" }, select: { id: true, name: true } });
+      const rows = await prisma.cardSet.findMany({ where: { game: "ONE_PIECE", language: "EN" }, select: { id: true, name: true } });
       return rows.map((r) => ({ ...r, code: null }));
     } catch {
       return [];
@@ -2315,7 +2317,8 @@ export function applySetAliases(normalized: string): string {
  */
 export function matchOnePieceInIndex(rawTitle: string, index: MatchIndex, excludeProductId?: string): string | null {
   const products = index
-    .filter((p) => p.game === "ONE_PIECE" && p.id !== excludeProductId)
+    // ⛔ Bara engelska produkter: samma setkod + form finns sedan 2026-12-05 även på japanska.
+    .filter((p) => p.game === "ONE_PIECE" && p.language !== "JP" && p.id !== excludeProductId)
     .map((p) => ({ id: p.id, title: p.title ?? p.normalizedTitle, setId: p.setId ?? null }));
   return matchOnePieceListing(rawTitle, { sets: OP_SETS.get(index) ?? [], products });
 }
