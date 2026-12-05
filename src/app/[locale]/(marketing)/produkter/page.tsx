@@ -215,7 +215,7 @@ function buildParams(sp: CatalogSearchParams, isAdmin: boolean): SearchProductsP
     // ?lager=1 = i lager var som helst; ?lager=butik = i lager hos någon annan än Cardmarket.
     stockStatus: sp.lager === "1" || sp.lager === "butik" ? "IN_STOCK" : undefined,
     excludeCardmarket: sp.lager === "butik" || undefined,
-    // One Piece finns bara på engelska ⇒ språkfiltret ignoreras där (chipet är dolt).
+    // Språkfiltret gäller båda spelen sedan japansk One Piece (2026-12-05).
     language: language?.length && gameHasLanguageChoice(game) ? language : undefined,
     game,
     sort,
