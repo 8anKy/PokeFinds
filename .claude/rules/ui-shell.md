@@ -50,6 +50,11 @@ paths:
   Vinsten med formbytet var att ankarmätning, portal förbi kortets `overflow-hidden`, flip över/under, klampning
   mot visualViewport, omräkning när felraden ändrar höjden och följ-ankaret-vid-scroll ALLA försvann: ett ark är
   fäst vid skärmen, inte vid ett kort.
+- **BOTTENARKET PÅ BRED SKÄRM = PANELEN TILL HÖGER (ägaren 2026-12-05: "popuperna är inte gjorda för datorn")**:
+  `ui/bottom-sheet.tsx` ritar sig på `lg` (1024 px) som Samlingens/kortvyns/Utforskas panel — 420 px, under sidhuvudet
+  (`top-16`), glider in från höger, kryss uppe till vänster, ingen dragning. Anroparens `panelClassName` är TELEFONENS
+  form och ignoreras där. ⛔ Lägg aldrig `sm:max-w-md sm:mx-auto`-varianter för att "fixa" desktop i en anropare.
+  Prov: `work/autoscan/e2e-lagg-till-k2.mjs` (1280 px-steget).
 - **PRODUKT-OVERLAYNS z-index ÄR INTE EN KONSTANT (2026-08-02)**: overlayn ligger på z-40 (över sidans header,
   UNDER bottenflikarna som målas senare i DOM). Skannern är `fixed inset-0 z-[60]` → "Visa produkt" därifrån
   öppnade overlayn UNDER kameravyn: den monterades och hämtade sitt data, men användaren såg ingenting hända.
