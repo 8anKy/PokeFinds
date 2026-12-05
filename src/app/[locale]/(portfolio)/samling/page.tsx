@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
+import { VALUE_SOURCE_COOKIE, effectiveValueSource, parseValueSource } from "@/lib/tradera-value";
 import { auth } from "@/lib/auth";
 import { listCollection, computeCollectionValue, valueCollectionItems } from "@/services/collection";
 import { loadSetDenominators, buildSetPortfolio } from "@/services/set-portfolio";
@@ -45,6 +47,8 @@ export default async function CollectionPage({
   await syncSoldCollectionItems(userId).catch((e) => console.error("[samling] sålt-synk misslyckades:", e));
 
   const isPremium = session.user.isPro;
+  // Värdekällan (Pro-växeln Cardmarket/Tradera, 2026-12-05): kakan bär valet, planen avgör.
+  const valueSource = effectiveValueSource(parseValueSource(cookies().get(VALUE_SOURCE_COOKIE)?.value), isPremium);
   const locale = (await getLocale()) === "en" ? "en" : "sv";
 
   // PÄRMEN FÖRST: värde, graf, vinst och topplista räknas för den valda pärmen,
@@ -58,7 +62,7 @@ export default async function CollectionPage({
     listCollection(userId),
     // Gratis: max 6 mån historik. Premium: full (range-väljaren styr visningen).
     // Graderade poster värderas på sålda affärer — Pro (ägarbeslut 2026-10-15).
-    computeCollectionValue(userId, { maxDays: isPremium ? null : 183, portfolio: portfolioFilter, graded: isPremium }),
+    computeCollectionValue(userId, { maxDays: isPremium ? null : 183, portfolio: portfolioFilter, graded: isPremium, source: valueSource }),
     listSales(userId),
     // Nämnarna per set är IDENTISKA för alla användare och cachas globalt 24 h.
     loadSetDenominators(),
@@ -67,12 +71,12 @@ export default async function CollectionPage({
   const items = portfolioFilter ? allItems.filter((i) => i.portfolioId === portfolioFilter.portfolioId) : allItems;
 
   const slugByCard = await slugsForCards(items.map((i) => i.cardId).filter((v): v is string => v != null));
-  const rows = toCollectionRows(items, { values: value.itemValues, graded: value.itemGraded, slugByCard, unknownName: t("unknownItem") });
+  const rows = toCollectionRows(items, { values: value.itemValues, graded: value.itemGraded, sources: value.itemSources, slugByCard, unknownName: t("unknownItem") });
 
   // Set-raderna byggs i MINNET ur data sidan redan hämtat. ⛔ Över HELA samlingen — en privat
   // pärm är fortfarande ens kort, och set-fliken får aldrig säga "du saknar kort du har". Med en
   // pärm vald bär `value.itemValues` bara den pärmens värden, så resten värderas i en egen pass.
-  const setValues = portfolioFilter ? Object.fromEntries(await valueCollectionItems(allItems, { graded: isPremium })) : value.itemValues;
+  const setValues = portfolioFilter ? Object.fromEntries(await valueCollectionItems(allItems, { graded: isPremium, source: valueSource })) : value.itemValues;
   const setRows = buildSetPortfolio(allItems, setValues, setDenominators);
 
   const chartData = value.valueOverTime.map((p) => ({ date: p.date, price: p.value }));
@@ -105,6 +109,7 @@ export default async function CollectionPage({
         selectedPortfolioId={selectedPortfolio?.id ?? null}
         canCreatePortfolio={allowance.canCreate}
         isPro={isPremium}
+        valueSource={valueSource}
         totalValue={value.totalValue}
         itemCount={value.itemCount}
         chart={chartData}

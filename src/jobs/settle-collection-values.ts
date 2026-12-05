@@ -22,6 +22,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { COLLECTION_SETTLE_MARKER, productMarketValue } from "@/lib/market-value";
+import { TRADERA_VALUE_WINDOW_DAYS } from "@/lib/tradera-value";
 
 const PAGE = 2000;
 const WRITE_CHUNK = 500;
@@ -80,6 +81,14 @@ export async function settleCollectionValues(opts: { dryRun?: boolean } = {}) {
         FROM (VALUES ${values}) AS v(id, ore, cm, trend)
         WHERE p.id = v.id`;
     }
+    // Tradera-värdet (Pro-växeln i samlingen) i samma fönster. Ett fel här får inte stoppa
+    // Cardmarket-frysningen — samlingen faller då tillbaka på gårdagens Tradera-värden.
+    try {
+      const t = await settleTraderaValues();
+      console.log(`[settle-values] Tradera: ${t.priced} produkter med sålt-median, ${t.snapshots} graf-punkter (ägda).`);
+    } catch (e) {
+      console.error("[settle-values] Tradera-värdet misslyckades:", e instanceof Error ? e.message : e);
+    }
     // SIST: grafens sista dag flyttas först när alla värden är skrivna.
     await prisma.jobMarker.upsert({
       where: { key: COLLECTION_SETTLE_MARKER },
@@ -89,4 +98,53 @@ export async function settleCollectionValues(opts: { dryRun?: boolean } = {}) {
   }
 
   return { scanned, changed: changed.length, dryRun: !!opts.dryRun };
+}
+
+/**
+ * TRADERA-VÄRDET (ägarbeslut 2026-12-05): medianen av Tradera-SÅLT de senaste 90 dygnen per
+ * produkt → `Product.settledTraderaOre` (+ antal affärer), och dagens punkt i
+ * `TraderaValueSnapshot` för produkter någon ÄGER (portföljgrafen i Tradera-läget).
+ *
+ * KOSTNAD: tre SQL-satser i samma Neon-fönster som resten av nattsteget, inga nya väckningar.
+ * ⛔ Sålt, aldrig begärt — samma linje som de graderade slabbarna (lib/graded-value).
+ * ⛔ Graderade affärer ligger i `GradedSale`, inte här: medianen gäller det OGRADERADE kortet.
+ */
+export async function settleTraderaValues(): Promise<{ priced: number; snapshots: number }> {
+  const days = TRADERA_VALUE_WINDOW_DAYS;
+  const priced = await prisma.$executeRaw`
+    WITH m AS (
+      SELECT po."productId" AS pid,
+             ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY po.price))::int AS med,
+             COUNT(*)::int AS n
+        FROM "PriceObservation" po
+        JOIN "ScrapeSource" s ON s.id = po."sourceId"
+       WHERE s.name = 'Tradera sålt'
+         AND po."observedAt" > NOW() - make_interval(days => ${days}::int)
+         AND po.price > 0
+       GROUP BY po."productId"
+    )
+    UPDATE "Product" p
+       SET "settledTraderaOre" = m.med, "settledTraderaSales" = m.n
+      FROM m
+     WHERE p.id = m.pid
+       AND (p."settledTraderaOre" IS DISTINCT FROM m.med OR p."settledTraderaSales" IS DISTINCT FROM m.n)`;
+  // Produkter vars sista affär föll ur fönstret: inget Tradera-värde längre.
+  await prisma.$executeRaw`
+    UPDATE "Product" p
+       SET "settledTraderaOre" = NULL, "settledTraderaSales" = NULL
+     WHERE p."settledTraderaOre" IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM "PriceObservation" po JOIN "ScrapeSource" s ON s.id = po."sourceId"
+          WHERE po."productId" = p.id AND s.name = 'Tradera sålt' AND po.price > 0
+            AND po."observedAt" > NOW() - make_interval(days => ${days}::int))`;
+  // Grafens dagspunkt — bara ägda produkter (en post med produkt, eller kortets tryckningar).
+  const snapshots = await prisma.$executeRaw`
+    INSERT INTO "TraderaValueSnapshot" (id, "productId", date, "valueOre", sales)
+    SELECT 'tv_' || md5(p.id || CURRENT_DATE::text), p.id, CURRENT_DATE, p."settledTraderaOre", p."settledTraderaSales"
+      FROM "Product" p
+     WHERE p."settledTraderaOre" IS NOT NULL
+       AND (p.id IN (SELECT "productId" FROM "CollectionItem" WHERE "productId" IS NOT NULL)
+            OR p."cardId" IN (SELECT "cardId" FROM "CollectionItem" WHERE "cardId" IS NOT NULL))
+    ON CONFLICT ("productId", date) DO UPDATE SET "valueOre" = EXCLUDED."valueOre", sales = EXCLUDED.sales`;
+  return { priced, snapshots };
 }
