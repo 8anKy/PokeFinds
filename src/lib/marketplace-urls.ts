@@ -178,8 +178,9 @@ export function cardmarketJapaneseSingleUrl(idProduct: number): string {
  * omdirigerar till `/en/OnePiece/Products/Booster-Boxes/Romance-Dawn-Booster-Box?language=1`.
  * Sealed ⇒ inget skickfilter.
  */
-export function cardmarketOnePieceProductUrl(idProduct: number): string {
-  return `https://www.cardmarket.com/en/OnePiece/Products?idProduct=${idProduct}&language=1`;
+export function cardmarketOnePieceProductUrl(idProduct: number, lang: "en" | "jp" = "en"): string {
+  // Japansk One Piece (2026-12-05): egen CM-produkt, annonserna förfiltrerade till japanska.
+  return `https://www.cardmarket.com/en/OnePiece/Products?idProduct=${idProduct}&language=${lang === "jp" ? 7 : 1}`;
 }
 
 export function cardmarketSearchUrl(term: string): string {

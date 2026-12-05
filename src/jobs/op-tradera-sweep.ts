@@ -68,7 +68,8 @@ async function fetchPage(appId: string, appKey: string, page: number): Promise<s
 /** Katalogens One Piece-singlar per kortkod — delas med sålt-svepet (tradera-sold-sweep.ts). */
 export async function loadOnePieceCardRows(): Promise<Map<string, OpCardRow[]>> {
   const cards = await prisma.product.findMany({
-    where: { game: "ONE_PIECE", category: "SINGLE_CARD", hiddenAt: null, card: { isNot: null } },
+    // ⛔ Bara engelska kort: japanska (2026-12-05) delar kortkoden, och svepet bevisar ENGELSKT på fotot.
+    where: { game: "ONE_PIECE", language: "EN", category: "SINGLE_CARD", hiddenAt: null, card: { isNot: null } },
     select: { id: true, title: true, card: { select: { number: true, name: true, imageUrl: true, set: { select: { code: true } } } } },
   });
   const byNumber = new Map<string, OpCardRow[]>();

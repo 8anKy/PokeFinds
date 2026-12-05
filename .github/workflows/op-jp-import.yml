@@ -1,0 +1,38 @@
+name: One Piece JP (manuell import)
+
+# JAPANSK ONE PIECE (2026-12-05, ägaren: "lägg till japansk One Piece"). Samma import som
+# nattens cardmarket-refresh kör (sealed + singlar med lang "jp"), startad för hand — första
+# fyllningen samma dag i stället för i natt. Utan "apply" = torrkörning.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Skriv till databasen"
+        type: boolean
+        default: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DB_POOL: "10"
+      CARDMARKET_RAPIDAPI_HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}
+      CARDMARKET_RAPIDAPI_KEY: ${{ secrets.CARDMARKET_RAPIDAPI_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npx prisma generate
+      - name: Sealed + set (japanska)
+        run: npx tsx scripts/op-sealed-import.ts --jp ${{ inputs.apply && '--apply' || '' }}
+      - name: Singlar (japanska)
+        run: npx tsx scripts/op-singles-import.ts --jp ${{ inputs.apply && '--apply' || '' }}
+      - name: Prisrubriker
+        if: ${{ inputs.apply }}
+        run: npx tsx scripts/recompute-price-cache.ts

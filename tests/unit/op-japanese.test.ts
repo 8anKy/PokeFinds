@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { onePieceJpName, onePieceSealedCategory } from "@/jobs/op-sealed-import";
+import { onePieceSinglePrice } from "@/jobs/op-singles-import";
+import { cardmarketOnePieceProductUrl } from "@/lib/marketplace-urls";
+
+// Japansk One Piece (2026-12-05): leverantörens /one-piece-jp-rader.
+describe("japansk One Piece", () => {
+  it("namnet tappar språkmarkören", () => {
+    expect(onePieceJpName("The Dominance of God JP")).toBe("The Dominance of God");
+    expect(onePieceJpName("The World's Strongest Warriors Booster Box (Asia Region Legal)")).toBe("The World's Strongest Warriors Booster Box");
+    expect(onePieceJpName("Egghead Crisis Booster Box (Asia Region Lega)")).toBe("Egghead Crisis Booster Box");
+    expect(onePieceJpName("Carrying on his Will Booster (Non-English)")).toBe("Carrying on his Will Booster");
+  });
+  it("grossistlådor fälls även på japanska", () => {
+    expect(onePieceSealedCategory(onePieceJpName("Heroines Edition Vol.2 Booster Box Case (Asia Region Legal)"))).toBeNull();
+    expect(onePieceSealedCategory(onePieceJpName("Heroines Edition Vol.2 Booster Box (Asia Region Legal)"))).toBe("BOOSTER_BOX");
+  });
+  it("priset tas på japanska NM-From, aldrig det engelska", () => {
+    const cm = { lowest_near_mint: null, lowest_near_mint_JP: 0.5, "30d_average": 0.4, "7d_average": 0.3, available_items: 10 };
+    expect(onePieceSinglePrice(cm, "jp")).toEqual({ eur: 0.5, live: true });
+    expect(onePieceSinglePrice(cm, "en")).toEqual({ eur: 0.3, live: false });
+  });
+  it("CM-länken filtrerar på japanska annonser", () => {
+    expect(cardmarketOnePieceProductUrl(904923, "jp")).toContain("language=7");
+    expect(cardmarketOnePieceProductUrl(904923)).toContain("language=1");
+  });
+});

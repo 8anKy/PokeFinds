@@ -7,6 +7,13 @@
  * av 15 000). ⛔ Leverantören har INGEN japansk One Piece (`/one-piece-jp/*` är tomt,
  * kontrollerat 2026-11-10) — allt här är engelskt.
  *
+ * JAPANSKA (2026-12-05, ägaren: "lägg till japansk One Piece"): leverantören har sedan dess
+ * `/one-piece-jp/*` (~80 episoder, ~110 sealed med `cardmarket_id`, men UTAN pris). Samma jobb med
+ * `lang: "jp"`: egna set (`tcggo-opjp:<id>`, `language: JP`), titeln får "(JP)", CM-länken
+ * `language=7`. ⛔ Butiks- och Tradera-matchningen är fortfarande ENGELSK (matching.ts,
+ * op-tradera-sweep) — samma setkod på två språk hade annars gett två kandidater och fällt
+ * de engelska träffarna.
+ *
  * Gör tre saker, alla idempotenta:
  *  1. Ett `CardSet` per episod (`game: ONE_PIECE`, `externalId "tcggo-op:<id>"`).
  *  2. En produkt per sealed-rad med `cardmarket_id` som vi inte redan äger (via CM-offerns
@@ -31,6 +38,20 @@ import { guessListingCategory } from "@/scrapers/listing-category";
 
 const THROTTLE_MS = 220;
 const SET_EXTERNAL_PREFIX = "tcggo-op:";
+/** Japanska episoder (2026-12-05) — eget prefix, så de aldrig blandas med de engelska seten. */
+export const OP_JP_SET_EXTERNAL_PREFIX = "tcggo-opjp:";
+
+/**
+ * Leverantörens japanska namn → vårt: språkmarkören bort ("… JP", "(Asia Region Legal)",
+ * "(Non-English)" — kolumnen bär språket), "(JP)" sist i produkttiteln.
+ */
+export function onePieceJpName(name: string): string {
+  return name
+    .replace(/\s*\((?:asia region lega?l?|non-english)\)\s*/gi, " ")
+    .replace(/\s+JP\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 const OP_SEALED_CATEGORIES = new Set<string>(["BOOSTER_PACK", "BOOSTER_BOX", "COLLECTION_BOX", "TIN", "BUNDLE", "BLISTER"]);
 /**
@@ -168,9 +189,14 @@ async function fetchAll<T>(path: string, host: string, key: string, res: OpSeale
 }
 
 export async function runOnePieceSealedImport(
-  opts: { apply?: boolean; hidden?: boolean; log?: (s: string) => void } = {}
+  opts: { apply?: boolean; hidden?: boolean; lang?: "en" | "jp"; log?: (s: string) => void } = {}
 ): Promise<OpSealedImportResult> {
   const apply = opts.apply ?? false;
+  const lang = opts.lang ?? "en";
+  const jp = lang === "jp";
+  const api = jp ? "/one-piece-jp" : "/one-piece";
+  const setPrefix = jp ? OP_JP_SET_EXTERNAL_PREFIX : SET_EXTERNAL_PREFIX;
+  const tag = jp ? "[op-import-jp]" : "[op-import]";
   // Lanserat 2026-11-10 (ägarbeslut): nya One Piece-produkter skapas SYNLIGA, som Pokémon.
   const hidden = opts.hidden ?? false;
   const log = opts.log ?? ((s: string) => console.log(s));
@@ -186,14 +212,14 @@ export async function runOnePieceSealedImport(
   const rates = await getRatesOre();
 
   // ── 1. Episoder → set ───────────────────────────────────────────────────────
-  const episodes = (await fetchAll<OpApiEpisode>("/one-piece/episodes", HOST, KEY, res)).filter(
-    (e) => (e.lang ?? "en") === "en"
+  const episodes = (await fetchAll<OpApiEpisode>(`${api}/episodes`, HOST, KEY, res)).filter(
+    (e) => (e.lang ?? "en") === lang
   );
   res.episodes = episodes.length;
   const existingSets = new Map(
     (
       await prisma.cardSet.findMany({
-        where: { externalId: { startsWith: SET_EXTERNAL_PREFIX } },
+        where: { externalId: { startsWith: setPrefix } },
         select: { id: true, externalId: true },
       })
     ).map((s) => [s.externalId!, s.id])
@@ -202,18 +228,18 @@ export async function runOnePieceSealedImport(
   const codeByEpisode = new Map<number, string>();
   let codeColumn = true;
   for (const e of episodes) {
-    const ext = `${SET_EXTERNAL_PREFIX}${e.id}`;
+    const ext = `${setPrefix}${e.id}`;
     let setId = existingSets.get(ext);
     if (!setId) {
       res.setsCreated++;
       if (!apply) continue;
       const created = await prisma.cardSet.create({
         data: {
-          name: e.name,
+          name: jp ? onePieceJpName(decodeEntities(e.name)) : e.name,
           series: "One Piece",
           externalId: ext,
           game: "ONE_PIECE",
-          language: "EN",
+          language: jp ? "JP" : "EN",
           releaseDate: e.released_at ? new Date(`${e.released_at}T00:00:00Z`) : null,
           logoUrl: e.logo ?? null,
         },
@@ -235,13 +261,16 @@ export async function runOnePieceSealedImport(
   }
 
   // ── 2. Produkter ────────────────────────────────────────────────────────────
-  const items = await fetchAll<OpApiProduct>("/one-piece/products", HOST, KEY, res);
+  const items = await fetchAll<OpApiProduct>(`${api}/products`, HOST, KEY, res);
   res.listed = items.length;
   // Saknade id ur CM:s egen katalog (exakt namn). Fail soft: utan filen väntar raderna som förut.
-  const cmFile = await fetchOrNull(CM_OP_NONSINGLES_URL);
-  const cmCatalog = cmFile?.ok ? await jsonOrNull<{ products?: { idProduct: number; name: string }[] }>(cmFile) : null;
-  if (cmCatalog?.products?.length) res.idFromCatalog = backfillOnePieceIds(items, cmCatalog.products);
-  else log("[op-import] Cardmarkets One Piece-katalog gick inte att läsa — rader utan id väntar.");
+  // Bara engelska: CM:s japanska namn ("… (Asia Region Legal)") följer ingen regel vi verifierat.
+  if (!jp) {
+    const cmFile = await fetchOrNull(CM_OP_NONSINGLES_URL);
+    const cmCatalog = cmFile?.ok ? await jsonOrNull<{ products?: { idProduct: number; name: string }[] }>(cmFile) : null;
+    if (cmCatalog?.products?.length) res.idFromCatalog = backfillOnePieceIds(items, cmCatalog.products);
+    else log("[op-import] Cardmarkets One Piece-katalog gick inte att läsa — rader utan id väntar.");
+  }
   const offers = await prisma.offer.findMany({
     where: { retailerId: cm.id, url: { contains: "/OnePiece/" } },
     select: { id: true, url: true, price: true, productId: true, product: { select: { title: true } } },
@@ -255,12 +284,14 @@ export async function runOnePieceSealedImport(
 
   for (const it of items) {
     // ⛔ Leverantören skickar HTML-kodade namn ("Ace &amp; Newgate", mätt 2026-11-10).
-    const rawName = decodeEntities(it.name ?? "").trim();
-    if ((it.lang ?? "en") !== "en") { res.skippedFiltered++; continue; }
+    const providerName = decodeEntities(it.name ?? "").trim();
+    if ((it.lang ?? "en") !== lang) { res.skippedFiltered++; continue; }
+    const rawName = jp ? onePieceJpName(providerName) : providerName;
     const category = onePieceSealedCategory(rawName);
     // Setkoden först i titeln ("OP-17 The World's Strongest Warriors Booster Box", ägaren
     // 2026-11-12) — sök, katalog och Discord visar då koden spelarna känner igen.
-    const name = withOpCode(rawName, it.episode?.id != null ? codeByEpisode.get(it.episode.id) : null);
+    const coded = withOpCode(rawName, it.episode?.id != null ? codeByEpisode.get(it.episode.id) : null);
+    const name = jp ? `${coded} (JP)` : coded;
     if (!category) {
       res.skippedFiltered++;
       if (res.filteredSamples.length < 25) res.filteredSamples.push(rawName);
@@ -281,7 +312,7 @@ export async function runOnePieceSealedImport(
       if (priceOre != null && owned.productId) points.push({ productId: owned.productId, priceOre });
       // Självläkning: produkter skapade med det okodade namnet får rätt titel (slugen står kvar).
       // … och produkter skapade före 2026-11-12 får setkoden (bara när titeln ÄR leverantörens namn).
-      if (apply && owned.productId && owned.title !== name && (/&[a-z#0-9]+;/i.test(owned.title) || owned.title === rawName)) {
+      if (apply && !jp && owned.productId && owned.title !== name && (/&[a-z#0-9]+;/i.test(owned.title) || owned.title === rawName)) {
         await prisma.product.update({
           where: { id: owned.productId },
           data: { title: name, normalizedTitle: normalizeTitle(name) },
@@ -304,7 +335,7 @@ export async function runOnePieceSealedImport(
     offerByIdProduct.set(idProduct, { id: "", price: priceOre, productId: "", title: name });
     if (!apply) continue;
 
-    let slug = slugify(`one piece ${name}`) || `one-piece-${idProduct}`;
+    let slug = slugify(`one piece ${name}`) || `one-piece-${jp ? "jp-" : ""}${idProduct}`;
     if (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) slug = `${slug}-${idProduct}`;
     const setId = it.episode?.id != null ? setIdByEpisode.get(it.episode.id) ?? null : null;
     const product = await prisma.product.create({
@@ -313,7 +344,7 @@ export async function runOnePieceSealedImport(
         normalizedTitle: normalizeTitle(name),
         slug,
         category,
-        language: "EN",
+        language: jp ? "JP" : "EN",
         game: "ONE_PIECE",
         setId,
         imageUrl: it.image ?? null,
@@ -327,11 +358,11 @@ export async function runOnePieceSealedImport(
         productId: product.id,
         retailerId: cm.id,
         condition: "SEALED",
-        language: "EN",
+        language: jp ? "JP" : "EN",
         price: priceOre,
         currency: "SEK",
         stockStatus: priceOre != null && inStock ? "IN_STOCK" : "OUT_OF_STOCK",
-        url: cardmarketOnePieceProductUrl(idProduct),
+        url: cardmarketOnePieceProductUrl(idProduct, lang),
       },
     });
   }
@@ -345,12 +376,12 @@ export async function runOnePieceSealedImport(
   }
 
   log(
-    `[op-import] ${res.episodes} episoder (${res.setsCreated} nya set) · ${res.listed} produkter hos leverantören → ` +
+    `${tag} ${res.episodes} episoder (${res.setsCreated} nya set) · ${res.listed} produkter hos leverantören → ` +
       `${res.created} ${apply ? "skapade" : "SKULLE skapas"}${hidden ? " (dolda)" : ""}, ${res.priced} prissatta, ` +
       `${res.idFromCatalog} id ur CM-katalogen, ${res.skippedNoId} utan CM-id (väntar), ${res.skippedFiltered} tillbehör/grossist. ` +
       `${res.apiCalls} API-anrop.`
   );
-  if (res.createdTitles.length) log(`[op-import] nya: ${res.createdTitles.join(" | ")}`);
-  if (res.noIdSamples.length) log(`[op-import] väntar på id: ${res.noIdSamples.join(" | ")}`);
+  if (res.createdTitles.length) log(`${tag} nya: ${res.createdTitles.join(" | ")}`);
+  if (res.noIdSamples.length) log(`${tag} väntar på id: ${res.noIdSamples.join(" | ")}`);
   return res;
 }

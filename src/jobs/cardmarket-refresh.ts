@@ -3345,6 +3345,15 @@ export async function runCardmarketRefresh(
     } catch (err) {
       console.error("[cm-refresh] One Piece-importen misslyckades:", err instanceof Error ? err.message : err);
     }
+    // JAPANSK One Piece sealed (2026-12-05): /one-piece-jp, ~10 anrop. Egna set — före singlarna.
+    try {
+      const { runOnePieceSealedImport } = await import("@/jobs/op-sealed-import");
+      const opJp = await runOnePieceSealedImport({ apply: true, lang: "jp" });
+      res.apiCalls += opJp.apiCalls;
+      res.historyPoints += opJp.historyPoints;
+    } catch (err) {
+      console.error("[cm-refresh] japanska One Piece-importen misslyckades:", err instanceof Error ? err.message : err);
+    }
   }
   // One Piece-SINGLAR (2026-11-10): /one-piece/cards, ~350 anrop. Efter sealed (seten skapas där).
   if (opts.singles !== false) {
@@ -3355,6 +3364,15 @@ export async function runCardmarketRefresh(
       res.historyPoints += ops.historyPoints;
     } catch (err) {
       console.error("[cm-refresh] One Piece-singlarna misslyckades:", err instanceof Error ? err.message : err);
+    }
+    // JAPANSKA One Piece-singlar (2026-12-05): /one-piece-jp/cards, ~220 anrop.
+    try {
+      const { runOnePieceSinglesImport } = await import("@/jobs/op-singles-import");
+      const opsJp = await runOnePieceSinglesImport({ apply: true, lang: "jp" });
+      res.apiCalls += opsJp.apiCalls;
+      res.historyPoints += opsJp.historyPoints;
+    } catch (err) {
+      console.error("[cm-refresh] japanska One Piece-singlarna misslyckades:", err instanceof Error ? err.message : err);
     }
   }
 
