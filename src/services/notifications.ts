@@ -365,10 +365,12 @@ export async function dispatchPendingAlerts(): Promise<{ sent: number; failed: n
     const delayMin = isPriceAlert ? null : freeDelayMinutes(alert);
     const delayNote = delayMin == null ? null : freeDelayNotice(delayMin);
     try {
-      if (settings.email) {
+      // Studsad eller skräppostanmäld adress: aldrig ett mejl till (jobs/ses-suppression-sync.ts).
+      // Push och Discord påverkas inte.
+      if (settings.email && !alert.user.emailSuppressedAt) {
         const built = await buildAlertEmail(alert);
         const mail = delayNote ? withEmailNote(built, delayNote) : built;
-        await sendMail({ to: alert.user.email, ...mail });
+        await sendMail({ to: alert.user.email, ...mail, lane: "alert" });
       }
       if (settings.push) {
         await sendAlertPush({ ...alert, delayNote, target: settings.pushTarget });

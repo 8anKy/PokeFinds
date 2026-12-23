@@ -1375,7 +1375,7 @@
     "metaTitle": "Integritetspolicy",
     "metaDescription": "Så behandlar Scoutr dina personuppgifter, i enlighet med GDPR.",
     "h1": "Integritetspolicy",
-    "updated": "4 oktober 2026",
+    "updated": "23 december 2026",
     "s1Title": "1. Personuppgiftsansvarig",
     "s1Body": "Personuppgiftsansvarig för behandlingen av dina personuppgifter är {entity}, som driver Scoutr. Fullständiga företagsuppgifter finns i våra användarvillkor. Har du frågor om hur vi hanterar dina uppgifter når du oss på <email>hej@scoutr.se</email>.",
     "s2Title": "2. Vilka uppgifter vi behandlar",
@@ -1523,7 +1523,7 @@
       },
       {
         "lead": "E-postutskick:",
-        "text": "Resend, för alerts och kontomejl (USA)."
+        "text": "Resend (USA) och Amazon Web Services (Amazon SES, datacenter i Stockholm), för alerts, nyhetsmejl och kontomejl."
       },
       {
         "lead": "AI-identifiering och gradering av kort:",

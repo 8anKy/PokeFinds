@@ -551,6 +551,7 @@ export async function runWeeklyDigest(
       // eller någon annans — den har aldrig bevisat att den vill höra av oss.
       emailVerifiedAt: { not: null },
       email: { not: "" },
+      emailSuppressedAt: null,
       OR: [{ weeklyDigestSentAt: null }, { weeklyDigestSentAt: { lt: resendCutoff } }],
     },
     // Plan-fälten: restock-avsnittet får Pro-raden bara för gratiskonton.

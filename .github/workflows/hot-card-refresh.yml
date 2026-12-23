@@ -37,6 +37,10 @@ jobs:
       # Railway — alla måste stå lika (se src/lib/price-alerts-pause.ts).
       PRICE_ALERTS_PAUSED: "0"
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      # Amazon SES tar larmen för SES_SHARE % av mottagarna (0/tomt = av) — src/lib/ses.ts.
+      SES_ACCESS_KEY_ID: ${{ secrets.SES_ACCESS_KEY_ID }}
+      SES_SECRET_ACCESS_KEY: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+      SES_SHARE: ${{ vars.SES_SHARE }}
       APNS_KEY: ${{ secrets.APNS_KEY }}
       FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
       APNS_KEY_ID: 4Z9FD42DDR

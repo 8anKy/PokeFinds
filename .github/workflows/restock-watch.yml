@@ -62,6 +62,10 @@ jobs:
       DB_POOL: "10" # större Prisma-pool → mapPool-samtidighet utan pool_timeout
       # Auto-importens gränsfalls-dom (Haiku, ören/dygn) — attach istället för dubblettstub.
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }} # utan denna mailas inga alerts (mailer går i console-mode)
+      # Amazon SES tar larmen för SES_SHARE % av mottagarna (0/tomt = av) — src/lib/ses.ts.
+      SES_ACCESS_KEY_ID: ${{ secrets.SES_ACCESS_KEY_ID }}
+      SES_SECRET_ACCESS_KEY: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+      SES_SHARE: ${{ vars.SES_SHARE }}
       # APNs (iOS push). Utan APNS_KEY blir sendPush en no-op → bara mejl, ingen pushnotis.
       # ⛔ VID NYCKELROTATION: uppdatera BÅDE GH-secreten APNS_KEY *och* APNS_KEY_ID i
       # ALLA tre workflow-filer — Railway är en HELT egen uppsättning variabler. Missas

@@ -43,6 +43,10 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      # Amazon SES tar larmen för SES_SHARE % av mottagarna (0/tomt = av) — src/lib/ses.ts.
+      SES_ACCESS_KEY_ID: ${{ secrets.SES_ACCESS_KEY_ID }}
+      SES_SECRET_ACCESS_KEY: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+      SES_SHARE: ${{ vars.SES_SHARE }}
       # Bulk-lanen (Brevo, 300/dygn). Saknas den går utskicket på Resend (100/dygn).
       NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
       UNSUBSCRIBE_SECRET: ${{ secrets.UNSUBSCRIBE_SECRET }}

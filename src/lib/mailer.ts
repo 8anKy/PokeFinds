@@ -1,6 +1,8 @@
 /**
- * E-postutskick — TVÅ LEVERANTÖRER, EN FIL, EN ROUTING.
+ * E-postutskick — FLERA LEVERANTÖRER, EN FIL, EN ROUTING.
  *
+ * - **Amazon SES** (`SES_ACCESS_KEY_ID` + `SES_SECRET_ACCESS_KEY` + `SES_SHARE`) = larmen och
+ *   massutskicken, stegvis per mottagare. Default AV — se lib/ses.ts.
  * - **Resend** (`RESEND_API_KEY`) = transaktionellt: välkomst, lösenord, larm,
  *   Pro-mejl. Gratisnivån tar 100 mejl/dygn.
  * - **Brevo** (`BREVO_API_KEY`) = massutskick (`lane: "bulk"`): veckobrevet och
@@ -23,23 +25,28 @@
  * Railway blockerar SMTP-portar → vi kör ALDRIG SMTP i prod (HTTP-API hos båda);
  * nodemailer/SMTP-vägen är borttagen (rensade 6 high-CVE:er).
  *
+ * ⛔ INGEN RESERV FRÅN SES TILL RESEND när ett utskick faller: Resends gratisnivå är 100/dygn,
+ * och en kö av larm hade ätit upp den och tystat lösenordsmejlen. Larmkön försöker om själv.
+ *
  * ⛔ I PRODUKTION är en saknad nyckel ett FEL, inte konsolläge. Utskicken kastar
  * `MailError` med en dom om felet är permanent, så anroparen kan säga sanningen
  * (registreringen) och köerna slippa studsa mot samma adress tre gånger.
  */
+import { inSesShare, sesConfig, sesFetch, sesShare } from "@/lib/ses";
 
 /**
  * Vilken lane mejlet går i. `bulk` = icke-transaktionellt massutskick (ska
- * ALLTID bära `unsubscribeUrl`); allt annat är transaktionellt.
+ * ALLTID bära `unsubscribeUrl`). `alert` = restock- och prislarm: volymen, och den
+ * enda transaktionella posten som får gå via SES. Allt annat är kontomejl (Resend).
  */
-export type MailLane = "transactional" | "bulk";
+export type MailLane = "transactional" | "alert" | "bulk";
 
 export interface MailInput {
   to: string;
   subject: string;
   html: string;
   text: string;
-  /** Default `transactional` (Resend). `bulk` → Brevo när nyckeln finns. */
+  /** Default `transactional` (Resend). `alert`/`bulk` → SES för andelen `SES_SHARE`. */
   lane?: MailLane;
   /** Svar går hit i stället för EMAIL_REPLY_TO (kontaktformuläret: avsändarens adress). */
   replyTo?: string;
@@ -59,6 +66,8 @@ export interface MailInput {
   unsubscribeUrl?: string;
 }
 
+export type MailProvider = "resend" | "brevo" | "ses";
+
 /**
  * `id` = leverantörens meddelande-id, det enda handtaget till om mejlet KOM FRAM.
  * Saknas i konsolläge (inget mejl skickades) — anroparen måste tåla det.
@@ -67,7 +76,7 @@ export interface MailInput {
  */
 export interface MailResult {
   id?: string;
-  provider?: "resend" | "brevo";
+  provider?: MailProvider;
 }
 
 /**
@@ -123,10 +132,14 @@ function isConsoleMode(): boolean {
 }
 
 /**
- * Vägvalet. Bulk går till Brevo när nyckeln finns, allt annat (och bulk utan
- * Brevo-nyckel) till Resend. `null` = ingen leverantör alls är konfigurerad.
+ * Vägvalet. Larm och bulk går till SES för mottagarna i `SES_SHARE`; annars går bulk till
+ * Brevo när nyckeln finns och allt annat till Resend. `null` = ingen leverantör alls.
+ * Utan `to` (skriptens förhandskoll) svarar den SES bara när ALLA går dit.
  */
-export function providerFor(input: Pick<MailInput, "lane">): "brevo" | "resend" | null {
+export function providerFor(input: Pick<MailInput, "lane"> & { to?: string }): MailProvider | null {
+  if ((input.lane === "alert" || input.lane === "bulk") && sesConfig()) {
+    if (input.to ? inSesShare(input.to) : sesShare() >= 100) return "ses";
+  }
   if (input.lane === "bulk" && process.env.BREVO_API_KEY) return "brevo";
   if (process.env.RESEND_API_KEY) return "resend";
   return null;
@@ -266,6 +279,69 @@ async function sendViaResend(input: MailInput): Promise<MailResult> {
   }
 }
 
+/**
+ * Amazon SES. Exporterad för provskriptet (scripts/send-ses-test.ts), som måste kunna
+ * skicka via SES medan `SES_SHARE` är 0. Allt annat går via `sendMail`.
+ */
+export async function sendViaSes(input: MailInput): Promise<MailResult> {
+  const cfg = sesConfig();
+  if (!cfg) throw new MailError("SES-nycklarna saknas.", { permanent: false });
+
+  const utf8 = (Data: string) => ({ Data, Charset: "UTF-8" });
+  let res: Response;
+  try {
+    res = await sesFetch(
+      {
+        method: "POST",
+        segments: ["v2", "email", "outbound-emails"],
+        body: JSON.stringify({
+          FromEmailAddress: FROM,
+          ReplyToAddresses: [input.replyTo || REPLY_TO],
+          Destination: { ToAddresses: [input.to] },
+          Content: {
+            Simple: {
+              Subject: utf8(input.subject),
+              Body: { Html: utf8(input.html), Text: utf8(input.text) },
+              // Samma två headrar som de andra vägarna — se kommentaren i MailInput.
+              ...(input.unsubscribeUrl
+                ? {
+                    Headers: [
+                      { Name: "List-Unsubscribe", Value: `<${input.unsubscribeUrl}>` },
+                      { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" },
+                    ],
+                  }
+                : {}),
+            },
+          },
+        }),
+      },
+      cfg
+    );
+  } catch (err) {
+    throw new MailError(`SES onåbar: ${String(err)}`, { permanent: false });
+  }
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    // ⛔ INTE samma dom som de andra: hos SES är de flesta 4xx KONTOTS fel (sandlåda, pausat
+    // utskick, fel nyckel, overifierad domän), inte mottagarens. Bara en trasig begäran är
+    // permanent. Döda adresser stoppas av spärrlistan, aldrig av svarskoden.
+    const type = res.headers.get("x-amzn-errortype") ?? "";
+    throw new MailError(`SES ${res.status} ${type}: ${body}`, {
+      permanent: res.status === 400 && type.startsWith("BadRequestException"),
+      status: res.status,
+    });
+  }
+
+  // Ett trasigt svar får ALDRIG fälla ett utskick som redan kvitterats med 2xx.
+  try {
+    const body = (await res.json()) as { MessageId?: unknown };
+    return { id: typeof body.MessageId === "string" ? body.MessageId : undefined, provider: "ses" };
+  } catch {
+    return { provider: "ses" };
+  }
+}
+
 export async function sendMail(input: MailInput): Promise<MailResult> {
   if (isConsoleMode()) {
     console.log(
@@ -293,5 +369,6 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
       permanent: false,
     });
   }
+  if (provider === "ses") return sendViaSes(input);
   return provider === "brevo" ? sendViaBrevo(input) : sendViaResend(input);
 }

@@ -36,6 +36,8 @@ export async function GET() {
         emailVerifiedAt: true,
         onboardingCompleted: true,
         notificationSettings: true,
+        emailSuppressedAt: true,
+        emailSuppressedReason: true,
         preferences: true,
         reputationScore: true,
         isPublicCollection: true,

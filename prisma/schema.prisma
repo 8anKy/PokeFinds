@@ -282,6 +282,12 @@ model User {
   // src/jobs/weekly-digest.ts: stämplas EFTER lyckat utskick, så ett tillfälligt
   // mejlfel inte tystar användaren för veckan.
   weeklyDigestSentAt      DateTime?
+  // Adressen har studsat hårt (BOUNCE) eller anmält oss som skräppost (COMPLAINT) hos
+  // Amazon SES ⇒ inga larm- eller nyhetsmejl. Speglar Amazons spärrlista och skrivs BARA av
+  // src/jobs/ses-suppression-sync.ts, som också nollar den när adressen lämnat listan.
+  // Kontomejl (lösenord, koder) påverkas inte — de kräver att användaren själv bett om dem.
+  emailSuppressedAt       DateTime?
+  emailSuppressedReason   String?
   // "Senast online" i adminpanelen. Skrivs BARA i jwt-callbacken, och bara när
   // den redan hämtat användarraden ur DB:n (var 30:e min per aktiv session) OCH
   // värdet är äldre än LAST_SEEN_THROTTLE_MS. Det ger noll extra Neon-väckningar

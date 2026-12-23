@@ -61,6 +61,7 @@ async function main() {
     `select id, email, name from "User"
      where coalesce((("notificationSettings")->>'email')::boolean, true) = true
        and coalesce((("notificationSettings")->>'news')::boolean, true) = true
+       and "emailSuppressedAt" is null
      order by email`
   );
   console.log(`Mottagare med e-post + nyheter PÅ: ${recipients.length}`);

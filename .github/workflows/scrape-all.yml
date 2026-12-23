@@ -37,6 +37,10 @@ jobs:
       DB_POOL: "10" # större Prisma-pool → mapPool-samtidighet utan pool_timeout
       # Ingen AI-nyckel: auto-importens LLM-domare är av sedan 2026-09-30 (STORE_MATCH_AI, runner.ts).
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }} # utan denna mailas inga alerts (mailer går i console-mode)
+      # Amazon SES tar larmen för SES_SHARE % av mottagarna (0/tomt = av) — src/lib/ses.ts.
+      SES_ACCESS_KEY_ID: ${{ secrets.SES_ACCESS_KEY_ID }}
+      SES_SECRET_ACCESS_KEY: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+      SES_SHARE: ${{ vars.SES_SHARE }}
       # ⛔ RESTOCK-LARMEN ÄR PAUSADE (ägarbeslut 2026-08-23). Att stänga av restock-watch.yml
       # räckte INTE: den fulla insamlingen nedan diffar också lagerstatus och anropar samma
       # checkRestockAlerts — larmen fortsatte alltså gå ut en gång per natt (8 mejl 2026-08-25)
@@ -222,6 +226,14 @@ jobs:
         name: Dela ut utmärkelser
         continue-on-error: true
         run: npx tsx scripts/achievement-sweep-run.ts
+
+      # SES SPÄRRLISTA: konton vars adress studsat hårt eller anmält oss som skräppost får inga
+      # fler larmmejl. Ligger som STEG här av samma skäl som stegen ovan (Neon är redan vaken).
+      # Utan SES-nycklar gör det ingenting. Se src/jobs/ses-suppression-sync.ts.
+      - if: steps.guard.outputs.ready == 'true'
+        name: Synka Amazons spärrlista för mejl
+        continue-on-error: true
+        run: npx tsx scripts/ses-suppression-sync-run.ts
 
       # Gallra väntrummet för påbörjade registreringar. Raden raderas annars BARA
       # när registreringen lyckas, så varje avbruten, utgången eller studsad
