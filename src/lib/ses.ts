@@ -16,7 +16,13 @@
  * motiverar inte ett SDK i en process där minnet är det vi betalar för. Vaktad av testvektorer
  * uträknade med AWS egen signerare (tests/unit/ses.test.ts).
  */
-import { createHash, createHmac } from "node:crypto";
+// ⛔ Ingen statisk crypto-import (varken "crypto" eller "node:crypto"): filen nås från
+// instrumentation.ts (scheduler → notifications → mailer), som Next även bygger för edge — där
+// fäller importen hela `next build` (2026-12-23). Samma lösning som fcm.ts.
+declare const __non_webpack_require__: typeof require;
+const nodeRequire =
+  typeof __non_webpack_require__ !== "undefined" ? __non_webpack_require__ : require;
+const nodeCrypto = () => nodeRequire("crypto") as typeof import("crypto");
 
 export interface SesConfig {
   region: string;
@@ -42,12 +48,12 @@ export function sesShare(): number {
 export function inSesShare(email: string, share: number = sesShare()): boolean {
   if (share <= 0) return false;
   if (share >= 100) return true;
-  const bucket = createHash("sha256").update(email.trim().toLowerCase()).digest().readUInt32BE(0) % 100;
+  const bucket = nodeCrypto().createHash("sha256").update(email.trim().toLowerCase()).digest().readUInt32BE(0) % 100;
   return bucket < share;
 }
 
-const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
-const hmac = (key: string | Buffer, s: string) => createHmac("sha256", key).update(s, "utf8").digest();
+const sha256 = (s: string) => nodeCrypto().createHash("sha256").update(s, "utf8").digest("hex");
+const hmac = (key: string | Buffer, s: string) => nodeCrypto().createHmac("sha256", key).update(s, "utf8").digest();
 /** RFC 3986 — encodeURIComponent lämnar fem tecken som AWS vill ha kodade. */
 const enc = (s: string) =>
   encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
@@ -96,7 +102,7 @@ export function signSesRequest(
     (k, part) => hmac(k, part),
     "AWS4" + cfg.secretAccessKey
   );
-  const signature = createHmac("sha256", key).update(toSign, "utf8").digest("hex");
+  const signature = nodeCrypto().createHmac("sha256", key).update(toSign, "utf8").digest("hex");
 
   const headers: Record<string, string> = {
     "x-amz-date": amzDate,
