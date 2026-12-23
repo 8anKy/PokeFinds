@@ -1,6 +1,7 @@
 name: Provmejl via Amazon SES (manuellt)
 
-# Ett mejl till hej@scoutr.se via SES. Påverkar inga andra utskick (SES_SHARE läses inte).
+# Provar Amazon SES från de två platser som skickar larm: Actions och Railway. Mejlar bara
+# hej@scoutr.se och Amazons simulator; inga riktiga utskick påverkas (src/lib/ses-check.ts).
 on:
   workflow_dispatch:
 
@@ -23,3 +24,11 @@ jobs:
           cache: npm
       - run: npm ci --legacy-peer-deps
       - run: npx tsx scripts/send-ses-test.ts
+      - name: Samma prov från Railway (dess egen kopia av nyckeln)
+        if: always()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 60 -X POST -H "x-cron-secret: ${CRON_SECRET}" https://scoutr.se/api/cron/ses-check)
+          echo "ses-check → HTTP $code $(cat out.json)"
+          test "$code" = "200"
