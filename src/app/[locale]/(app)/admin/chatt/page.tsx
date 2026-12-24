@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { ReportStatus } from "@prisma/client";
+import { auth, hasRole } from "@/lib/auth";
 import { listChatReports } from "@/services/chat";
+import { AdminRequired } from "../admin-required";
 import { ChatReportsClient, type AdminReportStatus } from "./chat-reports-client";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +20,19 @@ function parseStatus(value: string | undefined): AdminReportStatus {
  * Moderatorvyn över anmälda samtal. ⛔ Enda vägen för en moderator in i ett
  * privat samtal: bara ANMÄLDA konversationer listas, och bara de senaste 30
  * meddelandena — villkoren säger det, och sidan får aldrig bli en sökyta.
- * Rollgrinden sitter på admin-layouten (MODERATOR+).
+ * Rollgrinden (MODERATOR+) står på sidan OCH på admin-layouten.
  */
 export default async function AdminChatReportsPage({
   searchParams,
 }: {
   searchParams: { status?: string };
 }) {
+  // ⛔ FÖRST AV ALLT, före varje läsning (2026-12-24): layouten och middleware räcker inte som grind.
+  // Middleware hoppar varje väg med punkt (`/x.y/admin`), och Next renderar sidan parallellt med
+  // layoutens redirect — datan låg alltså i svaret till vem som helst.
+  const session = await auth();
+  if (!session?.user || !hasRole(session.user.role, "MODERATOR")) return <AdminRequired />;
+
   const status: ReportStatus = parseStatus(searchParams.status);
   const [t, reports] = await Promise.all([getTranslations("Chat"), listChatReports(status)]);
 

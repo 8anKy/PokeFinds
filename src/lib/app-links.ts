@@ -25,5 +25,7 @@ export function appLinkPath(url: string | null | undefined): string | null {
   }
   if (u.protocol !== "https:" || !APP_HOSTS.has(u.hostname)) return null;
   if (u.pathname === "/api" || u.pathname.startsWith("/api/")) return null;
+  // "https://scoutr.se//annan.sida": vägen "//annan.sida" läses av webbläsaren som en NY VÄRD.
+  if (u.pathname.startsWith("//")) return null;
   return `${u.pathname}${u.search}${u.hash}`;
 }

@@ -1,4 +1,6 @@
+import { auth, hasRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AdminRequired } from "../admin-required";
 import { ReportStatus } from "@prisma/client";
 import { ReportsClient, type ReportRow } from "./reports-client";
 import { ModerationLog } from "./moderation-log";
@@ -17,6 +19,12 @@ function parseStatus(value: string | undefined): ReportStatus {
 }
 
 export default async function AdminReportsPage({ searchParams }: PageProps) {
+  // ⛔ FÖRST AV ALLT, före varje läsning (2026-12-24): layouten och middleware räcker inte som grind.
+  // Middleware hoppar varje väg med punkt (`/x.y/admin`), och Next renderar sidan parallellt med
+  // layoutens redirect — datan låg alltså i svaret till vem som helst.
+  const session = await auth();
+  if (!session?.user || !hasRole(session.user.role, "MODERATOR")) return <AdminRequired />;
+
   const status = parseStatus(searchParams.status);
 
   const reports = await prisma.report.findMany({

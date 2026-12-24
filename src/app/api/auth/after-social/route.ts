@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
+import { safeNext } from "@/lib/safe-next";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * registreringen gör; alla andra till `next`.
  *
  * `next` är ÖPPEN INDATA: bara en relativ sökväg på samma origin accepteras
- * ("/…" men inte "//evil" eller "https://…"), annars katalogen.
+ * (`safeNext`), annars katalogen.
  *
  * ⛔ ALDRIG `new URL(target, req.url)` här: i en route handler bakom Railways
  * proxy är `req.url` containerns INTERNA adress (localhost:8080), inte
@@ -26,8 +27,7 @@ export async function GET(req: NextRequest) {
   if (!session?.user) {
     return NextResponse.redirect(new URL("/logga-in?error=OAuthCallback", BASE_URL));
   }
-  const raw = req.nextUrl.searchParams.get("next") ?? "";
-  const next = /^\/(?!\/)/.test(raw) ? raw : "/produkter";
+  const next = safeNext(req.nextUrl.searchParams.get("next"));
   const target = session.user.onboardingCompleted ? next : "/onboarding";
   return NextResponse.redirect(new URL(target, BASE_URL));
 }

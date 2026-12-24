@@ -1,4 +1,6 @@
+import { auth, hasRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AdminRequired } from "./admin-required";
 import { isRedisAvailable } from "@/lib/queue";
 import { formatRelative, formatDateTime, formatPrice } from "@/lib/format";
 import { PayingCustomersTable, type PayingCustomerRow } from "@/components/features/admin/paying-customers-table";
@@ -117,6 +119,12 @@ function SourceState({ source, envHint }: { source: CostSource<unknown>; envHint
 }
 
 export default async function AdminOverviewPage() {
+  // ⛔ FÖRST AV ALLT, före varje läsning (2026-12-24): layouten och middleware räcker inte som grind.
+  // Middleware hoppar varje väg med punkt (`/x.y/admin`), och Next renderar sidan parallellt med
+  // layoutens redirect — datan låg alltså i svaret till vem som helst.
+  const session = await auth();
+  if (!session?.user || !hasRole(session.user.role, "ADMIN")) return <AdminRequired />;
+
   const [overview, costs, observationCount, productsWithoutOffers, latestObservation, latestJob, catalog] =
     await Promise.all([
       getAdminOverview(),

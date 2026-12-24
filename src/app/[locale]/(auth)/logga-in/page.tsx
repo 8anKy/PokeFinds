@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useSearchParams } from "next/navigation";
 import { loginHintKey } from "@/lib/login-hint";
+import { safeNext } from "@/lib/safe-next";
 import { useRouter } from "@/i18n/navigation";
 import { signIn } from "next-auth/react";
 import { setAuthHint } from "@/lib/auth-hint";
@@ -22,7 +23,7 @@ function LoginForm() {
   const t = useTranslations("Auth");
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/produkter";
+  const callbackUrl = safeNext(searchParams.get("callbackUrl"));
   const hintKey = loginHintKey(callbackUrl);
   const loginHint = hintKey ? t(`login.${hintKey}`) : null;
   // NextAuth landar här med ?error=… när ett Google-/Apple-flöde inte gick att

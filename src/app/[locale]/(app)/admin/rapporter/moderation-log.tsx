@@ -1,3 +1,4 @@
+import { auth, hasRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime } from "@/lib/format";
@@ -13,6 +14,9 @@ import { Badge } from "@/components/ui/badge";
 const WINDOW_DAYS = 30;
 
 export async function ModerationLog() {
+  const session = await auth();
+  if (!session?.user || !hasRole(session.user.role, "MODERATOR")) return null;
+
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000);
   const [byUser, latest] = await Promise.all([
     prisma.moderationEvent.groupBy({

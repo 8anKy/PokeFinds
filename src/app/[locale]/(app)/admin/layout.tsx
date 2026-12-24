@@ -11,7 +11,8 @@ import { SubpageHeader } from "@/components/layout/subpage-header";
  * appens fönsternamn. Samma rotorsak som (auth)-grinden, fast utan SEO-effekten
  * (sidorna är bakom `auth()` och kan aldrig crawlas).
  *
- * Grinden sitter på LAYOUTEN, inte per sida: ett ställe täcker alla adminvyer och
+ * TITELN sitter på LAYOUTEN, inte per sida (⛔ rollkollen måste däremot stå FÖRST i varje page.tsx —
+ * layoutens redirect stoppar inte sidans rendering; vaktat av admin-page-gate.test.ts): ett ställe täcker alla adminvyer och
  * en ny vy ärver titeln automatiskt i stället för att någon ska minnas den. En sida
  * som vill vara mer specifik skriver över den själv — `anvandare/[id]` gör redan
  * det ("Användare · Admin"). Rot-layoutens `template: "%s | Scoutr"` gör detta till
