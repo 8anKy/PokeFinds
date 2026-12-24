@@ -13,7 +13,10 @@ import { authError } from "@/lib/auth-errors";
 
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ email: z.string().trim().email("Ogiltig e-postadress.") });
+const schema = z.object({
+  // 254 = längsta giltiga adress. Den blir en nyckel i hastighetsspärrens minne.
+  email: z.string().trim().email("Ogiltig e-postadress.").max(254, "Ogiltig e-postadress."),
+});
 
 const SUCCESS_MESSAGE = "Om kontot finns skickar vi en återställningslänk.";
 

@@ -5,6 +5,7 @@ import { ServiceError } from "@/lib/errors";
 import { legalEntity } from "@/lib/legal-entity";
 import { rateLimit } from "@/lib/rate-limit";
 import { automaticTaxEnabled, getStripe } from "@/lib/stripe";
+import { hadStripeTrial } from "@/lib/stripe-trial";
 import { checkoutPromotionCodeFor } from "@/services/creator-codes";
 import { z } from "zod";
 import { PRO_COMMIT_MONTHS, PRO_TRIAL_DAYS } from "@/lib/pro-plans";
@@ -119,9 +120,14 @@ export async function POST(req: Request) {
 
     // PROVPERIODEN: bara 12-månadersplanen, och bara för den som aldrig betalat för
     // eller provat Pro — på någon plattform (proSince/trialEndsAt skrivs av båda
-    // webhookarna) eller via en tidigare webbprenumeration.
+    // webhookarna) eller via en tidigare webbprenumeration. Sist frågas Stripe om
+    // mejladressen, för ett raderat konto har inga egna fält kvar (en per person, villkoren).
     const trialEligible =
-      plan === "year" && !user.proSince && !user.trialEndsAt && !user.stripeSubscriptionId;
+      plan === "year" &&
+      !user.proSince &&
+      !user.trialEndsAt &&
+      !user.stripeSubscriptionId &&
+      !(await hadStripeTrial(stripe, user.email));
 
     const buildSession = (discountId: string | null) =>
       stripe.checkout.sessions.create({

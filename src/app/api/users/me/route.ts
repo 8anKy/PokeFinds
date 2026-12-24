@@ -4,7 +4,9 @@ import { prisma } from "@/lib/db";
 import { deleteStoreReportFromDiscord } from "@/lib/discord-store-report";
 import { deleteMarketPostsFromDiscord } from "@/lib/discord-market";
 import { apiError, jsonOk } from "@/lib/api";
-import { requireUser, AuthError } from "@/lib/auth";
+import { readJsonCapped } from "@/lib/body-limit";
+import { requireUser, hasRole, AuthError } from "@/lib/auth";
+import { cleanDisplayName, isReservedDisplayName } from "@/lib/display-name";
 import { isPro, proSource } from "@/lib/plan";
 import { revokeDiscordRoles } from "@/services/discord-sync";
 import { getStripe, stripeEnabled } from "@/lib/stripe";
@@ -85,9 +87,21 @@ const notificationSettingsSchema = z.object({
 });
 
 const patchSchema = z.object({
-  name: z.string().trim().min(4, "Namnet måste vara 4–12 tecken.").max(12, "Namnet måste vara 4–12 tecken.").optional(),
+  name: z
+    .string()
+    .transform(cleanDisplayName)
+    .pipe(z.string().min(4, "Namnet måste vara 4–12 tecken.").max(12, "Namnet måste vara 4–12 tecken."))
+    .optional(),
   notificationSettings: notificationSettingsSchema.optional(),
-  preferences: z.record(z.unknown()).optional(),
+  // ⛔ Bara de nycklar koden läser, aldrig ett fritt objekt: kolumnen läses vid varje visning
+  // av den offentliga profilen, så en stor klump där hade fällt processen från en enda länk.
+  // Okända nycklar sållas bort tyst — inte `.strict()`, en gammal cachad sida får inte ett fel.
+  preferences: z
+    .object({
+      allowPurchaseRequests: z.boolean().optional(),
+      favoriteSets: z.array(z.string().max(64)).max(50).optional(),
+    })
+    .optional(),
   // "Hjälp till att förbättra skannern" (lib/scan-photo-consent.ts) — servern sätter
   // tidsstämpeln; av ⇒ sparade skanningsbilder raderas.
   scanPhotoConsent: z.boolean().optional(),
@@ -116,11 +130,12 @@ export async function GET() {
 export async function PATCH(req: Request) {
   try {
     const sessionUser = await requireUser();
-    const input = patchSchema.parse(await req.json());
+    const input = patchSchema.parse(await readJsonCapped(req, 16 * 1024));
 
     const current = await prisma.user.findUnique({
       where: { id: sessionUser.id },
       select: {
+        name: true,
         notificationSettings: true,
         preferences: true,
         planTier: true,
@@ -144,10 +159,18 @@ export async function PATCH(req: Request) {
 
     const data: Prisma.UserUpdateInput = {};
     if (input.name !== undefined) {
-      const nameTaken = await prisma.user.findFirst({
-        where: { name: { equals: input.name, mode: "insensitive" }, id: { not: sessionUser.id } },
-        select: { id: true },
-      });
+      // Ett namn som ser ut som Scoutr självt räknas som upptaget (lib/display-name.ts).
+      // Undantag: teamet självt, och ett gammalt namn som sparas om oförändrat.
+      const reserved =
+        isReservedDisplayName(input.name) &&
+        input.name !== current.name &&
+        !hasRole(current.role, "MODERATOR");
+      const nameTaken =
+        reserved ||
+        (await prisma.user.findFirst({
+          where: { name: { equals: input.name, mode: "insensitive" }, id: { not: sessionUser.id } },
+          select: { id: true },
+        }));
       if (nameTaken) throw new AuthError(409, "Användarnamnet är upptaget. Välj ett annat.");
       data.name = input.name;
     }
@@ -171,9 +194,8 @@ export async function PATCH(req: Request) {
     }
     if (input.preferences !== undefined || input.scanPhotoConsent !== undefined) {
       const existing = (current.preferences ?? {}) as Record<string, unknown>;
-      // ⛔ Samtycket sätts BARA av `scanPhotoConsent` nedan, aldrig ur det fria objektet.
-      const { [SCAN_PHOTO_CONSENT_KEY]: _ignored, ...free } = input.preferences ?? {};
-      const next: Record<string, unknown> = { ...existing, ...free };
+      // ⛔ Samtycket sätts BARA av `scanPhotoConsent` nedan — schemat släpper inte in nyckeln.
+      const next: Record<string, unknown> = { ...existing, ...input.preferences };
       if (input.scanPhotoConsent === true && !next[SCAN_PHOTO_CONSENT_KEY]) {
         next[SCAN_PHOTO_CONSENT_KEY] = new Date().toISOString();
       }
@@ -270,6 +292,16 @@ export async function DELETE() {
     const discordListings = await prisma.communityPost.findMany({
       where: { userId: sessionUser.id, discordMessageId: { not: null } },
       select: { discordMessageId: true },
+    });
+
+    // AuditLog överlever kontot (userId → SetNull), men Discord-raderna bär Discord-id:t
+    // och det gamla konto-id:t. ⛔ Bara de två: `user.plan.*` är betalningshistoriken.
+    await prisma.auditLog.deleteMany({
+      where: {
+        entityType: "User",
+        entityId: sessionUser.id,
+        action: { in: ["user.discord.linked", "user.discord.unlinked"] },
+      },
     });
 
     // Övriga relationer hanteras via onDelete: Cascade i schemat.

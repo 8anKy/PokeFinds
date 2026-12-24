@@ -10,6 +10,7 @@
  *   FCM_SERVICE_ACCOUNT — tjänstekontots JSON-nyckel från Firebase (rå JSON eller base64)
  */
 import type { PushPayload } from "@/lib/apns";
+import { mapPool } from "@/lib/concurrency";
 
 // ⛔ Ingen statisk `node:crypto`-import: filen nås från instrumentation.ts (scheduler →
 // notifications → push) och webpack bygger den bundeln även för edge, där Node-moduler
@@ -120,23 +121,22 @@ export async function sendFcm(tokens: string[], payload: PushPayload): Promise<{
   const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
   const invalidTokens: string[] = [];
   const otherFailures: string[] = [];
-  await Promise.all(
-    tokens.map(async (token) => {
-      try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
-          body: JSON.stringify(fcmMessage(token, payload)),
-        });
-        if (res.ok) return;
-        const body = await res.text();
-        if (isDeadToken(res.status, body)) invalidTokens.push(token);
-        else otherFailures.push(`${res.status}`);
-      } catch (e) {
-        otherFailures.push(e instanceof Error ? e.message : "nätverksfel");
-      }
-    })
-  );
+  // 20 i taget: ett anrop per token utan tak hade öppnat lika många anslutningar som det finns telefoner.
+  await mapPool(tokens, 20, async (token) => {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+        body: JSON.stringify(fcmMessage(token, payload)),
+      });
+      if (res.ok) return;
+      const body = await res.text();
+      if (isDeadToken(res.status, body)) invalidTokens.push(token);
+      else otherFailures.push(`${res.status}`);
+    } catch (e) {
+      otherFailures.push(e instanceof Error ? e.message : "nätverksfel");
+    }
+  });
   // Samma regel som apns.ts: ett fel som inte är en död token är nästan alltid
   // konfiguration (fel projekt, återkallad nyckel) och drabbar alla — logga det.
   if (otherFailures.length > 0) {

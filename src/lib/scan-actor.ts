@@ -1,6 +1,8 @@
 import { AuthError, auth, requireEntitledUser } from "@/lib/auth";
 import { clientIp } from "@/lib/client-ip";
+import { ServiceError } from "@/lib/errors";
 import { readDeviceId } from "@/lib/guest-device";
+import { overIpLimit } from "@/lib/public-limit";
 
 /**
  * VEM skannar? Inloggad användare (med ev. känd enhet) eller en GÄST-enhet.
@@ -47,4 +49,18 @@ export async function resolveScanActorKey(req: Request): Promise<string> {
 /** Nyckel för rate-limit: per konto eller per enhet. */
 export function actorKey(actor: ScanActor): string {
   return actor.kind === "user" ? `u:${actor.user.id}` : `d:${actor.deviceId}`;
+}
+
+/**
+ * IP-tak för GÄSTER, utöver taket per enhet. Enhets-id:t är klientens egen uppgift: ett nytt påhittat id
+ * per anrop gav en ny räknare varje gång, och taket per enhet betydde ingenting. Inloggade (`u:`) räknas
+ * per konto och berörs inte.
+ * ⛔ Håll talen höga: många telefoner delar adress, och skannern läser ett 429 från /identify som "kvoten
+ * slut" och öppnar betalväggen.
+ */
+export async function guestIpLimit(req: Request, key: string, name: string, perMinute: number): Promise<void> {
+  if (!key.startsWith("d:")) return;
+  if (await overIpLimit(req, name, perMinute)) {
+    throw new ServiceError(429, "För många skanningar på kort tid. Vänta en stund.");
+  }
 }

@@ -26,6 +26,7 @@ import { formatMarketValue, marketDelta } from "@/lib/market-compare";
 import { reportIsFresh, type StoreObservation } from "@/lib/community-stores";
 import { voteLabelSv, type VoteTally } from "@/lib/store-report-votes";
 import { DISCORD_APP_FIELD } from "@/lib/discord-app-field";
+import { textWithoutLinks } from "@/lib/discord-text";
 
 const DEFAULT_CHANNEL_ID = "1551982852378337422";
 const SEEN_COLOR = 0x22c55e;
@@ -100,11 +101,6 @@ function absolute(url: string | null | undefined): string | null {
   return /^https:\/\//.test(url) ? url : null;
 }
 
-/** Discords markdown-länkar bryts av hakparenteser i texten — byt dem mot vanliga. */
-function linkText(s: string): string {
-  return s.replace(/[[\]]/g, (c) => (c === "[" ? "(" : ")"));
-}
-
 export function directionsUrl(store: StoreReportPost["store"]): string {
   const destination =
     store.latitude != null && store.longitude != null
@@ -141,7 +137,7 @@ export function buildStoreReportEmbed(post: StoreReportPost) {
     name: "Rapporterad av",
     value: clamp(
       // ⛔ Platssignalen är ungefärlig, aldrig ett verifierat besök (community-v2.md).
-      `${linkText(post.authorName)}${post.nearbyAtSubmit ? " · 📍 platsuppgift nära butiken" : ""}`,
+      `${textWithoutLinks(post.authorName)}${post.nearbyAtSubmit ? " · 📍 platsuppgift nära butiken" : ""}`,
       MAX_FIELD_VALUE
     ),
     inline: true,
@@ -170,7 +166,8 @@ export function buildStoreReportEmbed(post: StoreReportPost) {
   fields.push({ name: "På Scoutr", value: links.join(" · "), inline: false });
   fields.push({ ...DISCORD_APP_FIELD });
 
-  const comment = post.comment?.replace(/\s+/g, " ").trim();
+  // ⛔ Medlemmens fria text — utan länkar, annars sprider larmkanalen nätfiske.
+  const comment = post.comment ? textWithoutLinks(post.comment.replace(/\s+/g, " ").trim()) : undefined;
   const lead = seen
     ? `En medlem såg den på hyllan i ${post.store.name}.`
     : `En medlem rapporterar att den var slut i ${post.store.name}.`;

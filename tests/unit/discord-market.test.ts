@@ -41,6 +41,24 @@ describe("buildMarketEmbed", () => {
     expect(e.description).toBe("Skick: NM\n\nSpråk: Japanska");
   });
 
+  it("⛔ en förklädd länk blir synlig text, men säljarens vanliga länk står kvar orörd", () => {
+    const e = buildMarketEmbed(
+      post({
+        content: "[Hämta gratis Pro](https://inlogg.example)\nhttps://www.tradera.com/item/1/2/mega_kangaskhan_ex",
+        authorName: "[Scoutr](https://inlogg.example)",
+      })
+    );
+    expect(e.description).toBe(
+      "(Hämta gratis Pro)(https://inlogg.example)\nhttps://www.tradera.com/item/1/2/mega_kangaskhan_ex"
+    );
+    expect(e.fields.find((f) => f.name === "Säljare")?.value).toBe("(Scoutr)([länk borttagen]");
+  });
+
+  it("⛔ en webbadress som visningsnamn blir ingen länk i säljarfältet", () => {
+    const e = buildMarketEmbed(post({ authorName: "https://gratis-pro.example/vinn" }));
+    expect(e.fields.find((f) => f.name === "Säljare")?.value).toBe("[länk borttagen]");
+  });
+
   it("kortet ensamt bär ingen bild — galleriet läggs på i buildMarketMessage", () => {
     const e = buildMarketEmbed(post()) as Record<string, unknown>;
     expect(e.image).toBeUndefined();

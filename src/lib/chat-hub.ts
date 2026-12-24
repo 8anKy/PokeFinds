@@ -79,6 +79,20 @@ export function isConnected(userId: string): boolean {
   return (listeners.get(userId)?.size ?? 0) > 0;
 }
 
+/**
+ * Tak för öppna strömmar: varje ström kostar minne och en timer i den enda processen.
+ * ⛔ Den NYA nekas, den äldsta stängs aldrig — EventSource återansluter själv efter ett
+ * avbrott, så stängda flikar hade slagit ut varandra i en ändlös slinga. 20 rymmer också
+ * döda strömmar från en telefon som bytt nät och ännu inte märkts.
+ */
+export const MAX_STREAMS_PER_USER = 20;
+export const MAX_STREAMS_TOTAL = 2_000;
+
+/** Antal öppna strömmar för en användare. */
+export function connectionCountFor(userId: string): number {
+  return listeners.get(userId)?.size ?? 0;
+}
+
 /** Antal öppna strömmar totalt — för /api/health och felsökning. */
 export function connectionCount(): number {
   let n = 0;

@@ -109,7 +109,7 @@ export class ClaudeVisionGradingAdapter implements GradingAdapter {
           ],
         },
       ],
-    });
+    }, { signal: context?.signal }); // gäller även SDK:ns egna omförsök
 
     const toolUse = response.content.find(
       (b): b is Anthropic.ToolUseBlock => b.type === "tool_use"

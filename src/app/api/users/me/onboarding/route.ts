@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { apiError, jsonOk } from "@/lib/api";
+import { readJsonCapped } from "@/lib/body-limit";
 import { requireUser, AuthError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export const dynamic = "force-dynamic";
  * och städar inte) — `favoriteSetIds()` bryr sig bara om `favoriteSets`.
  */
 const schema = z.object({
-  favoriteSets: z.array(z.string()).max(50).default([]),
+  // Taket per id: raden läses vid varje visning av den offentliga profilen.
+  favoriteSets: z.array(z.string().max(64)).max(50).default([]),
   notificationSettings: z
     .object({
       email: z.boolean().optional(),
@@ -30,7 +32,7 @@ const schema = z.object({
 export async function POST(req: Request) {
   try {
     const sessionUser = await requireUser();
-    const input = schema.parse(await req.json());
+    const input = schema.parse(await readJsonCapped(req, 16 * 1024));
 
     const current = await prisma.user.findUnique({
       where: { id: sessionUser.id },

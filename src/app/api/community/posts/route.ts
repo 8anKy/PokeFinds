@@ -6,6 +6,7 @@ import { recordActivity, withStreak } from "@/services/streak";
 import { effectivePlanTier } from "@/lib/plan";
 import { auth, requireEntitledUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { publicLimit } from "@/lib/public-limit";
 import { rateLimit } from "@/lib/rate-limit";
 import { ServiceError } from "@/lib/errors";
 import { assertCommunityV2 } from "@/lib/community-v2-server";
@@ -88,6 +89,8 @@ const createSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    const limited = await publicLimit(req, "community-feed", 300);
+    if (limited) return limited;
     const session = await auth();
     await assertCommunityV2(session?.user?.role ?? null);
     const params = feedSchema.parse(Object.fromEntries(req.nextUrl.searchParams.entries()));

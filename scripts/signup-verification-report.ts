@@ -28,6 +28,7 @@
  */
 import "./load-env";
 import { prisma } from "../src/lib/db";
+import { maskError, publicDomains } from "../src/lib/log-mask";
 import { classifySignupRows, GRACE_HOURS } from "../src/lib/signup-verification-audit";
 
 async function main() {
@@ -41,7 +42,8 @@ async function main() {
   });
 
   const emails = await prisma.user.findMany({ select: { email: true } });
-  const report = classifySignupRows(rows, new Set(emails.map((u) => u.email)), now);
+  const userEmails = new Set(emails.map((u) => u.email));
+  const report = classifySignupRows(rows, userEmails, now);
 
   console.log(`\nPåbörjade registreringar i väntrummet: ${report.total}`);
   console.log(`  Aktiva just nu (koden gäller):        ${report.active}`);
@@ -59,7 +61,9 @@ async function main() {
   if (report.oldest) {
     console.log(`Äldsta raden: ${report.oldest.toISOString().slice(0, 10)}`);
   }
-  console.log(`Domäner med flest avhopp: ${report.topDomains.join(", ") || "—"}\n`);
+  // ⛔ Aldrig `report.topDomains` här: nattens logg är publik, och en egen domän är ofta ett namn.
+  const domains = publicDomains(report.purgeable.filter((email) => !userEmails.has(email)));
+  console.log(`Domäner med flest avhopp: ${domains.join(", ") || "—"}\n`);
 
   if (!apply) {
     console.log(`TORRKÖRNING. Kör med --apply för att radera de ${report.purgeable.length} städbara raderna.`);
@@ -79,7 +83,7 @@ async function main() {
 
 main()
   .catch((e) => {
-    console.error(e);
+    console.error(maskError(e));
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
  */
 const DIR = resolve(__dirname, "../../.github/workflows");
 
-const read = (file: string) => readFileSync(resolve(DIR, `${file}.yml`), "utf8");
+const read = (file: string) => readFileSync(resolve(DIR, `${file}.yml`), "utf8").replace(/\r\n/g, "\n");
 
 /** `name: Foo (dagligen)` → "Foo (dagligen)". Första name: på radbörjan är jobbets. */
 function workflowName(file: string): string {
@@ -46,6 +46,48 @@ const CHAIN: [downstream: string, upstream: string][] = [
   ["tradera-sold-sync", "cardtrader-refresh"],
 ];
 
+/** Körningen som startade ett led, så som `github.event.workflow_run` beskriver den. */
+interface UpstreamRun {
+  event: string;
+  conclusion: string;
+}
+
+/** Jobbets `if:` (jobbnivå, inte stegnivå). */
+function jobCondition(file: string): string {
+  const m = read(file).match(/^jobs:\n {2}[\w-]+:\n(?: {4}#.*\n)* {4}if: (.+)$/m);
+  if (!m) throw new Error(`hittade inget if: på jobbet i ${file}.yml`);
+  return m[1];
+}
+
+/**
+ * Räknar ut villkoret i stället för att jämföra text: det är UTFALLET som inte får bli fel.
+ * GitHubs uttryck och JavaScript betyder samma sak så länge villkoret bara består av
+ * `github.*`, strängar i enkla citattecken, startsWith() och ! && || == !=. Det kontrolleras först.
+ */
+function jobRuns(file: string, eventName: string, upstream?: UpstreamRun): boolean {
+  const condition = jobCondition(file);
+  const rest = condition.replace(/'[^']*'|\bstartsWith\b|\bgithub(?:\.\w+)+/g, "");
+  expect(rest).toMatch(/^[\s()!&|=,]*$/);
+  const github = { event_name: eventName, event: { workflow_run: upstream } };
+  const startsWith = (s: string, prefix: string) => s.toLowerCase().startsWith(prefix.toLowerCase());
+  return Boolean(new Function("github", "startsWith", `return (${condition});`)(github, startsWith));
+}
+
+/**
+ * Spelar upp kedjan: varje led ser föregående leds händelse och utfall, och ett led som
+ * hoppas över avslutas som "skipped". Returnerar leden som faktiskt körde.
+ */
+function playChain(start: UpstreamRun, outcome: string, links = CHAIN): string[] {
+  const ran: string[] = [];
+  let upstream = start;
+  for (const [file] of links) {
+    const runs = jobRuns(file, "workflow_run", upstream);
+    if (runs) ran.push(file);
+    upstream = { event: "workflow_run", conclusion: runs ? outcome : "skipped" };
+  }
+  return ran;
+}
+
 describe("nattkedjan av GitHub-workflows", () => {
   it.each(CHAIN)("%s pekar på %s:s faktiska name:", (downstream, upstream) => {
     expect(upstreamName(downstream)).toBe(workflowName(upstream));
@@ -61,12 +103,58 @@ describe("nattkedjan av GitHub-workflows", () => {
     expect(read("scrape-all")).toMatch(/^\s*- cron: "0 2 \* \* \*"/m);
   });
 
-  // ⛔ Ingen `conclusion`-grind: jobben är oberoende och delar bara tidsfönster. Med
+  // ⛔ Ingen `conclusion`-grind på success: jobben är oberoende och delar bara tidsfönster. Med
   // en success-grind hade ett misslyckat Tradera-svep tyst dödat de två efterföljande
   // jobben — en synlig röd körning utbytt mot två osynligt uteblivna.
   it.each(CHAIN.map(([d]) => d))("%s körs oavsett hur uppströmsjobbet slutade", (file) => {
     expect(read(file)).toMatch(/types:\s*\[completed\]/);
-    expect(read(file)).not.toMatch(/workflow_run\.conclusion/);
+    // Enda tillåtna jämförelsen är != 'skipped' (en främmande körnings överhopp, se nedan).
+    expect(read(file).replace(/workflow_run\.conclusion != 'skipped'/g, "")).not.toMatch(/workflow_run\.conclusion/);
+  });
+
+  it.each(["success", "failure", "cancelled", "timed_out", "startup_failure"])(
+    "hela kedjan körs även när varje jobb slutar som %s",
+    (outcome) => {
+      const all = CHAIN.map(([d]) => d);
+      expect(playChain({ event: "schedule", conclusion: outcome }, outcome)).toEqual(all);
+      expect(playChain({ event: "workflow_dispatch", conclusion: outcome }, outcome)).toEqual(all);
+    }
+  );
+
+  // `workflows:` matchar bara på namnet, så en pull request från en fork kan bära ett eget
+  // workflow som heter likadant som vilket led som helst. Inget led får då köra, och överhoppet
+  // får inte se ut som en äkta start för nästa led.
+  it.each(["pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment"])(
+    "en främmande %s-körning med rätt namn startar inget led",
+    (event) => {
+      CHAIN.forEach((_, i) => {
+        for (const conclusion of ["success", "failure", "action_required"]) {
+          expect(playChain({ event, conclusion }, "success", CHAIN.slice(i))).toEqual([]);
+        }
+      });
+    }
+  );
+
+  it.each(CHAIN.map(([d]) => d))("%s: en manuell start passerar villkoret", (file) => {
+    expect(jobRuns(file, "workflow_dispatch")).toBe(true);
+  });
+
+  // Ett jobbvillkor på roten hade kunnat ge "skipped" en äkta natt, och då stannar kedjan tyst.
+  it("scrape-all har inget villkor på jobbnivå", () => {
+    expect(read("scrape-all")).not.toMatch(/^ {4}if:/m);
+  });
+
+  it("inget annat workflow lyssnar på workflow_run utan att stå i kedjan", () => {
+    const listeners = readdirSync(DIR)
+      .filter((f) => /^\s*workflow_run:/m.test(readFileSync(resolve(DIR, f), "utf8")))
+      .map((f) => f.replace(/\.ya?ml$/, ""));
+    expect(listeners.sort()).toEqual(CHAIN.map(([d]) => d).sort());
+  });
+
+  it("tradera-sold-sync behåller sitt manuella val av steg", () => {
+    const yml = read("tradera-sold-sync");
+    expect(yml).toMatch(/^ {6}steg:\n(?: {8}.*\n)*? {8}options: \[allt, graderade-begarda\]$/m);
+    expect(yml.match(/inputs\.steg != 'graderade-begarda'/g)?.length).toBe(3);
   });
 
   it.each(CHAIN.map(([d]) => d))("%s går fortfarande att köra manuellt", (file) => {

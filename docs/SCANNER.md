@@ -7,14 +7,14 @@ identifierat och lägga till det i sin samling.
 
 ```
 Klient (/skanna)
-  └─ POST /api/scanner/upload   (auth + rate limit 10/10 min, Zod, max ~4 MB)
-       └─ runScannerJob()        src/services/scanner/index.ts
-            ├─ ScannerJob skapas (RUNNING)
-            ├─ getOcrAdapter().extractCardInfo(dataUrl) → OcrResult
+  └─ POST /api/scanner/identify (konto, eller gäst i appen på enhets-id; tak per konto/enhet + per adress för gäster)
+       ├─ callEngine()            scanner-engine/ (SIFT + faiss, ingen AI) — motorläge
+       └─ identifyCard()          src/services/scanner/index.ts
+            ├─ motorns svar eller konstavtrycket; getOcrAdapter() BARA utanför motorläge
             ├─ matchCards(): kandidater via namn (contains, skiftlägesokänslig)
             │   + Dice-bigram-likhet (scoreSimilarity, src/scrapers/matching.ts)
-            │   + bonus för matchande setnummer → topp 5 kandidater
-            └─ Resultat + konfidens sparas (COMPLETED), fel → FAILED
+            │   + bonus för matchande setnummer
+            └─ recordScanUsage(): ScannerJob-raden (inloggade)
   └─ POST /api/scanner/confirm  → CollectionItem skapas (estimatedValue från
                                    senaste PriceSnapshot.avgPrice om sådan finns)
   └─ GET  /api/scanner/jobs     → senaste skanningar
@@ -182,7 +182,7 @@ en miss i varje sådan mätning. Samma skäl som bulk-felsökningens `v: 2`.
 ## Bildlagring
 
 MVP persisterar **inte** den uppladdade bilden — `ScannerJob.imageUrl` sätts
-till `"inline-upload"` och resultatet noterar `"uploaded-inline"`, eftersom
+till `"inline-upload"`, eftersom
 base64-data inte hör hemma i databasen.
 
 **Produktion:** ladda upp bilden till S3-kompatibel objektlagring (AWS S3,

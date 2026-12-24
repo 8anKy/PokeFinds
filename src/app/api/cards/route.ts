@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, jsonCached } from "@/lib/api";
+import { publicLimit } from "@/lib/public-limit";
 
 const querySchema = z.object({
   query: z.string().trim().max(200).optional(),
@@ -12,6 +13,8 @@ const querySchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    const limited = await publicLimit(req, "cards", 120);
+    if (limited) return limited;
     const { query, setId, page, pageSize } = querySchema.parse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );

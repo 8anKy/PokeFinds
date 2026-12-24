@@ -43,7 +43,7 @@ Alla endpoints ligger under `/api`. Autentisering via NextAuth-session (cookie).
 | POST | /api/collection/import | ✅ | CSV-import (JSON-rader) |
 
 ## Skanning
-| POST | /api/scanner/upload | ✅ | `{image: dataURL}` (max 4 MB) → kandidater |
+| POST | /api/scanner/identify | ✅ / gäst i appen (enhets-id) | `{image: dataURL, …}` → kandidater |
 | GET | /api/scanner/jobs | ✅ | Senaste skanningar |
 | POST | /api/scanner/confirm | ✅ | `{jobId, cardId, ...}` → lägg till i samling |
 

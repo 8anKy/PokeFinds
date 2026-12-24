@@ -9,6 +9,7 @@ import { safeNext } from "@/lib/safe-next";
 import { useRouter } from "@/i18n/navigation";
 import { signIn } from "next-auth/react";
 import { setAuthHint } from "@/lib/auth-hint";
+import { refreshPush } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
 import { Input, PasswordInput, Label, FieldError } from "@/components/ui/input";
 import { EmailTypoHint, useEmailTypoHint } from "@/components/features/email-typo-hint";
@@ -58,6 +59,7 @@ function LoginForm() {
         return;
       }
       setAuthHint(true);
+      void refreshPush(); // utloggningen tog bort telefonen från kontot — registrera den igen
       router.push(callbackUrl);
       router.refresh();
     } catch {

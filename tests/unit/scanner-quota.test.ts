@@ -24,7 +24,6 @@ import {
   isTied,
   parseGuessedNumber,
   recordScanUsage,
-  runScannerJob,
   TIE_MARGIN,
 } from "@/services/scanner";
 
@@ -36,9 +35,6 @@ beforeEach(() => {
   delete process.env.SCANNER_PREMIUM_MONTHLY_LIMIT;
   delete process.env.SCANNER_INTRO_SONNET_SCANS;
 });
-
-const PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 describe("getScannerQuota", () => {
   it("FREE = 30/månad default", async () => {
@@ -287,14 +283,6 @@ describe("isIntroScan", () => {
     expect(await isIntroScan("u1")).toBe(true);
     count.mockResolvedValue(3);
     expect(await isIntroScan("u1")).toBe(false);
-  });
-});
-
-describe("runScannerJob", () => {
-  it("blockerar vid månadsgränsen (429) innan jobbet skapas", async () => {
-    // 30 jobb varav 0 bildlöst avgjorda → 30 vision-anrop = FREE-taket.
-    count.mockResolvedValueOnce(30).mockResolvedValueOnce(0);
-    await expect(runScannerJob("u1", "FREE", PNG)).rejects.toMatchObject({ status: 429 });
   });
 });
 

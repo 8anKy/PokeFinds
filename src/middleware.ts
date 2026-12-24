@@ -32,6 +32,7 @@ import {
   AUTH_HINT_MAX_AGE,
   SESSION_COOKIE_NAMES,
   authHintAction,
+  isSessionCookie,
   sessionCookieCandidates,
   sessionCookieOptions,
   shouldRenewSession,
@@ -126,8 +127,7 @@ function splitLocale(pathname: string): [string, string] {
  * `document.cookie` till 7 dygn → iPhone-användare kastades ut ur appen var sjunde
  * dygn med en fullt levande session). Skriver bara när de två är oense.
  */
-function syncAuthHint(req: NextRequest, res: NextResponse): NextResponse {
-  const hasSession = sessionCookieCandidates().some((n) => req.cookies.has(n));
+function syncAuthHint(req: NextRequest, res: NextResponse, hasSession: boolean): NextResponse {
   const hasHint = req.cookies.get(AUTH_HINT_COOKIE)?.value === "1";
   const action = authHintAction(hasSession, hasHint);
   if (action === "set") {
@@ -142,6 +142,18 @@ function syncAuthHint(req: NextRequest, res: NextResponse): NextResponse {
     res.cookies.set(AUTH_HINT_COOKIE, "", { path: "/", maxAge: 0, sameSite: "lax" });
   }
   return res;
+}
+
+/**
+ * Tar bort en ÅTERKALLAD sessionscookie (raderat konto, återställt lösenord — lib/auth.ts).
+ * Ligger den kvar ser telefonen inloggad ut medan varje anrop får 401. Alla delar av en
+ * chunkad cookie ryker, annars sätts resten ihop till en trasig session.
+ * ⛔ `secure` ur namnet, precis som när den skrevs: `__Secure-` utan flaggan avvisas tyst.
+ */
+function dropSession(req: NextRequest, res: NextResponse): void {
+  for (const { name } of req.cookies.getAll()) {
+    if (isSessionCookie(name)) res.cookies.set(name, "", { ...sessionCookieOptions(name), maxAge: 0 });
+  }
 }
 
 /**
@@ -274,8 +286,13 @@ export async function middleware(req: NextRequest) {
   // så utloggade besökare — merparten av den publika trafiken, och all
   // crawler-trafik — kostar noll krypto. Token:en delas av sessionsförnyelsen,
   // admin-grinden och community-grinden nedan.
-  const hasSession = sessionCookieCandidates().some((n) => req.cookies.has(n));
-  const token = hasSession ? await getToken({ req, secret: process.env.NEXTAUTH_SECRET }) : null;
+  const hasCookie = sessionCookieCandidates().some((n) => req.cookies.has(n));
+  const decoded = hasCookie ? await getToken({ req, secret: process.env.NEXTAUTH_SECRET }) : null;
+  // ⛔ Bara en token som GICK att dekryptera och saknar id är återkallad — varje riktig
+  // inloggning har ett id, även de från före `loginAt`. En oläsbar cookie rörs inte här.
+  const revoked = decoded !== null && typeof decoded.id !== "string";
+  const token = revoked ? null : decoded;
+  const hasSession = hasCookie && !revoked;
 
   // COMMUNITY-GRINDEN (forum, meddelanden). Lanseringsgrind, inte säkerhet — se
   // lib/community-v2-gate.ts. Den som inte släpps in landar på "snart här".
@@ -286,6 +303,7 @@ export async function middleware(req: NextRequest) {
   });
   if (isGatedPath(path) && !communityAllowed) {
     const res = NextResponse.redirect(new URL(`${prefix}${GATED_FALLBACK_PATH}`, req.url));
+    if (revoked) dropSession(req, syncAuthHint(req, res, false));
     return syncBetaHint(req, res, false);
   }
 
@@ -294,9 +312,10 @@ export async function middleware(req: NextRequest) {
   if (!isProtected) {
     const res = syncBetaHint(
       req,
-      captureCreatorRef(req, syncAuthHint(req, intlMiddleware(req))),
+      captureCreatorRef(req, syncAuthHint(req, intlMiddleware(req), hasSession)),
       communityAllowed
     );
+    if (revoked) dropSession(req, res);
     // Sessionen förnyas ÄVEN på publika sidor — annars hade den som mest bläddrar
     // i katalogen loggats ut trots daglig användning.
     if (token) await renewSession(req, res, token);
@@ -324,6 +343,7 @@ export async function middleware(req: NextRequest) {
     loginUrl.searchParams.set("callbackUrl", pathname + search);
     const res = NextResponse.redirect(loginUrl);
     res.cookies.set("fo_auth", "", { maxAge: 0, path: "/" });
+    if (revoked) dropSession(req, res);
     // En kreatörslänk kan peka på en skyddad sida — cookien måste överleva
     // omdirigeringen till inloggningen, annars tappas attributionen precis för
     // den besökare som är på väg att skapa ett konto.
@@ -340,7 +360,7 @@ export async function middleware(req: NextRequest) {
   // Autentiserad OK → låt next-intl sätta locale-context/rewrite.
   const res = syncBetaHint(
     req,
-    captureCreatorRef(req, syncAuthHint(req, intlMiddleware(req))),
+    captureCreatorRef(req, syncAuthHint(req, intlMiddleware(req), hasSession)),
     communityAllowed
   );
   await renewSession(req, res, token);

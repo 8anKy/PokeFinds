@@ -100,6 +100,22 @@ function pagesMaxBytes(env = process.env) {
   const mb = Number(env.ISR_PAGES_MAX_MB ?? 2500);
   return Number.isFinite(mb) && mb > 0 ? mb * 1024 * 1024 : 0;
 }
+/**
+ * ⛔ PER-BYGGE-SIDORNA OCH DATACACHEN HAR EGNA TAK (2026-12-24). Varje påhittad adress
+ * (/sets/x1, /sets/x2 …) och varje nytt sökord blir en egen fil, och de två katalogerna tömdes
+ * bara vid deploy — vem som helst kunde fylla volymen. Skilda tak, så att en flod av sidor
+ * aldrig slänger datacachens dyra dygnsposter. 0 = inget tak.
+ */
+function budgetBytes(name, defaultMb, env = process.env) {
+  const mb = Number(env[name] ?? defaultMb);
+  return Number.isFinite(mb) && mb > 0 ? mb * 1024 * 1024 : 0;
+}
+const buildPagesMaxBytes = () => budgetBytes("ISR_BUILD_PAGES_MAX_MB", 700);
+const fetchMaxBytes = () => budgetBytes("ISR_FETCH_MAX_MB", 500);
+/** Så mycket får skrivas mellan två städningar — 6 h räcker inte när någon fyller på med flit. */
+const pruneAfterBytes = () => budgetBytes("ISR_PRUNE_AFTER_MB", 300);
+/** Platsen filen TAR: en post på 200 byte upptar ett helt block, och de små är de flesta. */
+const diskBytes = (size) => Math.ceil(size / 4096) * 4096;
 const PRUNE_INTERVAL_MS = 6 * 3600 * 1000;
 const NEXT_CACHE_TAGS_HEADER = "x-next-cache-tags";
 
@@ -190,6 +206,34 @@ let sharedTagsManifest = null;
 let pruneTimer = null;
 /** .tmp-filer yngre än så är skrivningar som pågår — rör dem aldrig. */
 const TMP_GRACE_MS = 5 * 60 * 1000;
+/** Skrivet till volymen sedan förra städningen, och om en städning pågår. */
+let writtenSincePrune = 0;
+let pruning = false;
+/** Filer som skrivs (sökväg → antal skrivare) respektive raderas (sökväg → löfte) just nu. */
+const writing = new Map();
+const removing = new Map();
+
+/**
+ * Raderar en post bara om ingen skriver den och den inte skrivits om sedan städningen läste den.
+ * ⛔ Kollen av `writing` och markeringen i `removing` sker utan `await` emellan, och
+ * `writeAtomic` väntar in raderingen före sitt rename — en färsk post kan alltså aldrig ryka.
+ */
+async function removeIfUntouched(file, mtimeMs) {
+  if (writing.has(file)) return false;
+  const job = (async () => {
+    try {
+      if ((await fsp.stat(file)).mtimeMs !== mtimeMs) return false;
+      await fsp.unlink(file);
+      return true;
+    } catch {
+      return false; // borta redan
+    }
+  })();
+  removing.set(file, job);
+  const removed = await job;
+  removing.delete(file);
+  return removed;
+}
 
 function serialize(obj) {
   return zlib.gzipSync(Buffer.from(JSON.stringify(obj)), { level: 4 });
@@ -236,6 +280,7 @@ class PersistentIsrCache {
     sharedTagsManifest = null;
     if (pruneTimer) clearInterval(pruneTimer);
     pruneTimer = null;
+    writtenSincePrune = 0;
   }
 
   // ── Kataloger ──────────────────────────────────────────────────────────────
@@ -348,16 +393,28 @@ class PersistentIsrCache {
     if (!this.dir || !data) return;
     try {
       if (data.kind === "FETCH") {
-        await this.writeAtomic(
-          this.fetchFile(key),
-          serialize({ key, lastModified: entry.lastModified, value: { ...data, tags: ctx.tags } })
-        );
+        const body = serialize({ key, lastModified: entry.lastModified, value: { ...data, tags: ctx.tags } });
+        this.noteWritten(body.length);
+        await this.writeAtomic(this.fetchFile(key), body);
       } else if (data.kind === "PAGE" || data.kind === "ROUTE" || data.kind === "REDIRECT") {
-        await this.writeAtomic(this.pageFile(key), serialize({ key, lastModified: entry.lastModified, value: data }));
+        const body = serialize({ key, lastModified: entry.lastModified, value: data });
+        this.noteWritten(body.length);
+        await this.writeAtomic(this.pageFile(key), body);
       }
     } catch (err) {
       console.warn("[isr-cache] skrivfel (fail-open):", key, err && err.code ? err.code : err);
     }
+  }
+
+  /**
+   * Startar en städning i bakgrunden när mycket skrivits. ⛔ Väntas aldrig in av en request.
+   * Räknas FÖRE skrivningen: på en full volym misslyckas den, och då behövs städningen som mest.
+   */
+  noteWritten(size) {
+    writtenSincePrune += diskBytes(size);
+    const limit = pruneAfterBytes();
+    if (!limit || writtenSincePrune < limit || pruning || process.env.ISR_CACHE_NO_PRUNE) return;
+    void this.prune();
   }
 
   resetRequestCache() {}
@@ -429,18 +486,72 @@ class PersistentIsrCache {
   }
 
   async writeAtomic(file, content) {
-    await fsp.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await fsp.writeFile(tmp, content);
-    await fsp.rename(tmp, file);
+    writing.set(file, (writing.get(file) || 0) + 1);
+    try {
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      await fsp.writeFile(tmp, content);
+      await removing.get(file);
+      await fsp.rename(tmp, file);
+    } finally {
+      const left = writing.get(file) - 1;
+      if (left > 0) writing.set(file, left);
+      else writing.delete(file);
+    }
+  }
+
+  /**
+   * Åldersgräns och storlekstak för en katalog som hör till det HÄR bygget, äldst skriven först.
+   * En fil i taget och bara asynkrona anrop — städningen får aldrig hålla upp en request.
+   */
+  async trimDir(dir, max, now) {
+    let names = [];
+    try {
+      names = await fsp.readdir(dir);
+    } catch {
+      /* ingen katalog ännu */
+    }
+    const live = [];
+    let bytes = 0;
+    let removed = 0;
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const st = await fsp.stat(file);
+        const age = now - st.mtimeMs;
+        const isTmp = name.endsWith(".tmp");
+        if (isTmp ? age > TMP_GRACE_MS : age > PAGE_MAX_AGE_MS) {
+          if (await removeIfUntouched(file, st.mtimeMs)) removed++;
+        } else if (!isTmp) {
+          const size = diskBytes(st.size);
+          bytes += size;
+          live.push({ name, mtimeMs: st.mtimeMs, size });
+        }
+      } catch {
+        /* borta redan */
+      }
+    }
+    if (max && bytes > max) {
+      live.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      for (const e of live) {
+        if (bytes <= max) break;
+        if (await removeIfUntouched(path.join(dir, e.name), e.mtimeMs)) {
+          bytes -= e.size;
+          removed++;
+        }
+      }
+    }
+    return { bytes, removed };
   }
 
   /**
    * Gamla sidor, döda epoker, andra byggens datacache — och storleksbudgeten.
-   * Körs sällan (var 6:e h + en minut efter start), aldrig i request-vägen.
+   * Körs sällan (var 6:e h, en minut efter start och när mycket skrivits), aldrig i request-vägen.
    */
   async prune(now = Date.now()) {
-    if (!this.dir) return { pages: 0, fetchDirs: 0, pageDirs: 0, epochDirs: 0, evicted: 0 };
+    if (!this.dir || pruning) return { pages: 0, fetchDirs: 0, pageDirs: 0, epochDirs: 0, evicted: 0 };
+    pruning = true;
+    writtenSincePrune = 0;
     let pages = 0;
     let fetchDirs = 0;
     let pageDirs = 0;
@@ -459,8 +570,7 @@ class PersistentIsrCache {
           // övergivna (gamla) tas. Färdiga sidor tas när de passerat maxåldern.
           const stale = name.endsWith(".tmp") ? age > TMP_GRACE_MS : age > PAGE_MAX_AGE_MS;
           if (stale) {
-            await fsp.unlink(file);
-            pages++;
+            if (await removeIfUntouched(file, st.mtimeMs)) pages++;
           } else if (!name.endsWith(".tmp")) {
             bytes += st.size;
             live.push({ file, mtimeMs: st.mtimeMs, size: st.size });
@@ -477,12 +587,9 @@ class PersistentIsrCache {
         live.sort((a, b) => a.mtimeMs - b.mtimeMs);
         for (const e of live) {
           if (bytes <= max) break;
-          try {
-            await fsp.unlink(e.file);
+          if (await removeIfUntouched(e.file, e.mtimeMs)) {
             bytes -= e.size;
             evicted++;
-          } catch {
-            /* borta redan */
           }
         }
       }
@@ -518,15 +625,23 @@ class PersistentIsrCache {
         await fsp.rm(path.join(pagesRoot, name), { recursive: true, force: true });
         pageDirs++;
       }
+      // Det egna byggets två kataloger — räknas inte in i returvärdet, som gäller de durabla sidorna.
+      const own = await this.trimDir(this.buildPagesDir(), buildPagesMaxBytes(), now);
+      const data = await this.trimDir(this.fetchDir(), fetchMaxBytes(), now);
+      const mb = (n) => Math.round(n / 1048576);
       // Loggas ALLTID: volymens storlek är enda sättet att se att budgeten håller
       // (Railway larmar först vid 80 % och det finns ingen shell in i containern).
       console.log(
         `[isr-cache] rensade ${pages} sidor, ${fetchDirs} gamla datacacher, ${pageDirs} gamla byggens sidor, ` +
           `${epochDirs} döda epoker, ${evicted} över budget — durabla sidor: ` +
-          `${Math.round((this.lastPagesBytes || 0) / 1048576)} MB / ${Math.round(pagesMaxBytes() / 1048576)} MB`
+          `${Math.round((this.lastPagesBytes || 0) / 1048576)} MB / ${Math.round(pagesMaxBytes() / 1048576)} MB` +
+          `, byggets sidor: ${mb(own.bytes)} MB / ${mb(buildPagesMaxBytes())} MB (${own.removed} bort)` +
+          `, datacache: ${mb(data.bytes)} MB / ${mb(fetchMaxBytes())} MB (${data.removed} bort)`
       );
     } catch (err) {
       console.warn("[isr-cache] prune misslyckades:", err);
+    } finally {
+      pruning = false;
     }
     return { pages, fetchDirs, pageDirs, epochDirs, evicted };
   }

@@ -66,7 +66,8 @@ describe("admin-only sorteringar är grindade överallt", () => {
 
   it("det grindade svaret går aldrig i den delade CDN-cachen", () => {
     // jsonCached() nycklar på URL:en. Hamnar admin-svaret där får nästa besökare det.
-    expect(FEED).toMatch(/return userId \|\| adminOnly \? Response\.json\(result\) : jsonCached/);
+    expect(FEED).toMatch(/return userId \|\| adminOnly \|\| proOnly \? Response\.json\(result, PRIVATE\) : jsonCached/);
+    expect(FEED).toContain('"Cache-Control": "private, no-store"');
   });
 
   it("recently_added ordnar på createdAt — aldrig updatedAt", () => {

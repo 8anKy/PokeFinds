@@ -32,6 +32,7 @@
  * `MailError` med en dom om felet är permanent, så anroparen kan säga sanningen
  * (registreringen) och köerna slippa studsa mot samma adress tre gånger.
  */
+import { maskEmail, maskEmails } from "@/lib/log-mask";
 import { inSesShare, sesConfig, sesFetch, sesShare } from "@/lib/ses";
 
 /**
@@ -84,13 +85,16 @@ export interface MailResult {
  * `permanent` = mottagaren eller innehållet är fel och blir aldrig rätt av ett
  * omförsök. Varje sådant omförsök är ännu en hård studs mot scoutr.se:s
  * avsändarrykte — därför slutar `dispatchPendingAlerts` genast på permanenta fel.
+ *
+ * ⛔ Adresser maskas redan här: leverantörens svar kan citera mottagaren (SES gör det i
+ * sandlådan), och larmjobbens loggar ligger öppet i GitHub Actions.
  */
 export class MailError extends Error {
   readonly permanent: boolean;
   readonly status?: number;
 
   constructor(message: string, opts: { permanent: boolean; status?: number }) {
-    super(message);
+    super(maskEmails(message));
     this.name = "MailError";
     this.permanent = opts.permanent;
     this.status = opts.status;
@@ -348,7 +352,8 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
       [
         "────────────────────────────────────────",
         "[mailer] EMAIL_MODE=console — mejl loggas i stället för att skickas",
-        `Till:    ${input.to}`,
+        // Maskad även här: saknas nyckeln i ett Actions-jobb hamnar det här i en publik logg.
+        `Till:    ${maskEmail(input.to)}`,
         `Ämne:    ${input.subject}`,
         "",
         input.text,
@@ -363,7 +368,7 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
     // både användaren och koden att mejlet är på väg. Övergående, inte permanent:
     // felet ligger i konfigurationen och lagas genom att nyckeln sätts.
     console.error(
-      `[mailer] RESEND_API_KEY saknas i produktion — utskicket till ${input.to} ("${input.subject}") gick ALDRIG iväg.`
+      `[mailer] RESEND_API_KEY saknas i produktion — utskicket till ${maskEmail(input.to)} ("${input.subject}") gick ALDRIG iväg.`
     );
     throw new MailError("RESEND_API_KEY saknas i produktion — inga mejl kan skickas.", {
       permanent: false,

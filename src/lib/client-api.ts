@@ -1,5 +1,7 @@
 "use client";
 
+import { setAuthHint } from "@/lib/auth-hint";
+
 /**
  * Liten fetch-hjälpare för klientkomponenter.
  * - Skickar JSON, kastar Error med svenskt felmeddelande vid fel.
@@ -22,6 +24,38 @@ export function apiErrorCode(e: unknown): string | null {
   return e instanceof ApiError ? e.code : null;
 }
 
+const SETTLE_TIMEOUT_MS = 3000;
+let settling: Promise<void> | null = null;
+
+/**
+ * Servern svarade 401 fast telefonen ser inloggad ut. Bara /api/auth/session kan skriva om
+ * cookien för en återkallad inloggning (lib/auth.ts), och först då tar middleware bort den.
+ * Utan anropet står den kvar och varje sida får samma 401 igen. Samtidiga 401 delar ett anrop.
+ *
+ * ⛔ Hinten släcks bara när servern SVARAT att ingen är inloggad — ett nätfel säger ingenting.
+ * Kastar aldrig och väntar högst 3 s: vägen till inloggningen får inte hänga på det.
+ */
+export function settleSignedOut(): Promise<void> {
+  settling ??= (async () => {
+    // AbortSignal.timeout saknas i äldre WebViews — därför egen timer.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), SETTLE_TIMEOUT_MS);
+    try {
+      const res = await fetch("/api/auth/session", { credentials: "include", cache: "no-store", signal: ctrl.signal });
+      if (!res.ok) return;
+      const session = (await res.json()) as { user?: unknown } | null;
+      if (!session?.user) setAuthHint(false);
+    } catch {
+      /* utan nät: nästa 401 försöker igen */
+    } finally {
+      clearTimeout(timer);
+    }
+  })().finally(() => {
+    settling = null;
+  });
+  return settling;
+}
+
 export async function apiFetch<T = unknown>(
   url: string,
   init?: Omit<RequestInit, "body"> & { body?: unknown }
@@ -40,7 +74,13 @@ export async function apiFetch<T = unknown>(
   });
 
   if (res.status === 401) {
-    window.location.href = `/logga-in?callbackUrl=${encodeURIComponent(window.location.pathname)}`;
+    const from = window.location.pathname;
+    await settleSignedOut();
+    // ⛔ ALDRIG FRÅN INLOGGNINGEN TILL SIG SJÄLV. Rot-layoutens komponenter kör även där: ett 401
+    // laddade om sidan, som fick samma 401 … och ingen hann skriva sitt lösenord.
+    if (!/\/logga-in\/?$/.test(window.location.pathname)) {
+      window.location.href = `/logga-in?callbackUrl=${encodeURIComponent(from)}`;
+    }
     throw new Error("Du måste vara inloggad.");
   }
 

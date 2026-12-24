@@ -4,7 +4,7 @@
  * BAKGRUND (2026-08-15): en feltypad adress vid registreringen är en tyst
  * återvändsgränd — koden studsar, och den som väntar på den ser bara ett tomt
  * kodfält. `suggestEmailCorrection` fångar felstavade DOMÄNER före utskicket,
- * men ett fel i lokaldelen ("hgo@gmail.com") går inte att gissa. Det enda som
+ * men ett fel i lokaldelen ("ana@example.com") går inte att gissa. Det enda som
  * avslöjar det är vad mottagarens mejlserver faktiskt svarade.
  *
  * Domen är en REN funktion här, inte utspridd i route och klient, för att

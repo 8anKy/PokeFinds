@@ -2,12 +2,15 @@ import { apiError, jsonCached } from "@/lib/api";
 import { prisma } from "@/lib/db";
 import { headlineCandidates } from "@/lib/offer-source";
 import { ServiceError } from "@/lib/errors";
+import { publicLimit } from "@/lib/public-limit";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { id: string } }
 ) {
   try {
+    const limited = await publicLimit(req, "set", 120);
+    if (limited) return limited;
     const set = await prisma.cardSet.findUnique({
       where: { id: params.id },
       include: {

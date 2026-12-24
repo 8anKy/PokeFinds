@@ -108,6 +108,8 @@ export interface GradingContext {
    * alltså vara blandad om användaren byter språk. Det är en ögonblicksbild.
    */
   locale?: string;
+  /** Avbryter modellanropet när det tar för lång tid (sätts av runGradingJob). */
+  signal?: AbortSignal;
 }
 
 /** Adapter mot en vision-leverantör som graderar fram- och baksidesbild. */

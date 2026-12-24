@@ -7,7 +7,7 @@ import { appleClientSecretFromEnv } from "@/lib/apple-client-secret";
 import { verifyIdToken, type OAuthProvider } from "@/lib/oauth-id-token";
 import { findOrCreateOAuthUser, type OAuthUser } from "@/services/oauth-account";
 import { prisma } from "@/lib/db";
-import { rateLimit, peekRateLimit, clearRateLimit } from "@/lib/rate-limit";
+import { rateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { isPro } from "@/lib/plan";
 import { SESSION_MAX_AGE } from "@/lib/session-cookie";
 import type { Role, PlanTier } from "@prisma/client";
@@ -34,6 +34,8 @@ declare module "next-auth" {
        *  planTier (som en utgången prenumeration nollar). Se lib/plan.ts. */
       isPro: boolean;
       onboardingCompleted: boolean;
+      /** När personen loggade in (ms). Saknas för inloggningar från före 2026-12-24. */
+      loginAt?: number;
     };
   }
   interface User {
@@ -57,6 +59,10 @@ declare module "next-auth/jwt" {
     stripeProUntil: string | null;
     onboardingCompleted: boolean;
     refreshedAt: number;
+    /** När personen loggade in. Saknas i tokens från före 2026-12-24. */
+    loginAt?: number;
+    /** Kontot är raderat eller lösenordet återställt efter inloggningen ⇒ ingen session. */
+    revoked?: boolean;
   }
 }
 
@@ -114,6 +120,33 @@ function toAuthUser(user: OAuthUser) {
   };
 }
 
+/**
+ * ⛔ NextAuth lägger felets TEXT i adressen (`/logga-in?error=<message>`) när `authorize`
+ * kastar. Prismas fel bär filväg, frågan och databasens värd — det ska till loggen, inte
+ * till webbläsaren. `null` ger samma svar som fel lösenord.
+ */
+function withoutErrorText<A extends unknown[], R>(
+  label: string,
+  run: (...args: A) => Promise<R | null>
+): (...args: A) => Promise<R | null> {
+  return async (...args) => {
+    try {
+      return await run(...args);
+    } catch (e) {
+      console.error(`[auth] ${label} misslyckades:`, e);
+      return null;
+    }
+  };
+}
+
+/**
+ * Gäller inloggningen fortfarande? Nej när lösenordet återställts efter den. En token utan
+ * `loginAt` (utfärdad före 2026-12-24) är äldre än varje återställning som satt fältet.
+ */
+export function loginStillValid(loginAt: number | undefined, sessionsValidFrom: Date | null): boolean {
+  return !sessionsValidFrom || (loginAt !== undefined && loginAt >= sessionsValidFrom.getTime());
+}
+
 export const authOptions: NextAuthOptions = {
   // ⛔ `maxAge` är ett INAKTIVITETSFÖNSTER, inte en inloggningstid — middleware
   // skriver om cookien med en färsk utgång vid användning (`renewSession`). Utan
@@ -135,15 +168,31 @@ export const authOptions: NextAuthOptions = {
         email: { label: "E-post", type: "email" },
         password: { label: "Lösenord", type: "password" },
       },
-      async authorize(credentials) {
+      authorize: withoutErrorText("lösenordsinloggningen", async (credentials) => {
         if (!credentials?.email || !credentials.password) return null;
+        // Formulären tar 254 respektive 128 tecken. Varje adress blir en nyckel i
+        // hastighetsspärrens minne, så en obegränsad adress var en väg att fylla det.
+        if (credentials.email.length > 254 || credentials.password.length > 200) return null;
         const email = credentials.email.toLowerCase().trim();
-        // Broms mot lösenordsgissning: BARA misslyckade försök räknas (lyckad
-        // inloggning spärrar aldrig en flitig användare). Blockera efter 10 fel/5 min.
+        // Broms mot lösenordsgissning: 10 försök per 5 min, och en lyckad inloggning
+        // nollställer (en flitig användare spärras aldrig). ⛔ Försöket räknas FÖRE
+        // uppslaget: räknades det först efter ett fel hann hundratals samtidiga
+        // anrop alla läsa noll och prövas.
         const failKey = `login-fail:${email}`;
-        if ((await peekRateLimit(failKey)) >= 10) return null;
+        if (!(await rateLimit(failKey, 10, 5 * 60_000)).ok) return null;
         const user = await prisma.user.findUnique({
           where: { email },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            role: true,
+            planTier: true,
+            bonusProUntil: true,
+            stripeProUntil: true,
+            onboardingCompleted: true,
+            passwordHash: true,
+          },
         });
         // ⛔ passwordHash är NULL för konton skapade via Google/Apple — de har
         // inget lösenord att jämföra mot, och bcrypt.compare mot null kastar.
@@ -151,22 +200,10 @@ export const authOptions: NextAuthOptions = {
         // utåt, så vägen inte avslöjar vilka adresser som är Google-konton).
         const valid =
           !!user?.passwordHash && (await bcrypt.compare(credentials.password, user.passwordHash));
-        if (!valid || !user) {
-          await rateLimit(failKey, 10, 5 * 60_000); // räkna upp misslyckandet
-          return null;
-        }
+        if (!valid || !user) return null;
         await clearRateLimit(failKey); // lyckad → nollställ
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          planTier: user.planTier,
-          bonusProUntil: user.bonusProUntil?.toISOString() ?? null,
-          stripeProUntil: user.stripeProUntil?.toISOString() ?? null,
-          onboardingCompleted: user.onboardingCompleted,
-        };
-      },
+        return toAuthUser(user);
+      }),
     }),
     /**
      * NATIVA inloggningar i appen. Google blockerar sitt OAuth-webbflöde i
@@ -183,7 +220,7 @@ export const authOptions: NextAuthOptions = {
         idToken: { label: "ID-token", type: "text" },
         name: { label: "Namn", type: "text" },
       },
-      async authorize(credentials) {
+      authorize: withoutErrorText("appens Google-/Apple-inloggning", async (credentials) => {
         const provider = credentials?.provider;
         if ((provider !== "google" && provider !== "apple") || !credentials?.idToken) return null;
         const identity = await verifyIdToken(provider as OAuthProvider, credentials.idToken);
@@ -197,7 +234,7 @@ export const authOptions: NextAuthOptions = {
         });
         if (!result.ok) return null;
         return toAuthUser(result.user);
-      },
+      }),
     }),
     ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
       ? [
@@ -254,6 +291,11 @@ export const authOptions: NextAuthOptions = {
         email: typeof p.email === "string" ? p.email : null,
         emailVerified: p.email_verified === true || p.email_verified === "true",
         name: typeof p.name === "string" ? p.name : null,
+      }).catch((e) => {
+        // Samma läcka som i withoutErrorText: felets text hamnar i adressen. Inte `false`
+        // här — det betyder "nekad" och ger fel besked på inloggningssidan.
+        console.error(`[oauth] ${account.provider}-inloggningen misslyckades:`, e);
+        throw new Error("OAuthCallback");
       });
       if (!result.ok) {
         console.warn(`[oauth] ${account.provider}-inloggning nekad: ${result.reason}`);
@@ -271,67 +313,86 @@ export const authOptions: NextAuthOptions = {
         token.stripeProUntil = user.stripeProUntil;
         token.onboardingCompleted = user.onboardingCompleted;
         token.refreshedAt = Date.now();
+        token.loginAt = Date.now();
       }
       // Re-läs från DB vid session.update() (t.ex. efter onboarding) ELLER när
       // token är äldre än TTL:n → fångar upp out-of-band ändringar (RC-webhook
       // sätter planTier=PREMIUM, admin-redigering) utan re-login.
       const stale = Date.now() - (token.refreshedAt ?? 0) > TOKEN_REFRESH_MS;
       if ((trigger === "update" || stale) && token.id) {
-        const fresh = await prisma.user.findUnique({ where: { id: token.id } });
-        if (fresh) {
-          token.role = fresh.role;
-          token.planTier = fresh.planTier;
-          token.bonusProUntil = fresh.bonusProUntil?.toISOString() ?? null;
-          token.stripeProUntil = fresh.stripeProUntil?.toISOString() ?? null;
-          token.onboardingCompleted = fresh.onboardingCompleted;
-          token.refreshedAt = Date.now();
+        // ⛔ Ett databasfel säger INGENTING om kontot. Kastar vi här loggar NextAuth ut
+        // personen (cookien raderas av /api/auth/session), så den gamla token:en gäller
+        // tills databasen svarar igen.
+        const lookup = await prisma.user
+          .findUnique({ where: { id: token.id } })
+          .then((row) => ({ row }))
+          .catch((e) => {
+            console.error("[auth] Kunde inte läsa om sessionen, behåller den gamla:", e);
+            return null;
+          });
+        if (!lookup) return token;
+        const fresh = lookup.row;
+        // Raderat konto, eller lösenordet återställt efter den här inloggningen. Ny tom
+        // token: utan id och roll räknas den som utloggad även där cookien läses direkt
+        // (middleware, readSessionLite).
+        if (!fresh || !loginStillValid(token.loginAt, fresh.sessionsValidFrom)) {
+          return { revoked: true } as typeof token;
+        }
+        token.role = fresh.role;
+        token.planTier = fresh.planTier;
+        token.bonusProUntil = fresh.bonusProUntil?.toISOString() ?? null;
+        token.stripeProUntil = fresh.stripeProUntil?.toISOString() ?? null;
+        token.onboardingCompleted = fresh.onboardingCompleted;
+        token.refreshedAt = Date.now();
 
-          // "Senast online" — se LAST_SEEN_THROTTLE_MS. Raden är redan hämtad, så
-          // vi vet om värdet behöver röras utan att fråga DB:n en extra gång.
-          //
-          // ⛔ Fel SVÄLJS. Exakt samma regel som sessionsförnyelsen i middleware:
-          // ett misslyckat statistikfält får aldrig ge 500 på varje sida för alla
-          // inloggade. En saknad tidsstämpel är en tom cell i adminpanelen.
-          const seenAt = fresh.lastSeenAt?.getTime() ?? 0;
-          // Vilken app (2026-10-17): Android har ingen push-token, så utan den här raden syns
-          // Android-användarna aldrig i adminen. Samma snålskjuts — skrivs bara när den ändrats.
-          // Utanför en request (skript) finns inga headers ⇒ null, rör ingenting.
-          let appPlatform: string | null = null;
-          try {
-            const h = await headers();
-            appPlatform = appPlatformFrom(h.get("user-agent"), readDeviceId(h));
-          } catch {
-            appPlatform = null;
-          }
-          const seenStale = Date.now() - seenAt > LAST_SEEN_THROTTLE_MS;
-          const platformChanged = appPlatform !== null && appPlatform !== fresh.appPlatform;
-          const now = new Date();
-          if (seenStale || platformChanged) {
-            await prisma.user
-              .update({
-                where: { id: fresh.id },
-                data: {
-                  ...(seenStale ? { lastSeenAt: now } : {}),
-                  ...(platformChanged ? { appPlatform } : {}),
-                },
-              })
-              .catch(() => undefined);
-          }
-          if (seenStale) {
-            // Återbesöksgrinden för inbjudningar (services/invites.ts): FÖRSTA gången
-            // kontot ses en senare dag än det skapades kan inviterns belöning
-            // öppnas. Fyrar högst en gång per konto någonsin — en fråga, sväljs.
-            if (isFirstReturn(fresh, now)) {
-              await creditInviteOnReturn(fresh.id).catch((e) =>
-                console.error("creditInviteOnReturn misslyckades:", e)
-              );
-            }
+        // "Senast online" — se LAST_SEEN_THROTTLE_MS. Raden är redan hämtad, så
+        // vi vet om värdet behöver röras utan att fråga DB:n en extra gång.
+        //
+        // ⛔ Fel SVÄLJS. Exakt samma regel som sessionsförnyelsen i middleware:
+        // ett misslyckat statistikfält får aldrig ge 500 på varje sida för alla
+        // inloggade. En saknad tidsstämpel är en tom cell i adminpanelen.
+        const seenAt = fresh.lastSeenAt?.getTime() ?? 0;
+        // Vilken app (2026-10-17): Android har ingen push-token, så utan den här raden syns
+        // Android-användarna aldrig i adminen. Samma snålskjuts — skrivs bara när den ändrats.
+        // Utanför en request (skript) finns inga headers ⇒ null, rör ingenting.
+        let appPlatform: string | null = null;
+        try {
+          const h = await headers();
+          appPlatform = appPlatformFrom(h.get("user-agent"), readDeviceId(h));
+        } catch {
+          appPlatform = null;
+        }
+        const seenStale = Date.now() - seenAt > LAST_SEEN_THROTTLE_MS;
+        const platformChanged = appPlatform !== null && appPlatform !== fresh.appPlatform;
+        const now = new Date();
+        if (seenStale || platformChanged) {
+          await prisma.user
+            .update({
+              where: { id: fresh.id },
+              data: {
+                ...(seenStale ? { lastSeenAt: now } : {}),
+                ...(platformChanged ? { appPlatform } : {}),
+              },
+            })
+            .catch(() => undefined);
+        }
+        if (seenStale) {
+          // Återbesöksgrinden för inbjudningar (services/invites.ts): FÖRSTA gången
+          // kontot ses en senare dag än det skapades kan inviterns belöning
+          // öppnas. Fyrar högst en gång per konto någonsin — en fråga, sväljs.
+          if (isFirstReturn(fresh, now)) {
+            await creditInviteOnReturn(fresh.id).catch((e) =>
+              console.error("creditInviteOnReturn misslyckades:", e)
+            );
           }
         }
       }
       return token;
     },
     async session({ session, token }) {
+      // Tomt objekt ⇒ `getServerSession`/`getSession` svarar null. En session utan `user`
+      // räcker inte: flera sidor testar bara `if (!session)`.
+      if (token.revoked) return {} as typeof session;
       session.user.id = token.id;
       session.user.role = token.role;
       session.user.planTier = token.planTier;
@@ -344,6 +405,7 @@ export const authOptions: NextAuthOptions = {
         stripeProUntil: token.stripeProUntil,
       });
       session.user.onboardingCompleted = token.onboardingCompleted;
+      session.user.loginAt = token.loginAt;
       return session;
     },
   },
@@ -401,9 +463,8 @@ export async function requireEntitledUser() {
     where: { id: user.id },
     select: { planTier: true, role: true, bonusProUntil: true, stripeProUntil: true },
   });
-  // Ingen rad (kontot raderat mitt i sessionen) → behåll token:ens värden och
-  // låt anroparen falla på sitt eget fel. ⛔ Anta ALDRIG Pro när vi inte vet.
-  if (!fresh) return user;
+  // Ingen rad = kontot är raderat mitt i sessionen. Token:ens gamla plan får inte gälla.
+  if (!fresh) throw new AuthError(401, "Du måste vara inloggad.");
   const merged = {
     ...user,
     planTier: fresh.planTier,
@@ -416,10 +477,28 @@ export async function requireEntitledUser() {
   return { ...merged, isPro: isPro(merged) };
 }
 
+/**
+ * Gäller inloggningen fortfarande, enligt DATABASEN? Token:en får vara 30 min gammal, så en stulen
+ * telefon räknas som inloggad en stund efter att lösenordet återställts. Fråga här innan något
+ * startas som lever längre än så (en push-registrering, en öppen meddelandeström).
+ */
+export async function loginIsValid(user: { id: string; loginAt?: number }): Promise<boolean> {
+  const row = await prisma.user.findUnique({ where: { id: user.id }, select: { sessionsValidFrom: true } });
+  return row !== null && loginStillValid(user.loginAt, row.sessionsValidFrom);
+}
+
+/**
+ * Kasta i API-routes som kräver en roll. Rollen bekräftas i DATABASEN: token:en kan vara
+ * 30 min gammal, och en raderad eller nedgraderad admin ska inte ha kvar sina rättigheter
+ * så länge. Token:en prövas först, så den som inte är admin väcker aldrig Neon.
+ */
 export async function requireRole(role: Role) {
   const user = await requireUser();
   if (!hasRole(user.role, role)) throw new AuthError(403, "Du saknar behörighet.");
-  return user;
+  const fresh = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true } });
+  if (!fresh) throw new AuthError(401, "Du måste vara inloggad.");
+  if (!hasRole(fresh.role, role)) throw new AuthError(403, "Du saknar behörighet.");
+  return { ...user, role: fresh.role };
 }
 
 export class AuthError extends Error {

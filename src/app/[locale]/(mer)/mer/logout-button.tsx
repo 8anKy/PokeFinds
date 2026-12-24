@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { signOut } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
 import { setAuthHint } from "@/lib/auth-hint";
+import { unregisterPush } from "@/lib/push-client";
 
 export function LogoutButton() {
   const t = useTranslations("More");
@@ -15,6 +16,7 @@ export function LogoutButton() {
         // Capacitor-appen). EN enda navigering (replace, ingen refresh): refresh()
         // re-hämtade den nu utloggade /mer-sidan → server-redirect till /logga-in
         // SAMTIDIGT som push:en ville till /produkter = kapplöpning/flimmer i WebView:en.
+        await unregisterPush(); // före signOut — kräver sessionen
         await signOut({ redirect: false });
         setAuthHint(false);
         router.replace("/produkter");

@@ -26,6 +26,37 @@ function postPush(body: Record<string, unknown>): void {
   }).catch(() => {});
 }
 
+/** Telefonens token, sparad så att utloggningen vet VILKEN rad som ska bort (servern ser bara kontot). */
+const TOKEN_KEY = "foilio:push-token";
+const UNREGISTER_TIMEOUT_MS = 1500;
+
+/**
+ * Utloggning: ta bort telefonen från kontot, annars fortsätter den visa kontots notiser för den som håller
+ * i den. ⛔ Måste köras FÖRE signOut (anropet kräver sessionen). Kastar aldrig och väntar högst 1,5 s, så
+ * att det går att logga ut utan nät. No-op på webb — där sparas ingen token.
+ */
+export async function unregisterPush(): Promise<void> {
+  // AbortSignal.timeout saknas i äldre WebViews — därför egen timer.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UNREGISTER_TIMEOUT_MS);
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    const res = await fetch("/api/push/subscribe", {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+      signal: ctrl.signal,
+    });
+    if (res.ok) localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* utan nät eller lagring: utloggningen ska gå igenom ändå */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Bridge = { isNativePlatform: () => boolean; getPlatform: () => string; Plugins?: { PushNotifications?: any } };
 
@@ -96,6 +127,11 @@ async function wireRegistration(PushNotifications: any, platform: string) {
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await PushNotifications.addListener("registration", (token: any) => {
+    try {
+      localStorage.setItem(TOKEN_KEY, token.value);
+    } catch {
+      /* lagringen avstängd ⇒ notiserna fungerar, men utloggningen kan inte städa */
+    }
     postPush({ token: token.value, platform });
   });
   // APNs-registrering kan misslyckas asynkront (t.ex. fel nyckel-miljö) → rapportera
@@ -124,7 +160,11 @@ export async function enablePush(): Promise<{ ok: boolean; reason?: string }> {
   }
 }
 
-/** Tyst om-registrering vid app-start om tillstånd redan givet (fångar roterade tokens). */
+/**
+ * Tyst om-registrering om tillstånd redan givet: vid app-start (fångar roterade tokens) och efter varje
+ * inloggning. ⛔ Inloggningen MÅSTE anropa den: utloggningen tog bort telefonen från kontot, och utan en ny
+ * registrering hade användaren stått utan larm till nästa kallstart.
+ */
 export async function refreshPush(): Promise<void> {
   try {
     // Bara för inloggade — token hör till en användare. Utloggad → hoppa över

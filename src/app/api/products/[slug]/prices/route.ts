@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, jsonCached } from "@/lib/api";
 import { ServiceError } from "@/lib/errors";
+import { publicLimit } from "@/lib/public-limit";
 import { getPriceHistory } from "@/services/products";
 
 const querySchema = z.object({
@@ -14,6 +15,8 @@ export async function GET(
   { params }: { params: { slug: string } }
 ) {
   try {
+    const limited = await publicLimit(req, "product-prices", 120);
+    if (limited) return limited;
     const { days } = querySchema.parse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );

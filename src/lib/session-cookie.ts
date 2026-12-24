@@ -17,12 +17,11 @@
  * hinten med ett `Set-Cookie` FRÅN SERVERN (som ITP inte kapar). Kostnad: två
  * cookie-uppslag, noll krypto, noll DB. Ingen skrivning sker när de är eniga.
  *
- * ⛔ Vi läser bara att sessionscookien FINNS, vi verifierar den inte. Hinten är
- * per definition en gissning som servern ändå överprövar (middleware + API), och
- * en HMAC-verifiering per publik sidvisning vore att betala krypto för ett
- * UI-tips. Webbläsaren släpper själv cookien vid utgång, så "finns" ≈ "inte
- * utgången". Den riktiga kollen ligger kvar där den hör hemma: `getToken` på de
- * skyddade vägarna, som rensar hinten när token inte går att lösa upp.
+ * ⛔ En cookie som inte går att DEKRYPTERA räknas fortfarande som "finns": webbläsaren
+ * släpper den själv vid utgång, och de skyddade vägarna rensar hinten. Undantaget är en
+ * ÅTERKALLAD inloggning (2026-12-24): den dekrypteras men saknar `id`, och då tar
+ * middleware bort både cookien och hinten. Stod de kvar såg telefonen inloggad ut medan
+ * varje anrop fick 401.
  */
 
 /** NextAuth v4 döper sessionscookien olika beroende på om origin är säkert. */
@@ -45,10 +44,11 @@ export const AUTH_HINT_COOKIE = "fo_auth";
  * alltså sessionen — ALLA loggades ut exakt 30 dygn efter login hur aktiva de än
  * var. Middleware förnyar nu i stället, utan en enda DB-fråga.
  *
- * ⛔ Ett år, inte "för alltid". En JWT-session går inte att återkalla (det finns
- * ingen sessionstabell att radera ur), så en stulen cookie är giltig tills den går
- * ut. För en användare som öppnar appen någon gång per år är det här omöjligt att
- * skilja från "aldrig", och det lämnar ändå en bortre gräns för en tappad telefon.
+ * ⛔ Ett år, inte "för alltid". Det finns ingen sessionstabell att radera ur, så en
+ * stulen cookie gäller tills den går ut eller lösenordet återställs
+ * (`User.sessionsValidFrom`). För en användare som öppnar appen någon gång per år är
+ * det här omöjligt att skilja från "aldrig", och det lämnar ändå en bortre gräns för
+ * en tappad telefon.
  */
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 365;
 
@@ -99,6 +99,11 @@ export function sessionCookieCandidates(): string[] {
     out.push(name, `${name}.0`);
   }
   return out;
+}
+
+/** Är det här en sessionscookie, hel eller någon av delarna `.0`, `.1` …? */
+export function isSessionCookie(cookieName: string): boolean {
+  return SESSION_COOKIE_NAMES.some((n) => cookieName === n || cookieName.startsWith(`${n}.`));
 }
 
 /**

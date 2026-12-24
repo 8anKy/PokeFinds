@@ -29,7 +29,17 @@ export async function POST(req: Request) {
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash, resetToken: null, resetTokenExpiresAt: null },
+      data: {
+        passwordHash,
+        resetToken: null,
+        resetTokenExpiresAt: null,
+        // Loggar ut alla andra enheter: den som återställer gör det ofta för att någon
+        // annan är inne, och cookien förnyas annars så länge den används.
+        sessionsValidFrom: new Date(),
+        // Notiserna skickas per konto och bryr sig inte om sessionen: en utslängd telefon hade
+        // annars fortsatt visa chattmeddelanden. Den egna telefonen registreras vid inloggningen.
+        pushTokens: { deleteMany: {} },
+      },
     });
 
     return jsonOk({ message: "Ditt lösenord har uppdaterats. Du kan nu logga in." });

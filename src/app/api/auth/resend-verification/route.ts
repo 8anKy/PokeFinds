@@ -13,7 +13,10 @@ import { authError } from "@/lib/auth-errors";
 
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ email: z.string().trim().email("Ogiltig e-postadress.") });
+const schema = z.object({
+  // 254 = längsta giltiga adress. Den blir en nyckel i hastighetsspärrens minne.
+  email: z.string().trim().email("Ogiltig e-postadress.").max(254, "Ogiltig e-postadress."),
+});
 
 // Samma svar oavsett om adressen finns, är redan bekräftad eller aldrig funnits.
 // Endpointen får ALDRIG gå att använda för att kartlägga vilka konton som finns.

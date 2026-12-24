@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { apiError, jsonCached } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { publicLimit } from "@/lib/public-limit";
 import { getExploreFeed } from "@/services/products";
 import { gameFromParam } from "@/lib/game";
 import { csvEnum, csvString } from "@/lib/query-params";
@@ -29,11 +30,21 @@ const feedSchema = z.object({
   limit: z.coerce.number().int().min(1).max(48).default(24),
 });
 
+/** Svar som beror på VEM som frågar — får inte ligga kvar någonstans, varken i edge eller webbläsare. */
+const PRIVATE = { headers: { "Cache-Control": "private, no-store" } };
+
 export async function GET(req: NextRequest) {
   try {
     const { offset, limit, ...params } = feedSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );
+    // Söket i en egen, lägre hink: varje nytt sökord är en räkning + en sökning över hela katalogen, och en
+    // sökning har högst ~21 sidor. ⛔ Den oändliga listan stannar vid första felet, så bläddringen får gott
+    // om plats: 600 sidor i minuten är 14 400 produkter.
+    const limited = params.query
+      ? await publicLimit(req, "products-feed-search", 240)
+      : await publicLimit(req, "products-feed", 600);
+    if (limited) return limited;
     // "Bäst matchning" lyfter dina egna bevakningar/samling → sessionen behövs, och
     // svaret får då INTE ligga i en delad cache. Övriga sorteringar är identiska för
     // alla och cachas som förut.
@@ -48,11 +59,12 @@ export async function GET(req: NextRequest) {
     const isAdmin = role === "ADMIN" || role === "SUPERADMIN";
 
     // Fynd-feeden är Pro-only — gratis/utloggade får tom lista (infinite scroll stannar).
-    if (params.sort === "deals" && !session?.user?.isPro) {
-      return Response.json({ items: [], total: 0, hasMore: false });
+    const proOnly = params.sort === "deals";
+    if (proOnly && !session?.user?.isPro) {
+      return Response.json({ items: [], total: 0, hasMore: false }, PRIVATE);
     }
     if (adminOnly && !isAdmin) {
-      return Response.json({ items: [], total: 0, hasMore: false });
+      return Response.json({ items: [], total: 0, hasMore: false }, PRIVATE);
     }
 
     const userId = personalizable ? session?.user?.id : undefined;
@@ -64,7 +76,7 @@ export async function GET(req: NextRequest) {
     // ⛔ Den grindade feeden får ALDRIG i den delade cachen: CDN:en nycklar på URL:en,
     //    så admins riktiga svar och den tomma listan hade delat post — vem som får
     //    vilket beror på vem som råkade fråga först.
-    return userId || adminOnly ? Response.json(result) : jsonCached(result, 120);
+    return userId || adminOnly || proOnly ? Response.json(result, PRIVATE) : jsonCached(result, 120);
   } catch (e) {
     return apiError(e);
   }

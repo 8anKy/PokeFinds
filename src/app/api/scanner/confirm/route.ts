@@ -8,6 +8,8 @@ import { apiError, jsonOk } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ServiceError } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { assertCollectionRoom } from "@/services/collection-cap";
 import { getProductValues } from "@/services/products";
 import { estimateCardValue } from "@/services/scanner";
 
@@ -29,6 +31,9 @@ const confirmSchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await requireUser();
+    // Samma hink och tak som POST /api/collection: rutten skriver en ny rad per anrop, även för samma skanning.
+    const { ok } = await rateLimit(`collection-add:${user.id}`, 1200, 60_000);
+    if (!ok) throw new ServiceError(429, "För många förfrågningar — vänta en stund.");
     const input = confirmSchema.parse(await req.json());
 
     // Verifiera att jobbet finns och tillhör användaren.
@@ -63,6 +68,7 @@ export async function POST(req: Request) {
       ? (await getProductValues([productId])).get(productId) ?? null
       : await estimateCardValue(input.cardId);
 
+    await assertCollectionRoom(user.id, 1);
     const item = await prisma.collectionItem.create({
       data: {
         userId: user.id,

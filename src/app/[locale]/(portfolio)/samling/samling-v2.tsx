@@ -596,6 +596,10 @@ export function SamlingV2(props: SamlingV2Props) {
                 <div className="mt-2.5 text-[13px] leading-snug text-[#a1a1aa]">{tp("publicHint")}</div>
                 {manage.isPublic && p && p.itemCount === 0 && <div className="mt-2 text-[13px] leading-snug text-[#a1a1aa]">{tp("publicEmptyHint")}</div>}
                 {manage.del && p && <div className="mt-3.5 text-sm leading-snug text-[#e4e4e7]">{tp("deleteExplain", { count: p.itemCount })}</div>}
+                {/* Posterna faller till standardpärmen — är den offentlig blir privata kort synliga. */}
+                {manage.del && p && !p.isPublic && p.itemCount > 0 && portfolios.some((x) => x.isDefault && x.isPublic) && (
+                  <div className="mt-2 text-sm leading-snug text-[#e4e4e7]">{tp("deletePublicHint")}</div>
+                )}
                 <button type="button" disabled={busy} onClick={() => void saveManage()} className={`mt-[18px] h-[52px] w-full text-base ${WHITE_BTN}`} style={{ opacity: busy ? 0.6 : 1 }}>
                   {manage.del && p ? tp("deleteConfirm", { count: p.itemCount }) : tp("save")}
                 </button>

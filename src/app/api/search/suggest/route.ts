@@ -9,6 +9,7 @@ import { utcDaysAgo } from "@/lib/utils";
 import { NOT_HIDDEN, newSetSingleWhere } from "@/lib/product-visibility";
 import { isSealedCategory } from "@/lib/product-category";
 import { gameFromParam } from "@/lib/game";
+import { publicLimit } from "@/lib/public-limit";
 
 /**
  * Sökförslag (autocomplete). KVOT-KRITISKT: får ALDRIG göra en Neon-fråga per
@@ -210,6 +211,9 @@ function score(e: IndexEntry, qNorm: string, qCompact: string, words: string[]):
 
 export async function GET(req: NextRequest) {
   try {
+    // Ett anrop per skrivpaus och användare, så hinken är stor. Den skyddar processorn (indexet ligger i minnet).
+    const limited = await publicLimit(req, "search-suggest", 600);
+    if (limited) return limited;
     const sp = req.nextUrl.searchParams;
     const raw = (sp.get("q") ?? "").slice(0, 100);
     // `limit` + `kind` = mobilens direktsök (rutnät med kortfält). Utan dem: rubrikförslagen som förut.

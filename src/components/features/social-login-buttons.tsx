@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/input";
 import { IconAppleLogo, IconGoogle } from "@/components/ui/brand-icons";
+import { refreshPush } from "@/lib/push-client";
 import { socialLogin, socialProviderEnabled } from "@/lib/social-login";
 import type { OAuthProvider } from "@/lib/oauth-id-token";
 
@@ -36,6 +37,7 @@ export function SocialLoginButtons({ next, mode }: { next: string; mode: "login"
       const outcome = await socialLogin(provider, next);
       if (outcome.kind === "redirecting") return; // sidan byts — behåll laddningen
       if (outcome.kind === "signed-in") {
+        void refreshPush(); // utloggningen tog bort telefonen från kontot — registrera den igen
         router.push(outcome.target);
         router.refresh();
         return;

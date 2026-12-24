@@ -311,6 +311,16 @@ export async function reportConversation(
 ): Promise<{ id: string }> {
   const conv = await getConversationForUser(conversationId, reporterId);
   if (!conv) throw new ServiceError(404, "Samtalet hittades inte.");
+  // En öppen anmälan per person och samtal: en ny skriver om skälet på den som redan
+  // väntar, så att samma samtal inte fyller modereringslistan.
+  const open = await prisma.chatReport.findFirst({
+    where: { conversationId, reporterId, status: "OPEN" },
+    select: { id: true },
+  });
+  if (open) {
+    await prisma.chatReport.update({ where: { id: open.id }, data: { reason: reason.trim() } });
+    return open;
+  }
   const report = await prisma.chatReport.create({
     data: { conversationId, reporterId, reason: reason.trim() },
     select: { id: true },

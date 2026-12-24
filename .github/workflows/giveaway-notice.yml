@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Komplettera EN adress efter ett delvis misslyckat utskick (kräver send_to_all)."
+        description: "Komplettera EN mottagare efter ett delvis misslyckat utskick: helst användar-id:t ur loggen, annars adressen (kräver send_to_all)."
         type: string
         default: ""
 
@@ -50,6 +50,13 @@ jobs:
       EMAIL_FROM: ${{ vars.EMAIL_FROM }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
     steps:
+      # ⛔ FÖRST AV ALLT. Repot är publikt, och det är Actions-loggarna också. Värdet läses ur
+      # event-filen, aldrig via `${{ }}` eller env här: båda skrivs ut i stegets egen rubrik.
+      # Efter det här steget står *** i loggen var värdet än dyker upp.
+      - name: Dölj mottagaren i loggen
+        run: |
+          mottagare=$(jq -r '.inputs.only // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "${mottagare}" ]; then echo "::add-mask::${mottagare}"; fi
       - name: Förkrav — hemligheterna måste vara satta
         run: |
           # Ett saknat förkrav här är ett FEL, inte en tyst no-op: någon har tryckt
@@ -72,10 +79,12 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npx prisma generate
       - name: Skicka
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           if [ "${{ inputs.send_to_all }}" = "true" ]; then
-            if [ -n "${{ inputs.only }}" ]; then
-              npx tsx scripts/send-giveaway-notice.ts --send-to-all --only="${{ inputs.only }}"
+            if [ -n "${ONLY}" ]; then
+              npx tsx scripts/send-giveaway-notice.ts --send-to-all --only="${ONLY}"
             else
               npx tsx scripts/send-giveaway-notice.ts --send-to-all
             fi

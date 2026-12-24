@@ -18,6 +18,9 @@ import {
 } from "@/lib/object-storage";
 import { parseGradingImage } from "@/services/grading/contract";
 
+/** Uppladdningen tar normalt under en sekund. S3-klienten har ingen egen tidsgräns, och kontots graderingslås väntar. */
+const UPLOAD_TIMEOUT_MS = 30_000;
+
 export interface GradingPhotoKeys {
   front: string | null;
   back: string | null;
@@ -32,7 +35,13 @@ async function storeOne(userId: string, jobId: string, side: "front" | "back", d
   if (!type || !ext) return null;
   const key = buildGradingPhotoKey(userId, jobId, side, ext);
   if (!key) return null;
-  await putImage(key, bytes, type);
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    putImage(key, bytes, type),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("bucketen svarade inte")), UPLOAD_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
   return key;
 }
 

@@ -19,8 +19,8 @@ const updateSchema = z.object({
   // till OGRADERAT, inte bara byta till ett annat bolag.
   gradingCompany: z.string().max(50).nullable().optional(),
   grade: z.string().max(20).nullable().optional(),
+  // ⛔ Ingen `imageUrl` — se POST i ../route.ts.
   notes: z.string().max(1000).optional(),
-  imageUrl: z.string().url().optional(),
   // Flytta till pärm: id, eller null = standardpärmen.
   portfolioId: z.string().min(1).nullable().optional(),
   // Stjärnan i samlingen. Bara visning och sortering.

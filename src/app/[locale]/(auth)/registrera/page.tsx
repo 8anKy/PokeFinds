@@ -7,6 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { useRouter } from "@/i18n/navigation";
 import { signIn } from "next-auth/react";
 import { setAuthHint } from "@/lib/auth-hint";
+import { refreshPush } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
 import { Input, PasswordInput, Label, FieldError } from "@/components/ui/input";
 import { suggestEmailCorrection } from "@/lib/email-typo";
@@ -225,6 +226,7 @@ export default function RegisterPage() {
         return;
       }
       setAuthHint(true);
+      void refreshPush(); // telefonen kan ha tillståndet kvar från ett tidigare konto
       router.push("/onboarding");
       router.refresh();
     } catch {

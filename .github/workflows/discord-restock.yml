@@ -154,11 +154,15 @@ jobs:
           now=$(date +%s)
           # API-fel: en överlämning går ändå (vakten i `post` stoppar en ev. dubblett),
           # en kall start avstår (pingern försöker igen om 2 min).
+          # ⛔ PULL REQUEST-KÖRNINGAR RÄKNAS ALDRIG (här, i vakten och i kickoff): en forks PR kan
+          #    ändra den här filen till `on: pull_request`, och GitHub listar den körningen under
+          #    samma fil. Ett jobb med namnet `post` hade då fått lanen att avstå.
           if ! runs=$(gh api "repos/$GH_REPO/actions/workflows/discord-restock.yml/runs?per_page=40" \
             | jq -r --argjson me "$ME" '.workflow_runs[]
                 | select(.id != $me)
                 | select(.status == "in_progress" or .status == "queued")
                 | select((.display_title // "") | endswith("(test)") | not)
+                | select((.event // "") | startswith("pull_request") | not)
                 | "\(.id) \(.run_started_at // .created_at)"'); then
             if [ -n "$FROM" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; else echo "go=false" >> "$GITHUB_OUTPUT"; fi
             echo "::warning::Grinden kunde inte läsa körningarna (föregångare: ${FROM:-ingen})."
@@ -225,7 +229,11 @@ jobs:
         run: |
           set -euo pipefail
           kick() { # workflow-fil, ISO-tid sedan när, [högsta antal starter, default 1]
-            runs=$(gh run list -w "$1" --created ">=$2" --limit 20 --json conclusion)
+            # Inte pull requests, se grinden: en forks körning hade räknats som nattens. Gränsen är en
+            # full sida (fortfarande ETT anrop), för filtret går efter den: med 20 kunde sådana
+            # körningar tränga ut den äkta, och då hade den startats en gång till.
+            runs=$(gh run list -w "$1" --created ">=$2" --limit 100 --json conclusion,event \
+              -q '[.[] | select((.event // "") | startswith("pull_request") | not)]')
             n=$(jq 'length' <<< "$runs")
             red=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "startup_failure" or .conclusion == "timed_out")] | length' <<< "$runs")
             if [ "$n" = "0" ]; then
@@ -500,7 +508,7 @@ jobs:
             while kill -0 "$PID" 2>/dev/null; do
               sleep 60
               ids=$(gh api "repos/$GH_REPO/actions/workflows/discord-restock.yml/runs?status=in_progress&per_page=20" 2>/dev/null \
-                | jq -r --argjson me "$ME" ".workflow_runs[] | select(.id < \$me) | select((.display_title // \"\") | endswith(\"(test)\") | not) | .id" 2>/dev/null) || continue
+                | jq -r --argjson me "$ME" ".workflow_runs[] | select(.id < \$me) | select((.display_title // \"\") | endswith(\"(test)\") | not) | select((.event // \"\") | startswith(\"pull_request\") | not) | .id" 2>/dev/null) || continue
               for id in $ids; do
                 [ "$id" = "$FROM" ] && continue
                 st=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" 2>/dev/null | jq -r "[.jobs[] | select(.name == \"post\") | .status][0] // \"\"" 2>/dev/null)

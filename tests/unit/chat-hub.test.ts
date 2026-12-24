@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   _resetHub,
   connectionCount,
+  connectionCountFor,
   encodeSse,
   isConnected,
   publish,
@@ -32,6 +33,8 @@ describe("chat-hub", () => {
     const off = subscribe("u2", () => undefined);
     expect(isConnected("u2")).toBe(true);
     expect(connectionCount()).toBe(1);
+    expect(connectionCountFor("u2")).toBe(1);
+    expect(connectionCountFor("u3")).toBe(0);
     off();
     expect(isConnected("u2")).toBe(false);
     expect(connectionCount()).toBe(0);

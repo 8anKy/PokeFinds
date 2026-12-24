@@ -21,6 +21,7 @@
  *    Discord-fel får inte synas som ett misslyckat inlägg för användaren.
  */
 import { discordFetch } from "@/lib/discord";
+import { linkText, textWithoutLinks } from "@/lib/discord-text";
 import { formatPrice } from "@/lib/format";
 import { localeUrl } from "@/lib/canonical";
 import type { ListingKindValue } from "@/lib/listing-rules";
@@ -108,7 +109,7 @@ export function buildMarketEmbed(post: MarketThreadPost) {
   if (post.condition && CONDITION_LABEL[post.condition]) {
     fields.push({ name: "Skick", value: CONDITION_LABEL[post.condition], inline: true });
   }
-  fields.push({ name: "Säljare", value: clamp(post.authorName, 100), inline: true });
+  fields.push({ name: "Säljare", value: clamp(textWithoutLinks(post.authorName), 100), inline: true });
   if (post.productSlug) {
     fields.push({
       name: "Marknadspris",
@@ -121,8 +122,9 @@ export function buildMarketEmbed(post: MarketThreadPost) {
     title: clamp(headline(post), MAX_TITLE),
     url: threadUrl(post.id),
     // Radbrytningarna behålls ("Skick: …" / "Språk: …" på egna rader); bara tomrader slås ihop.
+    // Vanliga adresser får stå kvar (säljare länkar sina annonser), men aldrig dolda bakom text.
     description: clamp(
-      post.content.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n\n").trim(),
+      linkText(post.content.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n\n").trim()),
       MAX_DESCRIPTION
     ),
     color: BRAND_COLOR,

@@ -9,14 +9,18 @@ import { sendMail } from "@/lib/mailer";
 import { signupCodeEmail } from "@/emails/templates";
 import { generateSignupCode, hashSignupCode, SIGNUP_CODE_TTL_MS } from "@/lib/signup-code";
 import { authError } from "@/lib/auth-errors";
+import { cleanDisplayName, isReservedDisplayName } from "@/lib/display-name";
 
 export const dynamic = "force-dynamic";
 
 const schema = z.object({
-  email: z.string().trim().email("Ogiltig e-postadress."),
+  email: z.string().trim().email("Ogiltig e-postadress.").max(254, "Ogiltig e-postadress."),
   // Namnet valideras REDAN HÄR (inte bara i /register): ett upptaget namn ska
   // stoppa användaren vid "Skicka kod", inte efter att koden hämtats ur inkorgen.
-  name: z.string().trim().min(2, "Namnet måste vara minst 2 tecken.").max(80),
+  name: z
+    .string()
+    .transform(cleanDisplayName)
+    .pipe(z.string().min(2, "Namnet måste vara minst 2 tecken.").max(80)),
 });
 
 /**
@@ -43,10 +47,12 @@ export async function POST(req: NextRequest) {
 
     // Samma kontroll (och besked) som /register — den är fortfarande facit vid
     // själva skapandet; det här är samma dom, bara tidigare.
-    const nameTaken = await prisma.user.findFirst({
-      where: { name: { equals: name, mode: "insensitive" } },
-      select: { id: true },
-    });
+    const nameTaken =
+      isReservedDisplayName(name) ||
+      (await prisma.user.findFirst({
+        where: { name: { equals: name, mode: "insensitive" } },
+        select: { id: true },
+      }));
     if (nameTaken) {
       return NextResponse.json(
         authError("nameTaken", "name"),

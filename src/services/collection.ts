@@ -7,6 +7,7 @@ import { COLLECTION_SETTLE_MARKER, pickCardValue, settledMarketValue, type Marke
 import { cachedRead } from "@/lib/cache";
 import { normalizePrinting, parseImportNumber } from "@/lib/import-normalize";
 import type { ImportDraftRow } from "@/lib/import-rows";
+import { assertCollectionRoom } from "@/services/collection-cap";
 import { resolveImportRows } from "@/services/collection-import";
 import { resolvePortfolioIdForWrite } from "@/services/portfolios";
 import { collectionGrading } from "@/lib/graded-slab";
@@ -214,6 +215,7 @@ export async function addCollectionItem(userId: string, input: CollectionItemInp
       include: COLLECTION_INCLUDE,
     });
   }
+  await assertCollectionRoom(userId, 1);
   return prisma.collectionItem.create({
     data: { userId, ...input, portfolioId: portfolioId ?? null, quantity: addQty },
     include: COLLECTION_INCLUDE,
@@ -976,6 +978,7 @@ export async function importCollectionRows(
   });
 
   if (valid.length === 0) return { imported: 0, errors, unmatched: 0 };
+  await assertCollectionRoom(userId, valid.length);
 
   const drafts: ImportDraftRow[] = valid.map((v) => ({
     row: v.row,

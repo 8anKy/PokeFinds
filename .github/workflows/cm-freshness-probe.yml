@@ -17,6 +17,10 @@ on:
     - cron: "15 */2 * * *"
   workflow_dispatch:
 
+# Minsta möjliga rättighet, samma block som i de andra jobben: inget här skriver till GitHub.
+permissions:
+  contents: read
+
 concurrency:
   group: cm-freshness-probe
   cancel-in-progress: false

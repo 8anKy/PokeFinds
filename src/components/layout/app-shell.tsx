@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { usePathname } from "@/i18n/navigation";
 import { signOut } from "next-auth/react";
 import { setAuthHint } from "@/lib/auth-hint";
+import { unregisterPush } from "@/lib/push-client";
 import { cn } from "@/lib/utils";
 import { useCommunityV2 } from "@/lib/use-community-v2";
 import { UnseenDot } from "@/components/ui/unseen-dot";
@@ -194,7 +195,8 @@ export function AppShell({
             <button
               onClick={() => {
                 setAuthHint(false);
-                void signOut({ callbackUrl: "/" });
+                // unregisterPush före signOut — kräver sessionen. Kastar aldrig.
+                void unregisterPush().then(() => signOut({ callbackUrl: "/" }));
               }}
               className="hidden rounded-lg px-3 py-1.5 text-sm text-ink-muted hover:bg-surface-overlay hover:text-ink sm:inline-block"
             >

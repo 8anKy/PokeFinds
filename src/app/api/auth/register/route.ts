@@ -17,12 +17,16 @@ import { resolveCreatorCode } from "@/services/creator-codes";
 import { signupBonusUntil, signupCampaignFromEnv } from "@/lib/signup-campaign";
 import { readDeviceId } from "@/lib/guest-device";
 import { signupPlatformFrom } from "@/lib/signup-platform";
+import { cleanDisplayName, isReservedDisplayName } from "@/lib/display-name";
 
 export const dynamic = "force-dynamic";
 
 const schema = z.object({
-  name: z.string().trim().min(2, "Namnet måste vara minst 2 tecken.").max(80),
-  email: z.string().trim().email("Ogiltig e-postadress."),
+  name: z
+    .string()
+    .transform(cleanDisplayName)
+    .pipe(z.string().min(2, "Namnet måste vara minst 2 tecken.").max(80)),
+  email: z.string().trim().email("Ogiltig e-postadress.").max(254, "Ogiltig e-postadress."),
   password: z.string().min(8, "Lösenordet måste vara minst 8 tecken.").max(128),
   // Koden från "Skicka kod"-steget (/api/auth/register/send-code) — beviset på
   // att adressen är användarens egen. Utan giltig kod skapas inget konto.
@@ -64,10 +68,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const nameTaken = await prisma.user.findFirst({
-      where: { name: { equals: name, mode: "insensitive" } },
-      select: { id: true },
-    });
+    // Ett namn som ser ut som Scoutr självt räknas som upptaget (lib/display-name.ts).
+    const nameTaken =
+      isReservedDisplayName(name) ||
+      (await prisma.user.findFirst({
+        where: { name: { equals: name, mode: "insensitive" } },
+        select: { id: true },
+      }));
     if (nameTaken) {
       return NextResponse.json(
         authError("nameTaken", "name"),

@@ -27,11 +27,11 @@ on:
         type: boolean
         default: false
       to:
-        description: "Skicka BARA till denna adress (provutskick). Tomt = alla mottagare."
+        description: "Skicka BARA till denna mottagare (provutskick; helst användar-id, annars adress). Tomt = alla mottagare."
         type: string
         default: ""
       skip:
-        description: "Kommaseparerade adresser att hoppa över (t.ex. den som redan fått provutskicket)"
+        description: "Kommaseparerade användar-id eller adresser att hoppa över (t.ex. den som redan fått provutskicket)"
         type: string
         default: ""
 
@@ -50,6 +50,14 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
+      # ⛔ FÖRST AV ALLT. Repot är publikt, och det är Actions-loggarna också. Värdena läses ur
+      # event-filen, aldrig via `${{ }}` eller env här: båda skrivs ut i stegets egen rubrik.
+      # `skip` maskas adress för adress, för det är så skriptet delar listan.
+      - name: Dölj mottagarna i loggen
+        run: |
+          jq -r '"\(.inputs.to // ""),\(.inputs.skip // "")"' "$GITHUB_EVENT_PATH" | tr ',' '\n' | while read -r mottagare; do
+            if [ -n "${mottagare}" ]; then echo "::add-mask::${mottagare}"; fi
+          done
       - name: Förkrav — DATABASE_URL och RESEND_API_KEY måste vara satta
         id: guard
         run: |
@@ -79,10 +87,12 @@ jobs:
       - if: steps.nm.outputs.cache-hit != 'true'
         run: npx prisma generate
       - name: Skicka inbjudan
+        env:
+          TO: ${{ inputs.to }}
+          SKIP: ${{ inputs.skip }}
         run: |
-          args=""
-          if [ "${{ inputs.apply }}" = "true" ]; then args="${args} --apply"; fi
-          if [ -n "${{ inputs.to }}" ]; then args="${args} --to=${{ inputs.to }}"; fi
-          if [ -n "${{ inputs.skip }}" ]; then args="${args} --skip=${{ inputs.skip }}"; fi
-          echo "Kör: scripts/send-discord-invite.ts${args}"
-          npx tsx scripts/send-discord-invite.ts ${args}
+          args=()
+          if [ "${{ inputs.apply }}" = "true" ]; then args+=(--apply); fi
+          if [ -n "${TO}" ]; then args+=("--to=${TO}"); fi
+          if [ -n "${SKIP}" ]; then args+=("--skip=${SKIP}"); fi
+          npx tsx scripts/send-discord-invite.ts "${args[@]}"

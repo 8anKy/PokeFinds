@@ -14,7 +14,7 @@
  */
 import { z } from "zod";
 import { apiError, jsonOk } from "@/lib/api";
-import { resolveScanActorKey } from "@/lib/scan-actor";
+import { guestIpLimit, resolveScanActorKey } from "@/lib/scan-actor";
 import { ServiceError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { identifyCardArt } from "@/services/scanner";
@@ -35,6 +35,9 @@ export async function POST(req: Request) {
     // CPU:n (~20 ms per poll sedan SIMD-kärnan, art-index.ts).
     const { ok } = await rateLimit(`scanner-art:${key}`, 600, 60 * 1000);
     if (!ok) throw new ServiceError(429, "För många förfrågningar.");
+    // Gäster även per adress — ett nytt påhittat enhets-id per poll gav annars obegränsat med CPU.
+    // Ett 429 här är ofarligt: klienten hoppar över svaret och bara namnchippet uteblir.
+    await guestIpLimit(req, key, "scanner-art", 900);
     const { fingerprints, structFingerprints } = schema.parse(await req.json());
     return jsonOk(await identifyCardArt({ fingerprints, structFingerprints }));
   } catch (e) {

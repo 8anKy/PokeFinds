@@ -59,6 +59,8 @@ export const API_ERROR_KEYS: Record<string, string> = {
   "Svaret innehåller ord som inte är tillåtna i forumet. Ändra texten och försök igen.": "profanityReply",
   "Du har skapat för många trådar på kort tid. Försök igen om en stund.": "rateLimitPosts",
   "Du har svarat för många gånger på kort tid. Försök igen om en stund.": "rateLimitComments",
+  // ⛔ Koden går ut i svaret: den får inte avslöja att det är en blockering.
+  "Det går inte att svara på den här tråden.": "threadReplyUnavailable",
   "Du har rapporterat för många trådar på kort tid. Försök igen om en stund.": "rateLimitReports",
   "Bilduppladdning är inte tillgänglig just nu.": "uploadUnavailable",
   "Du har laddat upp för många bilder. Försök igen om en stund.": "rateLimitUploads",
@@ -109,6 +111,7 @@ export const API_ERROR_KEYS: Record<string, string> = {
   "Importen innehåller fler än 5 000 rader.": "collectionImportTooLarge",
   "Importen hittades inte.": "collectionImportNotFound",
   "Importen är redan ångrad.": "collectionImportAlreadyUndone",
+  "Samlingen är full. Taket är 20 000 poster.": "collectionFull",
   "Aviseringen hittades inte.": "alertNotFound",
   "Erbjudandet hittades inte.": "offerNotFound",
   "productId saknas.": "productIdMissing",
@@ -127,6 +130,8 @@ export const API_ERROR_KEYS: Record<string, string> = {
   "För många rapporter på kort tid.": "rateLimitReports",
   "Graderingsleverantör ej konfigurerad.": "gradingUnavailable",
   "Graderingen kunde inte tolkas. Försök igen.": "gradingFailed",
+  "En gradering pågår redan. Vänta tills den är klar.": "gradingInProgress",
+  "Du har graderat för många kort i dag. Försök igen i morgon.": "gradingDayLimit",
   "För många nya enheter från den här adressen.": "deviceRateLimit",
   // billing / tradera
   "Betalning är inte färdigkonfigurerad.": "billingUnavailable",

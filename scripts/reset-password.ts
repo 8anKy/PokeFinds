@@ -21,6 +21,8 @@ const EMAIL = process.env.EMAIL;
 const NEW_PASSWORD = process.env.NEW_PASSWORD;
 if (!EMAIL || !NEW_PASSWORD) throw new Error("Sätt EMAIL och NEW_PASSWORD i env.");
 if (NEW_PASSWORD.length < 8) throw new Error("NEW_PASSWORD måste vara minst 8 tecken.");
+// Samma tak som formuläret — inloggningen nekar längre lösenord än 200 tecken.
+if (NEW_PASSWORD.length > 128) throw new Error("NEW_PASSWORD får vara högst 128 tecken.");
 
 const url =
   process.env.TARGET === "local" ? process.env.DATABASE_URL : process.env.NEON_DATABASE_URL;
@@ -34,7 +36,12 @@ async function main() {
   if (!user) throw new Error(`Ingen användare med e-post ${EMAIL} i ${db}.`);
 
   const passwordHash = await bcrypt.hash(NEW_PASSWORD!, 10);
-  await prisma.user.update({ where: { email: EMAIL! }, data: { passwordHash } });
+  // Loggar ut kontot överallt och stänger av telefonernas notiser, precis som
+  // återställningen på webben (api/auth/reset).
+  await prisma.user.update({
+    where: { email: EMAIL! },
+    data: { passwordHash, sessionsValidFrom: new Date(), pushTokens: { deleteMany: {} } },
+  });
   console.log(`✅ Lösenord uppdaterat för ${EMAIL} (roll ${user.role}) i databas "${db}".`);
   await prisma.$disconnect();
 }

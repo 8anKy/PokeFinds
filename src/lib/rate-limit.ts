@@ -6,6 +6,41 @@ import { getRedis } from "@/lib/queue";
 
 const memory = new Map<string, { count: number; resetAt: number }>();
 
+/** Längre nycklar än så här lagras som hash. Nyckeln bär ofta indata (e-post, enhets-id). */
+const MAX_KEY_LENGTH = 200;
+
+/**
+ * ⛔ Web Crypto, aldrig `import crypto`: en statisk crypto-import fäller `next build`
+ * om filen någon gång hamnar i edge-bundlen (se lib/ses.ts).
+ */
+async function boundedKey(key: string): Promise<string> {
+  if (key.length <= MAX_KEY_LENGTH) return key;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return `sha256:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+const SWEEP_INTERVAL_MS = 60_000;
+let lastSweepAt = 0;
+
+/**
+ * Utgångna räknare slängs, högst en gång i minuten. Förut togs en nyckel bara bort när
+ * SAMMA nyckel kom tillbaka, så påhittade nycklar låg kvar tills processen startade om.
+ * ⛔ Kasta aldrig en räknare som fortfarande gäller (t.ex. "äldst först" vid ett tak):
+ * då räcker det att fylla minnet med skräp för att nollställa `login-fail:`-räknarna.
+ */
+function sweepExpired(now: number) {
+  if (now - lastSweepAt < SWEEP_INTERVAL_MS) return;
+  lastSweepAt = now;
+  memory.forEach((entry, key) => {
+    if (entry.resetAt < now) memory.delete(key);
+  });
+}
+
+/** Bara för testerna: hur många räknare som ligger i minnet. */
+export function _memorySize(): number {
+  return memory.size;
+}
+
 // Nedgraderingen Redis → in-memory får aldrig ske TYST i prod: per-instans-räknare
 // nollas vid varje deploy och delas inte mellan instanser (brute force-skyddet
 // försvagas). En rad per process räcker — inte en per anrop.
@@ -17,10 +52,11 @@ function warnDegraded(err: unknown) {
 }
 
 export async function rateLimit(
-  key: string,
+  rawKey: string,
   limit: number,
   windowMs: number
 ): Promise<{ ok: boolean; remaining: number }> {
+  const key = await boundedKey(rawKey);
   const redis = getRedis();
   if (redis) {
     try {
@@ -36,6 +72,7 @@ export async function rateLimit(
   }
   // In-memory fallback
   const now = Date.now();
+  sweepExpired(now);
   const entry = memory.get(key);
   if (!entry || entry.resetAt < now) {
     memory.set(key, { count: 1, resetAt: now + windowMs });
@@ -46,7 +83,8 @@ export async function rateLimit(
 }
 
 /** Läser räknaren UTAN att öka den (för "räkna bara misslyckanden"-mönster). */
-export async function peekRateLimit(key: string): Promise<number> {
+export async function peekRateLimit(rawKey: string): Promise<number> {
+  const key = await boundedKey(rawKey);
   const redis = getRedis();
   if (redis) {
     try {
@@ -62,7 +100,8 @@ export async function peekRateLimit(key: string): Promise<number> {
 }
 
 /** Nollställer en räknare (t.ex. lyckad inloggning rensar misslyckade försök). */
-export async function clearRateLimit(key: string): Promise<void> {
+export async function clearRateLimit(rawKey: string): Promise<void> {
+  const key = await boundedKey(rawKey);
   const redis = getRedis();
   if (redis) {
     try {

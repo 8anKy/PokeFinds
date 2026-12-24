@@ -579,7 +579,10 @@ class Engine:
     # ---------- publikt ----------
     def identify(self, image_bytes):
         t0 = time.time()
-        color = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
+        try:
+            color = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:  # fler pixlar än OPENCV_IO_MAX_IMAGE_PIXELS (Dockerfile)
+            color = None
         if color is None:
             return {"error": "bad-image"}
         arr = cv2.cvtColor(color, cv2.COLOR_BGR2GRAY)

@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Komplettera EN e-postadress (kräver send_to_all + skip_push)."
+        description: "Komplettera EN mottagare: helst användar-id:t ur loggen, annars adressen (kräver send_to_all + skip_push)."
         type: string
         default: ""
 
@@ -50,6 +50,13 @@ jobs:
       APNS_BUNDLE_ID: se.foilio.app
       APNS_PRODUCTION: "true"
     steps:
+      # ⛔ FÖRST AV ALLT. Repot är publikt, och det är Actions-loggarna också. Värdet läses ur
+      # event-filen, aldrig via `${{ }}` eller env här: båda skrivs ut i stegets egen rubrik.
+      # Efter det här steget står *** i loggen var värdet än dyker upp.
+      - name: Dölj mottagaren i loggen
+        run: |
+          mottagare=$(jq -r '.inputs.only // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "${mottagare}" ]; then echo "::add-mask::${mottagare}"; fi
       - name: Förkrav
         run: |
           missing=""
@@ -66,10 +73,12 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npx prisma generate
       - name: Skicka
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
-          args=""
-          [ "${{ inputs.send_to_all }}" = "true" ] && args="$args --send-to-all"
-          [ "${{ inputs.skip_push }}" = "true" ] && args="$args --skip-push"
-          [ "${{ inputs.skip_email }}" = "true" ] && args="$args --skip-email"
-          [ -n "${{ inputs.only }}" ] && args="$args --only=${{ inputs.only }}"
-          npx tsx scripts/send-giveaway-launch.ts $args
+          args=()
+          [ "${{ inputs.send_to_all }}" = "true" ] && args+=(--send-to-all)
+          [ "${{ inputs.skip_push }}" = "true" ] && args+=(--skip-push)
+          [ "${{ inputs.skip_email }}" = "true" ] && args+=(--skip-email)
+          [ -n "${ONLY}" ] && args+=("--only=${ONLY}")
+          npx tsx scripts/send-giveaway-launch.ts "${args[@]}"

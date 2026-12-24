@@ -18,6 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runWeeklyDigest } from "../src/jobs/weekly-digest";
+import { maskEmail } from "../src/lib/log-mask";
 
 const outPath = process.argv[2];
 const onlyEmail = process.argv[3];
@@ -41,7 +42,7 @@ runWeeklyDigest(new Date(), {
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
       fs.writeFileSync(outPath, mail.html, "utf8");
       console.log(`\nSkrev ${outPath}`);
-      console.log(`  mottagare : ${email}`);
+      console.log(`  mottagare : ${maskEmail(email)}`);
       console.log(`  ämne      : ${mail.subject}`);
       console.log(`  storlek   : ${(mail.html.length / 1024).toFixed(1)} kB`);
     }

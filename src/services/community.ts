@@ -17,6 +17,7 @@ import { hasRole } from "@/lib/auth";
 import { imageUrls } from "@/lib/object-storage";
 import { canSetListingStatus } from "@/lib/listing-rules";
 import { cachedRead } from "@/lib/cache";
+import { isBlockedEitherWay } from "@/services/blocks";
 import type {
   ListingKind,
   ListingStatus,
@@ -603,6 +604,11 @@ export async function addComment(postId: string, userId: string, content: string
     select: { id: true, isHidden: true, userId: true, title: true, group: { select: { slug: true } } },
   });
   if (!post || post.isHidden) throw new ServiceError(404, "Tråden hittades inte.");
+  // Blockering stoppar även svar: annars når texten blockerarens telefon som push.
+  // ⛔ Neutral text — vi avslöjar aldrig att någon är blockerad.
+  if (await isBlockedEitherWay(userId, post.userId)) {
+    throw new ServiceError(403, "Det går inte att svara på den här tråden.");
+  }
   const [comment] = await prisma.$transaction([
     prisma.comment.create({
       data: { postId, userId, content },

@@ -18,7 +18,7 @@ import { getStreakBonus } from "@/services/streak";
 import { ServiceError } from "@/lib/errors";
 // ⛔ Delad med skannern OCH adminens kostnadsvy — kvotfönstret måste vara
 // samma gräns överallt. Se src/lib/utils.ts.
-import { startOfMonthUtc } from "@/lib/utils";
+import { startOfMonthUtc, utcToday } from "@/lib/utils";
 import { resolveGradedCard } from "@/services/grading/card-link";
 import { storeGradingPhotos } from "@/services/grading/photos";
 import { ClaudeVisionGradingAdapter } from "@/services/grading/claude-vision";
@@ -103,6 +103,22 @@ export function getGradingAdapter(planTier: PlanTier): GradingAdapter {
 const TRIAL_GRADING_LIMIT_MESSAGE =
   "Under provperioden ingår gratisplanens AI-graderingar. Fler öppnas när Pro börjar.";
 
+/**
+ * Dygnstak på ALLA försök, även misslyckade (UTC-dygn). Månadskvoten räknar bara lyckade, men
+ * modellen debiterar även ett svar som inte går att tolka — ett foto som får svaret att spricka
+ * hade annars gett obegränsat med betalda anrop.
+ */
+const DAILY_ATTEMPTS: Record<PlanTier, number> = { FREE: 10, PREMIUM: 25 };
+
+/**
+ * Längsta väntan på modellen. Utan gräns höll ett anrop som aldrig fick svar kvar `gradingNow` i Nodes ~5 minuter,
+ * och varje nytt försök möttes av "En gradering pågår redan".
+ */
+const MODEL_TIMEOUT_MS = 120_000;
+
+/** Konton med en gradering på gång. ⛔ Modulglobalt räcker så länge sajten kör i EN process. */
+const gradingNow = new Set<string>();
+
 export interface GradingQuota {
   /** Antal graderingar gjorda denna månad. */
   used: number;
@@ -151,10 +167,29 @@ export interface GradingJobResult {
 }
 
 /**
+ * En gradering i taget per konto. Kvoten läses före jobbraden skrivs, så parallella anrop
+ * såg alla samma lediga plats och tog sig förbi månadsgränsen.
+ */
+export async function runGradingJob(
+  ...args: Parameters<typeof gradeOnce>
+): Promise<GradingJobResult> {
+  const [userId] = args;
+  if (gradingNow.has(userId)) {
+    throw new ServiceError(429, "En gradering pågår redan. Vänta tills den är klar.");
+  }
+  gradingNow.add(userId);
+  try {
+    return await gradeOnce(...args);
+  } finally {
+    gradingNow.delete(userId);
+  }
+}
+
+/**
  * Kör en komplett gradering: kvotkontroll → GradingJob (RUNNING) → adapter →
  * spara resultat (COMPLETED). Vid fel markeras jobbet FAILED och felet kastas.
  */
-export async function runGradingJob(
+async function gradeOnce(
   userId: string,
   planTier: PlanTier,
   frontDataUrl: string,
@@ -188,7 +223,20 @@ export async function runGradingJob(
   });
 
   try {
-    const result = await adapter.grade(frontDataUrl, backDataUrl, context);
+    // Efter att raden skapats, så att försöket räknar sig självt; ett nekat blir FAILED nedan.
+    const attempts = await prisma.gradingJob.count({
+      where: { userId, createdAt: { gte: utcToday() } },
+    });
+    if (attempts > DAILY_ATTEMPTS[planTier]) {
+      throw new ServiceError(429, "Du har graderat för många kort i dag. Försök igen i morgon.");
+    }
+
+    const signal = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+    const result = await adapter.grade(frontDataUrl, backDataUrl, { ...context, signal }).catch((error) => {
+      if (!signal.aborted) throw error;
+      console.error(`[grading/${adapter.name}] inget svar inom ${MODEL_TIMEOUT_MS / 1000} s, anropet avbröts.`);
+      throw new ServiceError(502, "Graderingen kunde inte tolkas. Försök igen.");
+    });
 
     // KATALOGKORTET, om det går att styrka. Historiken har ingen bild att visa —
     // användarens foton sparas aldrig — så katalogbilden är den enda som finns.

@@ -41,4 +41,16 @@ describe("storeGradingPhotos", () => {
     putImage.mockRejectedValue(new Error("down"));
     expect(await storeGradingPhotos("u1", "job1", jpeg, jpeg)).toBeNull();
   });
+
+  it("en bucket som aldrig svarar håller inte graderingen (och kontots lås) längre än 30 s", async () => {
+    vi.useFakeTimers();
+    try {
+      putImage.mockReturnValue(new Promise(() => undefined));
+      const keys = storeGradingPhotos("u1", "job1", jpeg, jpeg);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await keys).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

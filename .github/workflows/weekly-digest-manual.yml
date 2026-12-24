@@ -32,7 +32,7 @@ on:
         type: boolean
         default: true
       to:
-        description: "Skicka BARA till denna adress. ⛔ Tomt = ALLA mottagare."
+        description: "Skicka BARA till denna mottagare (helst användar-id, annars adress). ⛔ Tomt = ALLA mottagare."
         type: string
         default: ""
 
@@ -58,6 +58,13 @@ jobs:
       NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
       UNSUBSCRIBE_SECRET: ${{ secrets.UNSUBSCRIBE_SECRET }}
     steps:
+      # ⛔ FÖRST AV ALLT. Repot är publikt, och det är Actions-loggarna också. Värdet läses ur
+      # event-filen, aldrig via `${{ }}` eller env här: båda skrivs ut i stegets egen rubrik.
+      # Efter det här steget står *** i loggen var värdet än dyker upp.
+      - name: Dölj mottagaren i loggen
+        run: |
+          mottagare=$(jq -r '.inputs.to // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "${mottagare}" ]; then echo "::add-mask::${mottagare}"; fi
       - name: Förkrav — DATABASE_URL och RESEND_API_KEY måste vara satta
         run: |
           # Till skillnad från de schemalagda jobben är ett saknat förkrav här ett
@@ -90,10 +97,11 @@ jobs:
       - if: steps.nm.outputs.cache-hit != 'true'
         run: npx prisma generate
       - name: Skicka veckobrevet
+        env:
+          TO: ${{ inputs.to }}
         run: |
-          args=""
-          if [ "${{ inputs.dry_run }}" = "true" ]; then args="${args} --dry-run"; fi
-          if [ "${{ inputs.force }}" = "true" ]; then args="${args} --force"; fi
-          if [ -n "${{ inputs.to }}" ]; then args="${args} --to=${{ inputs.to }}"; fi
-          echo "Kör: scripts/weekly-digest-run.ts${args}"
-          npx tsx scripts/weekly-digest-run.ts ${args}
+          args=()
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args+=(--dry-run); fi
+          if [ "${{ inputs.force }}" = "true" ]; then args+=(--force); fi
+          if [ -n "${TO}" ]; then args+=("--to=${TO}"); fi
+          npx tsx scripts/weekly-digest-run.ts "${args[@]}"

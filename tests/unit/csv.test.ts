@@ -15,6 +15,7 @@ vi.mock("@/lib/db", () => ({
     collectionItem: {
       findMany: (...args: unknown[]) => collectionFindMany(...args),
       create: (...args: unknown[]) => collectionCreate(...args),
+      count: async () => 0, // taket för antal poster, se collection-cap.test.ts
     },
     card: { findMany: (...args: unknown[]) => cardFindMany(...args) },
     // Pärmarna (kolumnen `portfolio`, sist): standardpärmen + en till.

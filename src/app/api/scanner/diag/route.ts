@@ -10,7 +10,7 @@ import { z } from "zod";
 import { apiError, jsonOk } from "@/lib/api";
 import { ServiceError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
-import { resolveScanActorKey } from "@/lib/scan-actor";
+import { guestIpLimit, resolveScanActorKey } from "@/lib/scan-actor";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     const key = await resolveScanActorKey(req);
     const { ok } = await rateLimit(`scanner-diag:${key}`, 40, 60 * 1000);
     if (!ok) throw new ServiceError(429, "För många förfrågningar.");
+    await guestIpLimit(req, key, "scanner-diag", 60);
     const d = schema.parse(await req.json());
     console.log(
       `[scan-diag] r=${d.r} video=${d.vw ?? "-"}x${d.vh ?? "-"} box=${d.cw ?? "-"}x${d.ch ?? "-"} win=${d.iw ?? "-"}x${d.ih ?? "-"} ` +

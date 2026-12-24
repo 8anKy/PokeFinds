@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { requireUser, AuthError } from "@/lib/auth";
+import { ServiceError } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const sessionUser = await requireUser();
+    // All data läses in i minnet per anrop. Tio i timmen räcker för den som försöker om (art. 15/20).
+    const { ok } = await rateLimit(`gdpr-export:${sessionUser.id}`, 10, 60 * 60 * 1000);
+    if (!ok) throw new ServiceError(429, "För många förfrågningar — vänta en stund.");
 
     const user = await prisma.user.findUnique({
       where: { id: sessionUser.id },

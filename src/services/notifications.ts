@@ -5,6 +5,7 @@
 import { AlertStatus, AlertType, StockStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendMail, isPermanentMailError } from "@/lib/mailer";
+import { maskError } from "@/lib/log-mask";
 import { sendPush } from "@/lib/push";
 import { newListingEmail, preorderEmail, priceAlertEmail, releasedEmail, restockAlertEmail, withEmailNote } from "@/emails/templates";
 import { alertDueWhere, freeDelayMinutes, freeDelayNotice } from "@/lib/free-restock-alert";
@@ -332,7 +333,7 @@ async function buildAlertDmPricing(alert: {
       soldCount: sold?.count ?? null,
     };
   } catch (e) {
-    console.warn("[notifications] DM-prisrader kunde inte byggas:", e instanceof Error ? e.message : e);
+    console.warn("[notifications] DM-prisrader kunde inte byggas:", maskError(e));
     return null;
   }
 }
@@ -416,9 +417,10 @@ export async function dispatchPendingAlerts(): Promise<{ sent: number; failed: n
         },
       });
       failed++;
+      // ⛔ Aldrig rått: scrape-all, cardmarket-refresh och hot-card-refresh skriver det här i en publik logg.
       console.error(
         `[notifications] Kunde inte skicka alert ${alert.id}${permanent ? " (permanent fel — inga omförsök)" : ""}:`,
-        err
+        maskError(err)
       );
     }
   }

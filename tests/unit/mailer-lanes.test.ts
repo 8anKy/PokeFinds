@@ -91,4 +91,38 @@ describe("mailer-lanes", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("slow", { status: 429 })));
     await expect(sendMail(input)).rejects.toSatisfy((e) => !isPermanentMailError(e));
   });
+
+  // Larmjobben kör i GitHub Actions, och där är loggarna publika.
+  describe("mottagarens adress syns inte i en logg", () => {
+    const input = { to: "anna@example.com", subject: "Påfyllt", html: "<p>x</p>", text: "x" };
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    it.each(["bulk", "transactional"] as const)("%s: ett svar som citerar adressen maskas i felet", async (lane) => {
+      const { sendMail } = await mailer();
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("Invalid to: anna@example.com", { status: 422 })));
+      await expect(sendMail({ ...input, lane })).rejects.toSatisfy(
+        (e) => /422: Invalid to: a\*\*\*@e\*\*\*\.com/.test(String(e)) && !(e as Error).stack?.includes("anna@")
+      );
+    });
+
+    it.each([
+      ["saknad nyckel i produktion", "production", ""],
+      ["konsolläge", "test", "console"],
+    ])("%s", async (_, nodeEnv, mode) => {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.BREVO_API_KEY;
+      vi.stubEnv("NODE_ENV", nodeEnv);
+      vi.stubEnv("EMAIL_MODE", mode);
+      const spies = [vi.spyOn(console, "log"), vi.spyOn(console, "error")].map((s) => s.mockImplementation(() => undefined));
+      const { sendMail } = await mailer();
+      await sendMail(input).catch(() => undefined);
+      const logged = spies.flatMap((s) => s.mock.calls.flat()).join("\n");
+      expect(logged).toContain("a***@e***.com");
+      expect(logged).not.toContain("anna@example.com");
+      expect(calls).toHaveLength(0);
+    });
+  });
 });

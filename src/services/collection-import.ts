@@ -31,6 +31,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { ServiceError } from "@/lib/errors";
 import { normalizeTitle } from "@/lib/utils";
+import { assertCollectionRoom } from "@/services/collection-cap";
 import { matchProduct, type MatchIndex } from "@/scrapers/matching";
 import { looksSealed, type ImportDraftRow } from "@/lib/import-rows";
 import type { CardCondition, CardLanguage } from "@prisma/client";
@@ -584,6 +585,7 @@ export async function commitImport(userId: string, input: CommitInput): Promise<
   if (input.items.length > IMPORT_CHUNK_LIMIT) {
     throw new ServiceError(400, "Importen innehåller fler än 5 000 rader.");
   }
+  await assertCollectionRoom(userId, input.items.length);
 
   const matched = input.items.filter((i) => i.cardId || i.productId).length;
 

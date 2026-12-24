@@ -22,19 +22,20 @@
  * Kör (bara via workflowet — RESEND_API_KEY finns inte lokalt):
  *   npx tsx scripts/send-release-notes.ts                 # förhandsgranskning till ägaren
  *   npx tsx scripts/send-release-notes.ts --send-to-all   # skarpt
- *   npx tsx scripts/send-release-notes.ts --send-to-all --only=x@y.se
+ *   npx tsx scripts/send-release-notes.ts --send-to-all --only=<användar-id>
  */
 import { prisma } from "@/lib/db";
 import { providerFor, sendMail } from "@/lib/mailer";
 import { releaseNotesEmail } from "@/emails/templates";
 import { requireUnsubscribeSecret, unsubscribeUrl } from "@/lib/unsubscribe-token";
+import { maskEmail, maskEmails, maskError } from "@/lib/log-mask";
 
 const OWNER = "milostheking88@gmail.com";
 // `||`, inte `??`: workflowet kan sätta variabeln till TOM sträng (2026-08-16 gav
 // det relativa länkar i veckobrevet). Apex, aldrig www.
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://scoutr.se";
 const sendToAll = process.argv.includes("--send-to-all");
-/** Skicka bara till EN adress — för att komplettera efter ett delvis misslyckat utskick. */
+/** Skicka bara till EN mottagare (användar-id eller adress) — för att komplettera efter ett delvis misslyckat utskick. */
 const only = /--only=(\S+)/.exec(process.argv.join(" "))?.[1];
 
 /**
@@ -93,9 +94,9 @@ async function main() {
     return;
   }
 
-  const targets = only ? recipients.filter((r) => r.email === only) : recipients;
-  if (only && targets.length === 0) throw new Error(`--only=${only} matchar ingen mottagare med nyheter PÅ.`);
-  if (only) console.log(`--only=${only} → ${targets.length} mottagare`);
+  const targets = only ? recipients.filter((r) => r.id === only || r.email === only) : recipients;
+  if (only && targets.length === 0) throw new Error(`--only=${maskEmails(only)} matchar ingen mottagare med nyheter PÅ.`);
+  if (only) console.log(`--only=${maskEmails(only)} → ${targets.length} mottagare`);
 
   let ok = 0,
     failed = 0;
@@ -107,8 +108,9 @@ async function main() {
       ok++;
     } catch (e) {
       failed++;
-      retryable.push(r.email);
-      console.error(`FEL ${r.email}: ${String(e).slice(0, 120)}`);
+      // ⛔ Actions-loggen är publik: id och maskad adress, aldrig adressen (lib/log-mask.ts).
+      retryable.push(r.id);
+      console.error(`FEL ${r.id} (${maskEmail(r.email)}): ${maskError(e).slice(0, 120)}`);
     }
     await sleep(SEND_GAP_MS);
   }
@@ -116,7 +118,7 @@ async function main() {
   // ⛔ EN TYST DELFRAMGÅNG ÄR DET FARLIGA UTFALLET. Skriv ut exakt vilka som ska
   // köras om, och FAILA rött — annars ser körningen grön ut och ingen kompletterar.
   if (failed > 0) {
-    console.error(`\nKör om dessa: ${retryable.map((e) => `--only=${e}`).join(" ")}`);
+    console.error(`\nKör om dessa: ${retryable.map((id) => `--only=${id}`).join(" ")}`);
     process.exitCode = 1;
   }
 }

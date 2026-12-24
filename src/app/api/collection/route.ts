@@ -3,6 +3,8 @@ import { apiError, jsonOk } from "@/lib/api";
 import { recordActivity, withStreak } from "@/services/streak";
 import { effectivePlanTier } from "@/lib/plan";
 import { requireEntitledUser, requireUser } from "@/lib/auth";
+import { ServiceError } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
 import { addCollectionItem, listCollection } from "@/services/collection";
 import { markScanAdded } from "@/services/giveaway";
 import { CardCondition, CardLanguage } from "@prisma/client";
@@ -21,8 +23,9 @@ const collectionItemSchema = z
     estimatedValue: z.number().int().min(0).optional(), // öre
     gradingCompany: z.string().max(50).optional(),
     grade: z.string().max(20).optional(),
+    // ⛔ Ingen `imageUrl`: bilden visas för alla på en offentlig profil, så en egen adress
+    // hade spårat besökarna. Ingen klient skickar fältet; Zod sållar bort det tyst.
     notes: z.string().max(1000).optional(),
-    imageUrl: z.string().url().optional(),
     /** Pärm att lägga posten i. Utelämnad = standardpärmen. */
     portfolioId: z.string().min(1).optional(),
     // Stjärnan följer med när ett exemplar bryts ut till en egen post.
@@ -37,6 +40,9 @@ const collectionItemSchema = z
 export async function GET() {
   try {
     const user = await requireUser();
+    // Hela samlingen läses in i minnet per anrop. Ingen av våra klienter hämtar härifrån (sidan läser själv).
+    const { ok } = await rateLimit(`collection-list:${user.id}`, 30, 60_000);
+    if (!ok) throw new ServiceError(429, "För många förfrågningar — vänta en stund.");
     const items = await listCollection(user.id);
     return jsonOk({ items });
   } catch (e) {
@@ -47,6 +53,10 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const user = await requireEntitledUser();
+    // ⛔ Sänk inte taket: skannern och gästimporten skickar ett anrop per kort i en snabb
+    // slinga, och ett nekat kort hoppas över. Taket stoppar skript, aldrig en samlare.
+    const { ok } = await rateLimit(`collection-add:${user.id}`, 1200, 60_000);
+    if (!ok) throw new ServiceError(429, "För många förfrågningar — vänta en stund.");
     const { scanJobId, ...input } = collectionItemSchema.parse(await req.json());
     const item = await addCollectionItem(user.id, input);
     // Bokföringen får aldrig fälla tillägget — kortet ÄR redan i samlingen.

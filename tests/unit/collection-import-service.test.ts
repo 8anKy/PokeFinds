@@ -42,6 +42,7 @@ vi.mock("@/lib/db", () => ({
     },
     collectionItem: {
       deleteMany: (...args: unknown[]) => itemDeleteMany(...args),
+      count: async () => 0, // taket för antal poster, se collection-cap.test.ts
     },
     $transaction: (...args: unknown[]) => transaction(...args),
   },

@@ -4,12 +4,15 @@ import { ServiceError } from "@/lib/errors";
 import { isDirectOfferUrl } from "@/lib/marketplace-urls";
 import { NON_STORE_RETAILER_NAMES } from "@/services/products";
 import { isSponsoredNow } from "@/lib/sponsored-offer";
+import { publicLimit } from "@/lib/public-limit";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { slug: string } }
 ) {
   try {
+    const limited = await publicLimit(req, "product-offers", 120);
+    if (limited) return limited;
     const product = await prisma.product.findUnique({
       where: { slug: params.slug },
       select: {

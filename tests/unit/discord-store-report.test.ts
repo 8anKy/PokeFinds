@@ -74,6 +74,24 @@ describe("butikslarm från communityrapporter", () => {
     expect(JSON.stringify(e)).not.toMatch(/verifierat besök/i);
   });
 
+  it("⛔ kommentaren kan inte bära en förklädd länk, och inga adresser alls", () => {
+    const e = buildStoreReportEmbed(
+      post({ comment: "Kvar online: [Webhallen - köp här](https://kassa.example/a) eller HTTPS://kassa.example/b nu" })
+    );
+    expect(e.description).toContain("Kvar online: (Webhallen - köp här)([länk borttagen] eller [länk borttagen] nu");
+    expect(e.description).not.toMatch(/https?:/i);
+    expect(e.description).not.toContain("](");
+  });
+
+  it("⛔ en webbadress som visningsnamn blir ingen länk i larmkanalen", () => {
+    const reporter = (authorName: string) =>
+      buildStoreReportEmbed(post({ authorName, nearbyAtSubmit: true })).fields.find((f) => f.name === "Rapporterad av")!
+        .value;
+    expect(reporter("https://gratis-pro.example/vinn")).toBe("[länk borttagen] · 📍 platsuppgift nära butiken");
+    expect(reporter("[Scoutr](https://kassa.example)")).toMatch(/^\(Scoutr\)\(\[länk borttagen\] · /);
+    expect(reporter("Ash")).toMatch(/^Ash · /);
+  });
+
   it("visar medlemmarnas röster med levande relativ tid, och gul kant när senaste säger emot", () => {
     const at = new Date(NOW - 60_000).toISOString();
     const e = buildStoreReportEmbed(post({ confirmCount: 2, disputeCount: 1, lastVote: { kind: "DISPUTE", at } }));

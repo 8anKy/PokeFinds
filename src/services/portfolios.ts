@@ -91,26 +91,36 @@ export async function portfolioAllowance(userId: string, isPro: boolean) {
   return { count, limit: portfolioLimit(isPro), canCreate: canCreatePortfolio(count, isPro) };
 }
 
+/** Konton som skapar en pärm just nu. ⛔ Modulglobalt räcker så länge sajten kör i EN process. */
+const creatingNow = new Set<string>();
+
 export async function createPortfolio(userId: string, isPro: boolean, rawName: string) {
   const name = normalizePortfolioName(rawName);
   if (!name) throw new ServiceError(400, "Pärmen behöver ett namn.");
-  await ensureDefaultPortfolio(userId);
-  const count = await prisma.portfolio.count({ where: { userId } });
-  if (!canCreatePortfolio(count, isPro)) {
-    throw new ServiceError(
-      403,
-      isPro
-        ? "Du har redan så många pärmar som Pro tillåter."
-        : "Gratiskontot har en pärm. Uppgradera till Pro för upp till fem.",
-      PORTFOLIO_LIMIT_CODE
-    );
+  // Antalet läses före raden skrivs — parallella anrop såg annars alla samma lediga plats.
+  if (creatingNow.has(userId)) throw new ServiceError(429, "För många förfrågningar — vänta en stund.");
+  creatingNow.add(userId);
+  try {
+    await ensureDefaultPortfolio(userId);
+    const count = await prisma.portfolio.count({ where: { userId } });
+    if (!canCreatePortfolio(count, isPro)) {
+      throw new ServiceError(
+        403,
+        isPro
+          ? "Du har redan så många pärmar som Pro tillåter."
+          : "Gratiskontot har en pärm. Uppgradera till Pro för upp till fem.",
+        PORTFOLIO_LIMIT_CODE
+      );
+    }
+    const row = await prisma.portfolio.create({
+      // Ny pärm är PRIVAT tills ägaren säger något annat — att publicera är ett val.
+      data: { userId, name, isDefault: false, isPublic: false },
+      select: PORTFOLIO_SELECT,
+    });
+    return { ...row, itemCount: 0 } satisfies PortfolioRow;
+  } finally {
+    creatingNow.delete(userId);
   }
-  const row = await prisma.portfolio.create({
-    // Ny pärm är PRIVAT tills ägaren säger något annat — att publicera är ett val.
-    data: { userId, name, isDefault: false, isPublic: false },
-    select: PORTFOLIO_SELECT,
-  });
-  return { ...row, itemCount: 0 } satisfies PortfolioRow;
 }
 
 async function ownedPortfolio(userId: string, id: string) {

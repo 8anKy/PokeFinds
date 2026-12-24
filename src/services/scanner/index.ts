@@ -5,7 +5,7 @@
  * imageUrl sätts till "inline-upload". I produktion laddas bilden upp till
  * S3-kompatibel objektlagring och URL:en sparas här (se docs/SCANNER.md).
  */
-import type { PlanTier, Prisma, ScannerJob } from "@prisma/client";
+import type { PlanTier, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getStreakBonus } from "@/services/streak";
 import type { EngineResponse } from "@/lib/scanner-engine-shadow";
@@ -1905,110 +1905,6 @@ async function attachVariants(candidates: ScanCandidate[]): Promise<ScanCandidat
     if (variants.length > 1) c.variants = variants;
   }
   return candidates;
-}
-
-export interface ScanResult {
-  job: ScannerJob;
-  candidates: ScanCandidate[];
-}
-
-/**
- * Kör en komplett skanning: skapar ett ScannerJob (RUNNING), kör
- * OCR-adaptern, matchar mot katalogen och sparar resultatet (COMPLETED).
- * Vid fel markeras jobbet som FAILED och felet kastas vidare.
- *
- * ⛔ **DÖD I PRODUKTION OCH ETT HÅL OM DEN VÄCKS (belagt 2026-08-29).** Ingen
- * klient anropar `/api/scanner/upload` — 0 rader i hela ScannerJob-tabellen har
- * gått den här vägen. Men koden finns kvar, och den skiljer sig från
- * `identifyCard` på två sätt som båda är tysta:
- *   1. **Ingen bildsökning.** Vision anropas VILLKORSLÖST, så
- *      `artConfidentFrom`-grinden — som i dag gör 31,6 % av skanningarna gratis
- *      (mätt 2026-08-29, 463 av 1 466) — kringgås helt. Varje uppladdning skulle
- *      betala Gemini även när bilden ensam hade räckt.
- *   2. **Ingen `recall`.** Raden blir osynlig i mätningen. ⚠️ Och den får INTE
- *      "fixas" genom att skriva en tom `art`-lista: den läses som "bilden
- *      missade" i stället för "bilden tillfrågades aldrig". Se
- *      `.claude/rules/scanner.md`.
- * Ska vägen återupplivas: låt den gå genom `identifyCard` (servern kan räkna
- * avtrycket ur den uppladdade bilden med sharp, samma `fingerprintFromRgb`), rör
- * inte den här funktionen bit för bit.
- */
-export async function runScannerJob(
-  userId: string,
-  planTier: PlanTier,
-  imageDataUrl: string,
-  role?: string
-): Promise<ScanResult> {
-  const quota = await getScannerQuota(userId, planTier, role);
-  if (quota.remaining <= 0) {
-    // Kvoten är per KALENDERMÅNAD (startOfMonthUtc) — copyn sa förut "i dag/
-    // i morgon", vilket var fel och förvirrande när gränsen slog till.
-    throw new ServiceError(
-      429,
-      planTier === "PREMIUM"
-        ? `Du har nått månadens gräns på ${quota.limit} skanningar. Kvoten nollställs den 1:a.`
-        : `Du har använt dina ${quota.limit} gratis skanningar denna månad. Uppgradera till Pro för fler.`
-    );
-  }
-
-  const adapter = getOcrAdapter();
-
-  const job = await prisma.scannerJob.create({
-    data: {
-      userId,
-      // MVP: persistera inte base64-datan; produktion = S3-URL.
-      imageUrl: INLINE_UPLOAD,
-      status: "RUNNING",
-    },
-  });
-
-  try {
-    const ocr = await adapter.extractCardInfo(imageDataUrl);
-    const candidates = await matchCards(ocr);
-
-    const result: Prisma.JsonObject = {
-      provider: adapter.name,
-      // KOSTNADSAVTRYCK — samma nycklar som recordScanUsage skriver, så
-      // adminens kostnadsvy ser ALLA skanningsvägar. ⛔ Uppladdningsvägen
-      // (/api/scanner/upload) går inte via recordScanUsage och hade annars
-      // varit ett PERMANENT hål i kostnadsvyn, inte bara ett historiskt: varje
-      // uppladdad skanning hade räknats som "omätt" för alltid.
-      costModel: adapter.model,
-      ...(ocr.usage ? { costUsage: { ...ocr.usage } } : {}),
-      ocr: {
-        rawText: ocr.rawText,
-        guessedName: ocr.guessedName ?? null,
-        guessedNumber: ocr.guessedNumber ?? null,
-        confidence: ocr.confidence,
-      },
-      imageNote: "uploaded-inline",
-      // Casten är serialiseringsgränsen: ScanCandidate är en NAMNGIVEN typ utan
-      // index-signatur, vilket Prismas JsonObject kräver. Innehållet är ren JSON.
-      candidates: candidates.map((c) => ({ ...c })) as unknown as Prisma.JsonArray,
-    };
-
-    // Varje genomförd skanning räknas (träff eller no-match) — bara äkta fel
-    // (catch nedan → FAILED) är gratis.
-    const updated = await prisma.scannerJob.update({
-      where: { id: job.id },
-      data: { status: "COMPLETED", result, confidence: ocr.confidence },
-    });
-
-    return { job: updated, candidates };
-  } catch (error) {
-    await prisma.scannerJob
-      .update({
-        where: { id: job.id },
-        data: {
-          status: "FAILED",
-          result: {
-            error: error instanceof Error ? error.message : "Okänt fel",
-          },
-        },
-      })
-      .catch(() => undefined);
-    throw error;
-  }
 }
 
 /** Hämtar användarens senaste skanningar. */

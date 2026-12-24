@@ -7,6 +7,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { setAuthHint } from "@/lib/auth-hint";
 import { reconcileSessionPlan } from "@/lib/client-session";
+import { unregisterPush } from "@/lib/push-client";
 import {
   IconBell,
   IconChevronDown,
@@ -201,6 +202,7 @@ export function AccountMenu() {
                 // (full sidladdning i Capacitor-WebView:en hoppar till Safari) —
                 // en enda klientnavigering efter att hinten släckts.
                 void (async () => {
+                  await unregisterPush(); // före signOut — kräver sessionen
                   await signOut({ redirect: false });
                   setAuthHint(false);
                   router.replace("/produkter");

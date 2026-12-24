@@ -54,6 +54,7 @@ import {
 import { parseNotificationSettings } from "@/lib/notification-settings";
 import { PRO_USER_SELECT, isPro } from "@/lib/plan";
 import { requireUnsubscribeSecret, unsubscribeUrl } from "@/lib/unsubscribe-token";
+import { maskEmail, maskEmails, maskError } from "@/lib/log-mask";
 import { computeCollectionValue, type CollectionMover } from "@/services/collection";
 import {
   CM_MIN_CTE,
@@ -571,7 +572,7 @@ export async function runWeeklyDigest(
   const afterOptOut = recipients.length;
   if (opts?.onlyEmail) {
     const only = opts.onlyEmail.toLowerCase();
-    recipients = recipients.filter((u) => u.email.toLowerCase() === only);
+    recipients = recipients.filter((u) => u.id === opts.onlyEmail || u.email.toLowerCase() === only);
   }
 
   const pulse = await loadPlatformPulse(weekAgo, now);
@@ -588,7 +589,7 @@ export async function runWeeklyDigest(
     const why = opts?.onlyEmail
       ? afterOptOut === 0
         ? "alla kandidater har avregistrerat sig"
-        : `--to=${opts.onlyEmail} matchade ingen av ${afterOptOut} mottagare ` +
+        : `--to=${maskEmails(opts.onlyEmail)} matchade ingen av ${afterOptOut} mottagare ` +
           `(adressen är overifierad, redan mejlad den här veckan, eller finns inte)`
       : "alla kandidater har avregistrerat sig";
     console.log(
@@ -823,7 +824,8 @@ export async function runWeeklyDigest(
     opts?.onBuilt?.(user.email, mail);
 
     if (opts?.dryRun) {
-      console.log(`  [torrkörning] ${user.email} — "${mail.subject}"`);
+      // ⛔ Aldrig hela adressen: Actions-loggen är publik (lib/log-mask.ts).
+      console.log(`  [torrkörning] ${maskEmail(user.email)} — "${mail.subject}"`);
       result.sent++;
       continue;
     }
@@ -847,7 +849,7 @@ export async function runWeeklyDigest(
       });
       result.sent++;
     } catch (e) {
-      console.error(`[weekly-digest] Kunde inte mejla ${user.email}:`, e);
+      console.error(`[weekly-digest] Kunde inte mejla ${user.id} (${maskEmail(user.email)}): ${maskError(e)}`);
       result.failed++;
       // Permanent fel = adressen/innehållet blir aldrig rätt. Fortsätt inte blint
       // och samla på hårda studsar — samma regel som dispatchPendingAlerts.

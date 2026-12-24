@@ -27,6 +27,15 @@ describe("normalizeTitle", () => {
     expect(normalizeTitle("Låda för Pokémonkort")).toBe("lada for pokemonkort");
   });
 
+  it("⛔ en omöjlig teckenkod kastar inte — en enda annonstitel fällde hela nattsvepet", () => {
+    expect(normalizeTitle("Pikachu &#9999999999; ex")).toBe("pikachu 9999999999 ex");
+    expect(normalizeTitle("Pikachu &#xFFFFFFFF; ex")).toBe("pikachu xffffffff ex");
+  });
+
+  it("giltiga entiteter avkodas som förut", () => {
+    expect(normalizeTitle("Team Rocket&#x27;s Mewtwo &#233;")).toBe(normalizeTitle("Team Rocket's Mewtwo é"));
+  });
+
   it("returnerar tom sträng för enbart specialtecken", () => {
     expect(normalizeTitle("!!!***")).toBe("");
   });

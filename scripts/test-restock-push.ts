@@ -14,6 +14,7 @@ import { prisma, ensureDbAwake } from "../src/lib/db";
 import { stockAlertMessage } from "../src/services/alerts";
 import { dispatchPendingAlerts } from "../src/services/notifications";
 import { exitJob } from "../src/lib/job-exit";
+import { maskEmail } from "../src/lib/log-mask";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -42,7 +43,7 @@ async function main() {
   });
   if (!offer) throw new Error(`${retailer.name}: ingen köpbar offer med korglänk`);
   const tokens = await prisma.pushToken.count({ where: { userId: user.id } });
-  console.log(`Till ${user.email} (${user.role}, ${tokens} push-token): ${offer.product.title}`);
+  console.log(`Till ${maskEmail(user.email)} (${user.role}, ${tokens} push-token): ${offer.product.title}`);
   console.log(`  butik ${offer.url}\n  korg  ${offer.cartUrl}`);
   if (!apply) return console.log("Torrkörning — lägg till --apply för att skicka.");
   await prisma.alert.create({

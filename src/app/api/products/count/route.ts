@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { apiError, jsonCached } from "@/lib/api";
+import { publicLimit } from "@/lib/public-limit";
 import { countProducts } from "@/services/products";
 import { gameFromParam } from "@/lib/game";
 import { csvEnum, csvString } from "@/lib/query-params";
@@ -33,6 +34,9 @@ const countSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    // Filterarket frågar en gång per ändrat val — 240 rymmer flera på samma adress.
+    const limited = await publicLimit(req, "products-count", 240);
+    if (limited) return limited;
     const params = countSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );

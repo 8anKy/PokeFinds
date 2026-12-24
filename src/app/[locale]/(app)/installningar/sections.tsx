@@ -430,9 +430,15 @@ export function ConnectionsSection({ user }: { user: SettingsUser }) {
       toast({ title: t("traderaCancelledToast"), variant: "error" });
     } else if (tradera?.startsWith("fel")) {
       const detail = searchParams.get("tradera_detail");
+      // Koderna användaren kan göra något åt får en mening; resten visas som kod för felsökning.
+      const help: Record<string, string> = {
+        "fel-token": t("traderaErrorRejected"),
+        "fel-svarar-inte": t("traderaErrorUnavailable"),
+        "fel-annat-konto": t("traderaErrorOtherAccount"),
+      };
       toast({
         title: t("traderaErrorToast"),
-        description: detail ? `${tradera}: ${detail}` : tradera,
+        description: help[tradera] ?? (detail ? `${tradera}: ${detail}` : tradera),
         variant: "error",
       });
     }

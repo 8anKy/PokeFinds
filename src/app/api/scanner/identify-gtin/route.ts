@@ -16,7 +16,7 @@
  */
 import { z } from "zod";
 import { apiError, jsonOk } from "@/lib/api";
-import { actorKey, resolveScanActor } from "@/lib/scan-actor";
+import { actorKey, guestIpLimit, resolveScanActor } from "@/lib/scan-actor";
 import { getGuestQuota, recordDeviceScan } from "@/services/scanner/guest-device";
 import { prisma } from "@/lib/db";
 import { ServiceError } from "@/lib/errors";
@@ -75,6 +75,7 @@ export async function POST(req: Request) {
     if (!ok) {
       throw new ServiceError(429, "För många skanningar på kort tid. Vänta en stund.");
     }
+    await guestIpLimit(req, actorKey(actor), "scanner-gtin", 120);
 
     const input = schema.parse(await req.json());
 

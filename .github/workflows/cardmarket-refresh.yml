@@ -48,8 +48,10 @@ jobs:
           # ⛔ Bara en körning där PRISSTEGET gick grönt räknas (2026-11-24: nattkörningen dog i
           # prissteget, reserven såg "en körning har gått" och hoppade över — Pokémon stod utan
           # dagens pris). En överhoppad reserv är också "success" som körning, därför läses steget.
+          # ⛔ Och aldrig en pull request: en forks PR kan ändra den här filen och ha ett grönt steg med
+          # samma namn, och GitHub listar körningen under samma fil.
           n=0
-          for id in $(gh run list -w cardmarket-refresh.yml --created ">=$(date -u +%F)T00:00:00Z" --limit 20 --json databaseId -q ".[] | select(.databaseId != ${{ github.run_id }}) | .databaseId"); do
+          for id in $(gh run list -w cardmarket-refresh.yml --created ">=$(date -u +%F)T00:00:00Z" --limit 20 --json databaseId,event -q ".[] | select(.databaseId != ${{ github.run_id }}) | select((.event // \"\") | startswith(\"pull_request\") | not) | .databaseId"); do
             ok=$(gh run view "$id" --json jobs -q '[.jobs[] | select(.name == "refresh") | .steps[] | select(.name == "Priser + historik (RapidAPI)" and .conclusion == "success")] | length' || echo 0)
             if [ "$ok" != "0" ]; then n=$((n + 1)); fi
           done

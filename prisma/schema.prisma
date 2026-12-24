@@ -233,6 +233,10 @@ model User {
   stripeCommitmentEndsAt  DateTime?
   resetToken              String?      @unique
   resetTokenExpiresAt     DateTime?
+  // Inloggningar äldre än detta gäller inte längre (jwt-callbacken i lib/auth.ts). Sätts när
+  // lösenordet återställs, så att en stulen cookie dör med det gamla lösenordet. NULL = aldrig
+  // återställt ⇒ alla sessioner gäller, även de som utfärdades innan kolumnen fanns.
+  sessionsValidFrom       DateTime?
   onboardingCompleted     Boolean      @default(false)
   // ⛔ Defaulten MÅSTE spegla NOTIFICATION_DEFAULTS i src/lib/notification-settings.ts.
   // Glider de isär beter sig gamla och nya konton olika, tyst.

@@ -15,6 +15,16 @@ export function slugify(s: string): string {
 }
 
 /**
+ * Tecknet för en numerisk entitet, eller entiteten orörd när talet inte är ett tecken.
+ *
+ * ⛔ `String.fromCodePoint` KASTAR utanför Unicode. En enda annonstitel med
+ * "&#9999999999;" hade annars fällt hela nattsvepet innan något skrevs.
+ */
+export function codePointOr(whole: string, code: number): string {
+  return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+}
+
+/**
  * HTML-entiteter i butiksfeeds — MÅSTE avkodas före normalisering.
  *
  * Utan detta blir "Team Rocket&#x27;s Mewtwo ex" till "...rocket x27 s..." och
@@ -25,8 +35,8 @@ export function slugify(s: string): string {
  */
 function decodeHtmlEntities(s: string): string {
   return s
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (whole, h) => codePointOr(whole, parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (whole, d) => codePointOr(whole, parseInt(d, 10)))
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&apos;/gi, "'")

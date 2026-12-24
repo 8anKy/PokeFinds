@@ -1,5 +1,6 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth, hasRole } from "@/lib/auth";
@@ -48,17 +49,28 @@ function resetLabel(locale: string): string {
 type T = Awaited<ReturnType<typeof getTranslations<"More">>>;
 
 /**
+ * VEMS uppgifter får läsas ur databasen? Skalet ritas ur cookien, men den dekrypteras bara:
+ * en kopierad cookie hade annars visat kontots uppgifter här långt efter att lösenordet
+ * återställts. ⛔ Ta alltid användarens id härifrån före en läsning, aldrig ur cookien.
+ * `cache` = en prövning per rendering, inte en per ruta.
+ */
+const freshUser = cache(async () => {
+  const session = await auth();
+  if (!session?.user) redirect("/logga-in?callbackUrl=%2Fmer");
+  return session.user;
+});
+
+/**
  * KVOTERNA (skanningar + AI-gradering). Egen async-komponent bakom <Suspense>: sidan
  * ritas direkt ur sessionscookien och bara talen väntar på Neon (vid appstart sover
- * databasen). `auth()` HÄR, inte cookien: kvoten ska räknas på den färska planen.
+ * databasen). `freshUser()` HÄR, inte cookien: kvoten ska räknas på den färska planen.
  *
  * ⛔ PRO SER "∞", INTE ETT TAL — Pro-taket är ett skydd (skäligt bruk i villkoren), ingen
  * produktgräns. Skriver sidan "2 996 kvar" har vi publicerat en gräns kunden aldrig fått se.
  */
-async function QuotaTiles({ userId }: { userId: string }) {
-  const [session, t, locale] = await Promise.all([auth(), getTranslations("More"), getLocale()]);
-  const role = session?.user?.role ?? "USER";
-  const isPro = !!session?.user?.isPro;
+async function QuotaTiles() {
+  const [user, t, locale] = await Promise.all([freshUser(), getTranslations("More"), getLocale()]);
+  const { id: userId, role, isPro } = user;
   const planTier = isPro ? "PREMIUM" : "FREE";
   const [scan, grade] = await Promise.all([
     getScannerQuota(userId, planTier, role),
@@ -119,7 +131,8 @@ function quotaFallback(t: T): QuotaTileData[] {
 }
 
 /** "Medlem sedan mars 2026 · Konto" — väntar på DB:n, raden står "Konto" så länge. */
-async function MemberSince({ userId }: { userId: string }) {
+async function MemberSince() {
+  const { id: userId } = await freshUser();
   const [t, locale, account] = await Promise.all([
     getTranslations("More"),
     getLocale(),
@@ -131,7 +144,8 @@ async function MemberSince({ userId }: { userId: string }) {
   return <>{t("headSub", { since })}</>;
 }
 
-async function HeadAvatar({ userId, name }: { userId: string; name: string }) {
+async function HeadAvatar({ name }: { name: string }) {
+  const { id: userId } = await freshUser();
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
   return <MerAvatar name={name} url={u?.avatarUrl} />;
 }
@@ -160,12 +174,12 @@ async function loadCounts(userId: string, withMessages: boolean): Promise<Counts
 }
 
 async function MerListLoaded(props: Omit<MerListProps, "counts">) {
-  const counts = await loadCounts(props.userId, props.communityV2);
+  const { id: userId } = await freshUser();
+  const counts = await loadCounts(userId, props.communityV2);
   return <MerList {...props} counts={counts} />;
 }
 
 interface MerListProps {
-  userId: string;
   t: T;
   isPro: boolean;
   isAdmin: boolean;
@@ -273,12 +287,11 @@ export default async function MerPage() {
   const isAdmin = hasRole(role, "MODERATOR");
   // Pro-märket ritas ur cookien (≤ 30 min gammalt) — en etikett, ingen behörighet.
   const isPro = session.isPro;
-  const userId = session.id;
   const [communityV2, locale] = await Promise.all([communityV2Request(role), getLocale()]);
   const name = session.name ?? t("defaultName");
   const month = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date());
   const tour = previewAllowedFor("APP_TOUR", { role: session.role, email: session.email });
-  const listProps = { userId, t, isPro, isAdmin, communityV2, tour };
+  const listProps = { t, isPro, isAdmin, communityV2, tour };
 
   return (
     // ⛔ INGET `data-native-bounce` här längre (ägaren 2026-12-02: "black bars on the top and
@@ -290,21 +303,21 @@ export default async function MerPage() {
         href="/installningar"
         avatar={
           <Suspense fallback={<MerAvatar name={name} />}>
-            <HeadAvatar userId={userId} name={name} />
+            <HeadAvatar name={name} />
           </Suspense>
         }
         name={name}
         chip={<PlanChip label={isPro ? t("planChipPro") : t("planChipFree")} pro={isPro} />}
         sub={
           <Suspense fallback={t("headSubFallback")}>
-            <MemberSince userId={userId} />
+            <MemberSince />
           </Suspense>
         }
       />
 
       <MerLabel className="mt-6">{t("quotaTitle", { month })}</MerLabel>
       <Suspense fallback={<QuotaRow tiles={quotaFallback(t)} />}>
-        <QuotaTiles userId={userId} />
+        <QuotaTiles />
       </Suspense>
       {!isPro && (
         <ProUpsellButton source="mer-quota" label={t("upsellButton", { price: t("proPrice") })} />

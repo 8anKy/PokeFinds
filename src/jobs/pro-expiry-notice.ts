@@ -22,6 +22,7 @@ import { prisma } from "@/lib/db";
 import { sendMail } from "@/lib/mailer";
 import { proExpiringEmail } from "@/emails/templates";
 import { isPro } from "@/lib/plan";
+import { maskEmail, maskError } from "@/lib/log-mask";
 
 /** Hur många dagar före utgång varningen skickas. */
 export const NOTICE_DAYS = 3;
@@ -120,7 +121,8 @@ export async function runProExpiryNotice(now = new Date()): Promise<ProExpiryRes
       });
       result.sent++;
     } catch (e) {
-      console.error(`[pro-expiry] Kunde inte mejla ${user.email}:`, e);
+      // ⛔ Nattjobbet loggar publikt (Actions): id och maskad adress, aldrig adressen.
+      console.error(`[pro-expiry] Kunde inte mejla ${user.id} (${maskEmail(user.email)}): ${maskError(e)}`);
       result.failed++;
     }
   }

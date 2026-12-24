@@ -9,7 +9,7 @@ import { z } from "zod";
 import { apiError, jsonOk } from "@/lib/api";
 import { recordActivity, withStreak } from "@/services/streak";
 import { effectivePlanTier, isPro } from "@/lib/plan";
-import { actorKey, resolveScanActor } from "@/lib/scan-actor";
+import { actorKey, guestIpLimit, resolveScanActor } from "@/lib/scan-actor";
 import { getGuestQuota, recordDeviceScan } from "@/services/scanner/guest-device";
 import { ServiceError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
@@ -35,6 +35,15 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 /** Nummerremsan i admin-diagnostiken: 1280 px bred JPEG (q 0,85) ligger på
  *  ~60–120 kB base64; 200 kB är en spärr mot det oväntade, inte en budget. */
 const STRIP_DIAG_MAX_CHARS = 200_000;
+/** Försök per gästenhet och dygn, träff eller miss. Tio gratis skanningar ryms tio gånger om. */
+const GUEST_ATTEMPTS_PER_DAY = 100;
+/**
+ * Missar per konto och dygn, UTÖVER kontots hela månadskvot. Taket räknar försök (träff eller miss) så att det
+ * inte går att runda, och kvoten läggs på så att den som matar igenom sin samling på en dag aldrig når det.
+ * ⛔ Sänk inte mycket: skannern läser ett 429 som "kvoten slut" och öppnar betalväggen.
+ */
+const USER_EXTRA_ATTEMPTS_PER_DAY = 2000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const schema = z.object({
   image: z
@@ -151,6 +160,9 @@ export async function POST(req: Request) {
     if (!ok) {
       throw new ServiceError(429, "För många skanningar på kort tid. Vänta en stund.");
     }
+    // Gäster även per adress: ett nytt påhittat enhets-id per anrop gick annars förbi taket ovan.
+    // ⛔ Sänk inte talet — många telefoner delar adress, och ett 429 här öppnar betalväggen.
+    await guestIpLimit(req, actorKey(actor), "scanner-identify", 60);
 
     const {
       image,
@@ -189,6 +201,18 @@ export async function POST(req: Request) {
       );
     }
 
+    // DYGNSTAKET (2026-12-24): en miss drar ingen kvot, så varken gästens 10 eller kontots 30 tog någonsin slut
+    // på bilder utan kort — och motorn (ett kort i taget, ~85/min) gick att hålla upptagen för alla andra.
+    // Varje inloggad miss skriver dessutom en ScannerJob-rad, som håller databasen vaken.
+    const isAdmin = !!user && (user.role === "ADMIN" || user.role === "SUPERADMIN");
+    if (!isAdmin) {
+      const day =
+        actor.kind === "guest"
+          ? await rateLimit(`scanner-guest-day:${actor.deviceId}`, GUEST_ATTEMPTS_PER_DAY, DAY_MS)
+          : await rateLimit(`scanner-user-day:${actor.user.id}`, quota.limit + USER_EXTRA_ATTEMPTS_PER_DAY, DAY_MS);
+      if (!day.ok) throw new ServiceError(429, "För många skanningar på kort tid. Vänta en stund.");
+    }
+
     // Standard = billiga Haiku-modellen. Sonnet (precise) körs när: (a) det är
     // användarens första skanning(ar) — wow-faktor för nya användare, eller
     // (b) klienten uttryckligen ber om det ("försök igen, skarpare") OCH är Pro.
@@ -223,7 +247,6 @@ export async function POST(req: Request) {
     // mätning bygger på frågor härledda ur samma filer som referenserna, aldrig
     // på en riktig fångst. Avtrycket (264 byte) sparas, aldrig bilden.
     mark("match");
-    const isAdmin = !!user && (user.role === "ADMIN" || user.role === "SUPERADMIN");
     // FOLIEMÅTTEN räknas bara för admin — de är instrumentering, inte en
     // produktfunktion, och en vanlig rad ska inte bära diagnostik alls
     // (dataminimering). Referensavtrycket jämförs mot FÖRSTA rutans FÖRSTA
@@ -410,6 +433,8 @@ export async function POST(req: Request) {
     // som result.shadow. Påverkar inget i svaret; no-op tills SCANNER_ENGINE_URL är satt.
     if (jobId) {
       if (engine && !engine.error) void recordShadow(jobId, { ...shadowRecord(engine), primary: true });
+      // Motorn AVVISADE bilden (4xx: för stor, går inte att avkoda) — samma svar igen, så skicka den inte en gång till.
+      else if (engine?.error?.startsWith("http-4")) void recordShadow(jobId, shadowRecord(null, engine.error));
       else runEngineShadow(jobId, image, localNumber?.num);
     }
 

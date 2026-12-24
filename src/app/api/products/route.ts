@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { gameFromParam } from "@/lib/game";
 import { apiError, jsonOk } from "@/lib/api";
+import { publicLimit } from "@/lib/public-limit";
 import { searchProducts } from "@/services/products";
 import { trackEvent } from "@/services/analytics";
 import { CardLanguage, ProductCategory, StockStatus } from "@prisma/client";
@@ -40,6 +41,9 @@ const searchSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    // Varje nytt sökord är en räkning + en sökning över hela katalogen.
+    const limited = await publicLimit(req, "products", 120);
+    if (limited) return limited;
     const params = searchSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams.entries())
     );

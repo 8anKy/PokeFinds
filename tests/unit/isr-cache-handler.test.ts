@@ -7,7 +7,7 @@
  *   · FETCH-poster gör det INTE (datans form följer koden).
  * Plus tagg-invalidering (revalidateTag/revalidatePath) och fail-open utan volym.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -221,6 +221,114 @@ describe("PersistentIsrCache", () => {
       expect(kvar).toContain(files[2]);
     } finally {
       delete process.env.ISR_PAGES_MAX_MB;
+    }
+  });
+
+  // ⛔ 2026-12-24: påhittade adresser och sökord blev varsin fil i två kataloger utan tak —
+  // vem som helst kunde fylla volymen med en slinga.
+  const buildDir = () => path.join(process.env.ISR_CACHE_DIR!, "v1", "pages-by-build", "buildA");
+  const fetchDir = () => path.join(process.env.ISR_CACHE_DIR!, "v1", "fetch", "buildA");
+  const pagesDir = () => path.join(process.env.ISR_CACHE_DIR!, "v1", "pages", PAGE_EPOCH);
+  /** Ger filerna entydig ålder i namnordning: [0] äldst. */
+  const ageInOrder = (dir: string) => {
+    const files = fs.readdirSync(dir).sort();
+    files.forEach((f, i) => {
+      const t = new Date(Date.now() - (files.length - i) * 60_000);
+      fs.utimesSync(path.join(dir, f), t, t);
+    });
+    return files;
+  };
+  const BUDGETS = ["ISR_BUILD_PAGES_MAX_MB", "ISR_FETCH_MAX_MB", "ISR_PRUNE_AFTER_MB"];
+  const mb = (blocks: number) => String((blocks * 4096) / 1048576);
+  const data = { kind: "FETCH", data: { body: "1" }, revalidate: 60 };
+
+  it("prune håller byggets sidor och datacachen under var sitt tak, äldst först, utan att röra produktskalen", async () => {
+    try {
+      const a = load(distA);
+      for (let i = 0; i < 5; i++) {
+        await a.set(`/sv/sets/pahittat-${i}`, page("x"));
+        await a.set(`sokord-${i}`, data, { tags: [] });
+        await a.set(`/sv/produkter/${i}`, page("x"));
+      }
+      const pages = ageInOrder(buildDir());
+      const fetches = ageInOrder(fetchDir());
+      // Små poster räknas som hela block (4 kB), annars hade ett tak på 500 MB rymt miljontals filer.
+      process.env.ISR_BUILD_PAGES_MAX_MB = mb(2);
+      process.env.ISR_FETCH_MAX_MB = mb(3);
+      expect(await a.prune()).toEqual({ pages: 0, fetchDirs: 0, pageDirs: 0, epochDirs: 0, evicted: 0 });
+      expect(fs.readdirSync(buildDir()).sort()).toEqual(pages.slice(3));
+      expect(fs.readdirSync(fetchDir()).sort()).toEqual(fetches.slice(2));
+      expect(fs.readdirSync(pagesDir())).toHaveLength(5);
+    } finally {
+      for (const k of BUDGETS) delete process.env[k];
+    }
+  });
+
+  it("prune tar det egna byggets uråldriga poster och övergivna .tmp, aldrig en pågående skrivning", async () => {
+    const a = load(distA);
+    await a.set("/sv/om", page("gammal"));
+    await a.set("farsk", data, { tags: [] });
+    const [old] = fs.readdirSync(buildDir());
+    const ancient = new Date(Date.now() - 36 * 24 * 3600 * 1000);
+    fs.utimesSync(path.join(buildDir(), old), ancient, ancient);
+    fs.writeFileSync(path.join(fetchDir(), "pagar.gz.1.tmp"), "x");
+    fs.writeFileSync(path.join(fetchDir(), "overgiven.gz.2.tmp"), "x");
+    fs.utimesSync(path.join(fetchDir(), "overgiven.gz.2.tmp"), ancient, ancient);
+    await a.prune();
+    expect(fs.readdirSync(buildDir())).toEqual([]);
+    const kvar = fs.readdirSync(fetchDir());
+    expect(kvar).toContain("pagar.gz.1.tmp");
+    expect(kvar).not.toContain("overgiven.gz.2.tmp");
+    expect(kvar).toHaveLength(2);
+  });
+
+  it("en post som skrivs om medan prune raderar den finns kvar efteråt", async () => {
+    const fsp = require("node:fs/promises") as typeof import("node:fs/promises");
+    const unlink = fsp.unlink;
+    try {
+      const a = load(distA);
+      await a.set("/sv/forum", page("gammal"));
+      ageInOrder(buildDir());
+      process.env.ISR_BUILD_PAGES_MAX_MB = "0.0001";
+      // Skrivningen börjar precis när raderingen är på väg och hade annars hunnit före den.
+      let write: Promise<void> | undefined;
+      fsp.unlink = async (file) => {
+        write ??= a.set("/sv/forum", page("ny"));
+        await new Promise((r) => setTimeout(r, 40));
+        return unlink(file);
+      };
+      await a.prune();
+      fsp.unlink = unlink;
+      await write;
+      expect(write).toBeDefined();
+      expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "ny" });
+
+      // Och tvärtom: skrivningen har redan börjat ⇒ prune hoppar över filen.
+      const pending = a.set("/sv/forum", page("nyast"));
+      await a.prune();
+      await pending;
+      expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "nyast" });
+    } finally {
+      fsp.unlink = unlink;
+      for (const k of BUDGETS) delete process.env[k];
+    }
+  });
+
+  it("mycket skrivet ⇒ städning i bakgrunden, utan att vänta sex timmar och utan att fördröja set()", async () => {
+    try {
+      const a = load(distA);
+      delete process.env.ISR_CACHE_NO_PRUNE;
+      process.env.ISR_FETCH_MAX_MB = mb(4);
+      process.env.ISR_PRUNE_AFTER_MB = mb(10);
+      // Räknaren är modulglobal: Next skapar en ny hanterare per request.
+      for (let i = 0; i < 9; i++) await reinstantiate(distA).set(`k${i}`, data, { tags: [] });
+      expect(fs.readdirSync(fetchDir())).toHaveLength(9);
+      for (let i = 9; i < 40; i++) await reinstantiate(distA).set(`k${i}`, data, { tags: [] });
+      await vi.waitFor(() => expect(fs.readdirSync(fetchDir()).length).toBeLessThan(20));
+      expect(await a.get("k39", { kindHint: "fetch", tags: [] })).not.toBeNull();
+    } finally {
+      (require(handlerPath) as { _resetShared: () => void })._resetShared();
+      for (const k of BUDGETS) delete process.env[k];
     }
   });
 

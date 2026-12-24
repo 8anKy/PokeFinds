@@ -15,6 +15,7 @@ vi.mock("@/lib/db", () => ({
       findFirst: (...a: unknown[]) => findFirst(...a),
       create: (...a: unknown[]) => create(...a),
       update: (...a: unknown[]) => update(...a),
+      count: async () => 0, // taket för antal poster, se collection-cap.test.ts
     },
     product: { findUnique: (...a: unknown[]) => productFindUnique(...a) },
   },

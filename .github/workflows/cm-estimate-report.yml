@@ -8,6 +8,10 @@ name: "CM: uppskattat-rapport"
 on:
   workflow_dispatch:
 
+# Minsta möjliga rättighet, samma block som i de andra jobben: inget här skriver till GitHub.
+permissions:
+  contents: read
+
 concurrency:
   group: cm-estimate-report
   cancel-in-progress: true
@@ -16,11 +20,6 @@ jobs:
   report:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      CARDMARKET_RAPIDAPI_HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}
-      CARDMARKET_RAPIDAPI_KEY: ${{ secrets.CARDMARKET_RAPIDAPI_KEY }}
-      EUR_SEK: ${{ secrets.EUR_SEK }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -30,6 +29,12 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npx prisma generate
       - name: Rapport
+        # Nycklarna ligger på det här steget, inte på jobbet: upload-artifact nedan är inte SHA-pinnad.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CARDMARKET_RAPIDAPI_HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}
+          CARDMARKET_RAPIDAPI_KEY: ${{ secrets.CARDMARKET_RAPIDAPI_KEY }}
+          EUR_SEK: ${{ secrets.EUR_SEK }}
         run: npx tsx scripts/cm-sealed-estimate-report.ts | tee report.log
       - uses: actions/upload-artifact@v4
         with:

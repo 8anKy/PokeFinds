@@ -14,6 +14,7 @@ import { prisma } from "../src/lib/db";
 import { isPro } from "../src/lib/plan";
 import { judgePriceAlert, priceAlertPolicy } from "../src/lib/price-alert-rule";
 import { lowestBuyableByProduct } from "../src/services/alerts";
+import { maskEmail } from "../src/lib/log-mask";
 
 const kr = (ore: number | null | undefined) => (ore == null ? "–" : `${(ore / 100).toFixed(2)} kr`);
 
@@ -48,7 +49,7 @@ async function main() {
     totals[outcome] = (totals[outcome] ?? 0) + 1;
     if (verdict.fire && pro && !w.product.hiddenAt) fires++;
     console.log(
-      `${verdict.fire ? "🔔" : "  "} ${outcome.padEnd(20)} ${pro ? "PRO " : "free"} ${w.user.email.padEnd(32)} ` +
+      `${verdict.fire ? "🔔" : "  "} ${outcome.padEnd(20)} ${pro ? "PRO " : "free"} ${w.userId} ${maskEmail(w.user.email).padEnd(14)} ` +
         `${w.targetPrice != null ? `mål ${kr(w.targetPrice)}` : "prisfall"}`.padEnd(22) +
         ` sett ${kr(w.product.lowestPriceOre)} → nu ${kr(now?.price)}${now ? ` (${now.retailer.name})` : ""}` +
         `${w.priceAlertFiredOre != null ? ` spärr ${kr(w.priceAlertFiredOre)}` : ""}` +

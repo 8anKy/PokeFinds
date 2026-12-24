@@ -15,7 +15,7 @@
  * Kör:
  *   npx tsx scripts/preview-email.ts                      # se mejlet i webbläsaren
  *   node scripts/with-prod-db.mjs npx tsx scripts/send-discord-invite.ts
- *   node scripts/with-prod-db.mjs npx tsx scripts/send-discord-invite.ts --to=milos@exempel.se --apply
+ *   node scripts/with-prod-db.mjs npx tsx scripts/send-discord-invite.ts --to=<användar-id eller adress> --apply
  *   node scripts/with-prod-db.mjs npx tsx scripts/send-discord-invite.ts --apply
  */
 import "./load-env";
@@ -24,11 +24,12 @@ import { sendMail, isPermanentMailError } from "@/lib/mailer";
 import { discordInviteEmail } from "@/emails/templates";
 import { parseNotificationSettings } from "@/lib/notification-settings";
 import { DISCORD_URL } from "@/lib/social-links";
+import { maskEmail, maskEmails, maskError } from "@/lib/log-mask";
 
 const APPLY = process.argv.includes("--apply");
 const ONLY = process.argv.find((a) => a.startsWith("--to="))?.slice("--to=".length);
 /**
- * Adresser som redan fått mejlet — typiskt provutskicket till en själv.
+ * Adresser eller användar-id som redan fått mejlet — typiskt provutskicket till en själv.
  * Skriptet för ingen egen logg över vad som skickats (en tabell för ETT
  * engångsutskick vore mer kod att underhålla än värdet), så dubblettskyddet är
  * den här listan. ⛔ Kör aldrig den fulla omgången utan den efter ett provutskick.
@@ -52,12 +53,13 @@ async function main() {
   let recipients = users.filter(
     (u) =>
       parseNotificationSettings(u.notificationSettings).email &&
+      !SKIP.has(u.id) &&
       !SKIP.has(u.email.toLowerCase())
   );
   if (ONLY) {
-    recipients = recipients.filter((u) => u.email.toLowerCase() === ONLY.toLowerCase());
+    recipients = recipients.filter((u) => u.id === ONLY || u.email.toLowerCase() === ONLY.toLowerCase());
     if (recipients.length === 0) {
-      console.error(`Ingen mejlbar, verifierad användare med adressen ${ONLY}.`);
+      console.error(`Ingen mejlbar, verifierad användare matchar ${maskEmails(ONLY)}.`);
       process.exitCode = 1;
       return;
     }
@@ -65,14 +67,16 @@ async function main() {
 
   console.log(
     `${users.length} verifierade konton · ${recipients.length} mottagare efter e-post-toggeln${
-      ONLY ? ` · begränsat till ${ONLY}` : ""
+      ONLY ? ` · begränsat till ${maskEmails(ONLY)}` : ""
     }`
   );
   console.log(`Inbjudan: ${DISCORD_URL}`);
   console.log(`Ämne:     ${discordInviteEmail("Namn").subject}\n`);
 
   if (!APPLY) {
-    for (const u of recipients) console.log(`  [torrkörning] ${u.email} (${u.name})`);
+    // ⛔ Actions-loggen är publik: varken adress, namn eller id. Ett id öppnar /profil/<id>, så
+    // hela listan hade pekat ut kunderna. Id:t står bara på raden för ett mejl som föll.
+    for (const u of recipients) console.log(`  [torrkörning] ${maskEmail(u.email)}`);
     console.log(`\nInget skickat. Lägg till --apply när du vill skicka på riktigt.`);
     return;
   }
@@ -106,9 +110,9 @@ async function main() {
     try {
       await sendMail({ to: u.email, subject: mail.subject, html: mail.html, text: mail.text });
       sent++;
-      console.log(`  ✓ ${u.email}`);
+      console.log(`  ✓ ${maskEmail(u.email)}`);
     } catch (err) {
-      console.error(`  ✗ ${u.email}: ${String(err)}`);
+      console.error(`  ✗ ${u.id} (${maskEmail(u.email)}): ${maskError(err)}`);
       // Permanent fel = adressen/innehållet blir aldrig rätt. Fortsätt inte blint
       // igenom listan och samla på studsar — samma regel som dispatchPendingAlerts.
       if (isPermanentMailError(err)) {
@@ -124,7 +128,7 @@ async function main() {
 
 main()
   .catch((e) => {
-    console.error(e);
+    console.error(maskError(e));
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

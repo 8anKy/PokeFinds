@@ -35,7 +35,7 @@
  */
 import { StockStatus, SourceType } from "@prisma/client";
 import { politeFetch } from "../http";
-import { normalizeTitle } from "../../lib/utils";
+import { codePointOr, normalizeTitle } from "../../lib/utils";
 import type {
   AdapterResult,
   NormalizedProduct,
@@ -56,8 +56,8 @@ function decodeEntities(s: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(parseInt(n, 10)));
+    .replace(/&#x([0-9a-f]+);/gi, (whole, h) => codePointOr(whole, parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (whole, n) => codePointOr(whole, parseInt(n, 10)));
 }
 
 /**

@@ -139,6 +139,7 @@ export class GeminiVisionGradingAdapter implements GradingAdapter {
 
     const res = await fetch(`${ENDPOINT}/${this.model}:generateContent`, {
       method: "POST",
+      signal: context?.signal,
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: {

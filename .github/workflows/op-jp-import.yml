@@ -12,6 +12,10 @@ on:
         type: boolean
         default: false
 
+# Minsta möjliga rättighet, samma block som i de andra jobben: inget här skriver till GitHub.
+permissions:
+  contents: read
+
 jobs:
   import:
     runs-on: ubuntu-latest

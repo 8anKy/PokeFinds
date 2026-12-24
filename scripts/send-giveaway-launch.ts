@@ -11,7 +11,7 @@
  *    enhet. `news` är spaken för marknadsföring — den som slagit av den får inget av det här.
  * ⛔ Push skickas aldrig under tysta timmar (22–07 svensk tid).
  *
- * Flaggor: --send-to-all · --only=<e-post> (bara mejlet, komplettering) · --skip-push · --skip-email
+ * Flaggor: --send-to-all · --only=<användar-id eller e-post> (bara mejlet, komplettering) · --skip-push · --skip-email
  */
 import { prisma } from "@/lib/db";
 import { providerFor, sendMail } from "@/lib/mailer";
@@ -22,6 +22,7 @@ import { sendPush, type PushPayload } from "@/lib/push";
 import { giveawayConfig, giveawayPhase, TICKETS } from "@/lib/giveaway";
 import { priceAlertQuietUntil } from "@/lib/quiet-hours";
 import { exitJob } from "@/lib/job-exit";
+import { maskEmail, maskEmails, maskError } from "@/lib/log-mask";
 
 const OWNER = "milostheking88@gmail.com";
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://scoutr.se";
@@ -144,8 +145,8 @@ async function main() {
   }
 
   if (!skipEmail) {
-    const targets = only ? mailTo.filter((u) => u.email === only) : mailTo;
-    if (only && targets.length === 0) throw new Error(`--only=${only} matchar ingen mottagare.`);
+    const targets = only ? mailTo.filter((u) => u.id === only || u.email === only) : mailTo;
+    if (only && targets.length === 0) throw new Error(`--only=${maskEmails(only)} matchar ingen mottagare.`);
     let ok = 0;
     const retry: string[] = [];
     for (const u of targets) {
@@ -155,13 +156,14 @@ async function main() {
         ok++;
       } catch (e) {
         failed++;
-        retry.push(u.email);
-        console.error(`MEJL-FEL ${u.email}: ${String(e).slice(0, 120)}`);
+        // ⛔ Actions-loggen är publik: id och maskad adress, aldrig adressen (lib/log-mask.ts).
+        retry.push(u.id);
+        console.error(`MEJL-FEL ${u.id} (${maskEmail(u.email)}): ${maskError(e).slice(0, 120)}`);
       }
       await sleep(SEND_GAP_MS);
     }
     console.log(`Mejl: ${ok} skickade, ${failed} misslyckades.`);
-    if (failed) console.error(`Kör om (med skip_push): ${retry.map((e) => `--only=${e}`).join(" ")}`);
+    if (failed) console.error(`Kör om (med skip_push): ${retry.map((id) => `--only=${id}`).join(" ")}`);
   }
   if (failed) process.exitCode = 1;
 }

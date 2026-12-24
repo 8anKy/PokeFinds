@@ -122,6 +122,11 @@ describe("parseMagentoListing", () => {
     expect(magentoToolbarCount("<p>ingen räknare</p>")).toBeNull();
   });
 
+  it("⛔ en omöjlig teckenkod i en titel fäller inte hämtningen", () => {
+    const tile = magentoTile({ id: "8", slug: "x", name: "ETB &#9999999999; &#xFFFFFFFF; &#233;", price: "10", inStock: true });
+    expect(parseMagentoListing(tile)[0].title).toBe("ETB &#9999999999; &#xFFFFFFFF; é");
+  });
+
   it("ger tom lista för markup utan produktkort", () => {
     expect(parseMagentoListing("<html><body>Tomt</body></html>")).toEqual([]);
   });
@@ -178,6 +183,13 @@ describe("parseCardHavenListing", () => {
     expect(items[0].priceOre).toBe(99_900);
     expect(items[0].stock).toBe("in");
     expect(outOfStockBadges).toBe(0);
+  });
+
+  it("⛔ en omöjlig teckenkod i en titel fäller inte hämtningen", () => {
+    const { items } = parseCardHavenListing(
+      cardHavenTile({ slug: "x", name: "ETB &#9999999999; &#xFFFFFFFF; &#233;", price: "10,00&nbsp;kr" })
+    );
+    expect(items[0].title).toBe("ETB &#9999999999; &#xFFFFFFFF; é");
   });
 
   it("räknar 'Slut i lager'-badgen — sanitetsvakten hänger på den", () => {

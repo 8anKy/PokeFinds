@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { alternatesFor } from "@/lib/canonical";
+import { headers } from "next/headers";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cachedRead } from "@/lib/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { overIpLimit } from "@/lib/public-limit";
 import { NOT_HIDDEN } from "@/lib/product-visibility";
 import {
   getExploreFeed,
@@ -291,8 +293,12 @@ export default async function ProductsPage({
   // ETT valt set ⇒ setets rubrikkort ovanför flödet (ägarbeslut 2026-10-16: /sets-rutorna
   // leder hit). Cachad 1 h per set.
   const onlySet = params.setId?.length === 1 ? params.setId[0] : null;
+  // IP-taket på SÖK (bara `?q=`): varje nytt sökord är en räkning + en sökning över hela katalogen, och
+  // sidan går förbi taken på /api. Över taket körs ingen sökning alls. ⛔ I sidan, inte i middleware:
+  // rate-limit drar in Redis-klienten, som inte går att bygga för edge.
+  const searchLimited = !!params.query && (await overIpLimit({ headers: headers() }, "produkter-search", 120));
   const [result, rawSets, retailers, facets, setSummary, denoms] = await Promise.all([
-    getExploreFeed(params, 0, PAGE_SIZE),
+    searchLimited ? { items: [], total: 0, hasMore: false } : getExploreFeed(params, 0, PAGE_SIZE),
     getFilterSets(params.game),
     getFilterRetailers(),
     getExploreFacets(params.game),
@@ -388,8 +394,8 @@ export default async function ProductsPage({
   const feed = result.items.length === 0 ? (
       <EmptyState
         icon={<IconSearch size={32} />}
-        title={t("noMatchTitle")}
-        description={t("noMatchDesc")}
+        title={t(searchLimited ? "searchLimitTitle" : "noMatchTitle")}
+        description={t(searchLimited ? "searchLimitDesc" : "noMatchDesc")}
         action={
           <LinkButton href="/produkter" variant="secondary" size="sm">
             {t("clearFilters")}

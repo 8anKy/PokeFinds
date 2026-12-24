@@ -12,7 +12,7 @@ name: Tradera-svep (dagligen)
 # Mellanrummet (runner-kö + checkout + npm ci) är minuter, alltså långt under
 # autosuspendens 300 s, så Neon hinner aldrig somna mitt i kedjan.
 #
-# ⛔ INGEN `conclusion`-grind. Jobben är OBEROENDE av varandra — de delar bara
+# ⛔ INGEN `conclusion`-grind på success. Jobben är OBEROENDE av varandra — de delar bara
 #    tidsfönster. Gatade vi på `success` hade ett misslyckat Tradera-svep tyst dödat
 #    de tre efterföljande jobben, dvs bytt en synlig röd körning mot tre osynligt
 #    uteblivna. `types: [completed]` fyrar oavsett utfall.
@@ -44,6 +44,12 @@ concurrency:
 
 jobs:
   sweep:
+    # ⛔ BARA VÅR EGEN KEDJA (2026-12-24). `workflows:` ovan matchar enbart på namnet, och en
+    # pull request från en fork kan bära ett eget workflow med samma namn. Då hoppas jobbet
+    # över, och `!= 'skipped'` för överhoppet vidare till nästa led, som annars bara ser
+    # "workflow_run". Ett MISSLYCKAT eller avbrutet uppströmsjobb startar fortfarande nästa,
+    # och en manuell start går alltid. Vaktat av tests/unit/cron-chain-sync.test.ts.
+    if: github.event_name != 'workflow_run' || (!startsWith(github.event.workflow_run.event, 'pull_request') && github.event.workflow_run.conclusion != 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 80 # 60 → 80 (2026-11-13): One Piece-stegets bildkoll får 10 min ovanpå svepets ~50
     env:
