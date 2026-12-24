@@ -349,11 +349,16 @@ export function gradingVerdictFor(category: string, input: GradedListingInput): 
  * referensen är själv ibland felmappad, så bara grova fel får fällas.)
  */
 export const GRADED_MIN_PRICE_RATIO = 0.15;
+/**
+ * Största beloppet priskolumnerna rymmer (INT4, ≈ 21,5 Mkr i öre). Ingen marknadsdom utan en
+ * lagringsgräns: 2026-12-23/24 fällde EN eBay-annons à 52,5 Mkr hela svepet, två nätter i rad.
+ */
+export const GRADED_MAX_PRICE_ORE = 2_147_483_647;
 export function isPlausibleGradedPriceOre(
   refOre: number | null | undefined,
   priceOre: number
 ): boolean {
-  if (priceOre <= 0) return false;
+  if (priceOre <= 0 || priceOre > GRADED_MAX_PRICE_ORE) return false;
   if (refOre == null || refOre <= 0) return true;
   return priceOre >= refOre * GRADED_MIN_PRICE_RATIO;
 }

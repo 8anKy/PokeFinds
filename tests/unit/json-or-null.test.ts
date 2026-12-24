@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { jsonOrNull } from "@/lib/json-or-null";
+import { isRetryableStatus, jsonOrNull } from "@/lib/json-or-null";
 
 describe("jsonOrNull", () => {
   it("läser ett helt svar", async () => {
@@ -14,6 +14,16 @@ describe("jsonOrNull", () => {
 
   it("ger null på tom kropp", async () => {
     expect(await jsonOrNull(new Response(""))).toBeNull();
+  });
+});
+
+describe("isRetryableStatus", () => {
+  it("frågar om vid 403 (ett ensamt 403 fällde nattkörningen 2026-12-24), 429 och 5xx", () => {
+    for (const s of [403, 429, 500, 502, 503]) expect(isRetryableStatus(s)).toBe(true);
+  });
+
+  it("ett riktigt svar frågas aldrig om", () => {
+    for (const s of [200, 400, 401, 404]) expect(isRetryableStatus(s)).toBe(false);
   });
 });
 

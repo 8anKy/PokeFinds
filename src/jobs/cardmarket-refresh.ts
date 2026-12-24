@@ -13,7 +13,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/db";
 import { mapPool } from "../lib/concurrency";
-import { fetchOrNull, jsonOrNull } from "../lib/json-or-null";
+import { fetchOrNull, jsonOrNull, isRetryableStatus } from "../lib/json-or-null";
 import { getRatesOre, priceOreFromEur } from "../lib/exchange-rate";
 import { cmImageProxyUrl, cmRenderExists } from "../lib/cm-image";
 import {
@@ -1781,7 +1781,11 @@ export async function runCardmarketRefresh(
       if (!r) { await sleep(1000 * (attempt + 1)); continue; }
       const rem = r.headers.get("x-ratelimit-requests-remaining");
       if (rem != null) res.remaining = parseInt(rem, 10);
-      if (r.status === 429 || r.status >= 500) { await sleep(1000 * (attempt + 1)); continue; }
+      if (isRetryableStatus(r.status)) {
+        if (r.status === 403) console.warn(`[cm-refresh] 403 (försök ${attempt + 1}/4): ${url} — ${(await r.text()).slice(0, 120)}`);
+        await sleep(1000 * (attempt + 1));
+        continue;
+      }
       if (!r.ok) { console.error(`[cm-refresh] ${r.status} ${url}`); return null; }
       res.apiCalls++;
       // ⛔ Ett avklippt 200-svar är ett misslyckat FÖRSÖK, inte ett haveri (2026-11-24: ett enda
@@ -2811,7 +2815,15 @@ export async function runCardmarketRefresh(
     let page = 1, total = 1;
     let failedPage: number | null = null;
     do {
-      const d = await api<{ data: ApiProduct[]; paging: { total: number } }>(`https://${HOST}/pokemon/products?page=${page}`);
+      const url = `https://${HOST}/pokemon/products?page=${page}`;
+      let d = await api<{ data: ApiProduct[]; paging: { total: number } }>(url);
+      // En enda tappad sida fäller hela dygnets sealed-priser ⇒ en andra omgång försök efter en
+      // längre paus innan vi ger upp (2026-12-24: sida 138 av 267, ett ensamt 403).
+      if (!d) {
+        console.warn(`[cm-refresh] Sealed-sida ${page} uteblev — väntar 30 s och försöker en omgång till.`);
+        await sleep(30_000);
+        d = await api<{ data: ApiProduct[]; paging: { total: number } }>(url);
+      }
       // FAILA HÖGT. Förut stod här ett bart `break` → föll sida 1 bort (429/5xx efter
       // alla retries, eller slut på RapidAPI-kvot) blev sealed-katalogen TOM, hela
       // sealed-fasen gjorde tyst ingenting och jobbet blev ÄNDÅ GRÖNT. Det hände

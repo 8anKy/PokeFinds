@@ -171,7 +171,7 @@ export async function runGradedAskSweep(
       const priceOre = toOre(b.amount, b.currency);
       if (priceOre == null) return [];
       // Samma undre vakt som sålt-serien: ett graderat kort under 15 % av det
-      // ograderade CM-priset är en felmatchning, inte ett fynd. Ingen övre gräns.
+      // ograderade CM-priset är en felmatchning, inte ett fynd. Uppåt bara kolumnens gräns.
       if (!isPlausibleGradedPriceOre(p.cmRefOre, priceOre)) {
         res.implausible++;
         return [];

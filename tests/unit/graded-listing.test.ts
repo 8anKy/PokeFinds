@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  GRADED_MAX_PRICE_ORE,
   GRADED_MIN_DAYS_AFTER_RELEASE,
   detectGrading,
   gradedTooSoonAfterRelease,
   gradingVerdictFor,
   isAspirationalGradeTitle,
   isGradedListing,
+  isPlausibleGradedPriceOre,
 } from "@/lib/graded-listing";
 
 /**
@@ -214,5 +216,21 @@ describe("gradingVerdictFor", () => {
     const v = gradingVerdictFor("SINGLE_CARD", { title: "Charizard 4/102", attrIssuer: "PSA", attrGrade: "10" });
     expect(v.kind).toBe("graded");
     expect(gradingVerdictFor("SINGLE_CARD", { title: "Charizard 4/102" })).toEqual({ kind: "raw" });
+  });
+});
+
+describe("isPlausibleGradedPriceOre", () => {
+  it("fäller felmatchningar under 15 % av det ograderade priset", () => {
+    expect(isPlausibleGradedPriceOre(100_000, 14_999)).toBe(false);
+    expect(isPlausibleGradedPriceOre(100_000, 15_000)).toBe(true);
+    expect(isPlausibleGradedPriceOre(null, 0)).toBe(false);
+  });
+
+  it("ett dyrt graderat kort är inget fel — bara belopp kolumnen inte rymmer fälls", () => {
+    // 2026-12-23/24: en eBay-annons à 5 254 999 989 öre fällde hela svepet (INT4).
+    expect(isPlausibleGradedPriceOre(50_000, 1_000_000_00)).toBe(true);
+    expect(isPlausibleGradedPriceOre(50_000, GRADED_MAX_PRICE_ORE)).toBe(true);
+    expect(isPlausibleGradedPriceOre(50_000, 5_254_999_989)).toBe(false);
+    expect(isPlausibleGradedPriceOre(null, 5_254_999_989)).toBe(false);
   });
 });

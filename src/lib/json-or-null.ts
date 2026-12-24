@@ -14,6 +14,18 @@ export async function jsonOrNull<T>(r: Response): Promise<T | null> {
   }
 }
 
+/**
+ * Är statusen ett misslyckat FÖRSÖK (fråga igen) i stället för ett svar?
+ *
+ * ⛔ 403 räknas med (2026-12-24): RapidAPI:s gateway svarade 403 på EN sida av 267 mitt i nattkörningen
+ * medan hot-card-jobbet använde samma nyckel felfritt i nio minuter till. 403 var den enda statusen som
+ * gav upp direkt ⇒ hela sealed-fasen, JP-singlarna och prislarmen uteblev det dygnet. Är nyckeln
+ * verkligen död blir körningen ändå röd, bara några sekunder senare.
+ */
+export function isRetryableStatus(status: number): boolean {
+  return status === 403 || status === 429 || status >= 500;
+}
+
 /** `fetch` som svarar `null` i stället för att kasta på ett nätverksfel (ECONNRESET, avbruten socket). */
 export async function fetchOrNull(url: string, init?: RequestInit): Promise<Response | null> {
   try {
