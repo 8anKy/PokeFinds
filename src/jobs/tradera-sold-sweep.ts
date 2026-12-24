@@ -43,6 +43,7 @@
 import { retireEndedTraderaListings } from "./tradera-ended";
 import { prisma } from "../lib/db";
 import { mapPool } from "../lib/concurrency";
+import { RowSkipper } from "../lib/skip-row";
 import { normalizeTitle } from "../lib/utils";
 import { isBlockedListingLanguage, listingCardLanguage } from "../lib/listing-language";
 import { matchProduct, getListingPriceGuard, loadMatchIndex } from "../scrapers/matching";
@@ -547,6 +548,10 @@ export async function runTraderaSoldSweep(
       };
     })());
 
+  // En annons som inte går att skriva hoppas (och prövas igen nästa natt) — den får inte stoppa resten.
+  const skipper = new RowSkipper("tradera-sold");
+  const dbAlive = () => prisma.$queryRaw`SELECT 1`;
+
   await mapPool(fresh, DB_CONCURRENCY, async (sale) => {
     const bidsOre = soldByBidsOre(sale);
     // Kandidatpris för vakterna. För en overifierad Köp nu är utropet bästa
@@ -691,27 +696,32 @@ export async function runTraderaSoldSweep(
     // olika varor och får inte dela kurva. Samma regel som skiljer "Tradera sålt"
     // från annonskurvan, en nivå djupare.
     if (grading) {
-      await prisma.gradedSale.upsert({
-        where: { itemId: sale.itemId },
-        // Idempotent: dedup-setet fångar normalfallet, men två kategorier kan
-        // leverera samma annons i EN körning (kategoribyte mitt i svepet).
-        update: {},
-        create: {
-          productId: product.id,
-          itemId: sale.itemId,
-          issuer: grading.issuer,
-          gradeTenths: grading.gradeTenths,
-          price: priceOre,
-          currency: "SEK",
-          language: listingCardLanguage(sale.title, sale.url),
-          title: sale.title,
-          url: sale.url,
-          soldAt: sale.endDate,
-          bidCount: sale.bidCount,
-          verify,
-          source: "tradera",
-        },
-      });
+      try {
+        await prisma.gradedSale.upsert({
+          where: { itemId: sale.itemId },
+          // Idempotent: dedup-setet fångar normalfallet, men två kategorier kan
+          // leverera samma annons i EN körning (kategoribyte mitt i svepet).
+          update: {},
+          create: {
+            productId: product.id,
+            itemId: sale.itemId,
+            issuer: grading.issuer,
+            gradeTenths: grading.gradeTenths,
+            price: priceOre,
+            currency: "SEK",
+            language: listingCardLanguage(sale.title, sale.url),
+            title: sale.title,
+            url: sale.url,
+            soldAt: sale.endDate,
+            bidCount: sale.bidCount,
+            verify,
+            source: "tradera",
+          },
+        });
+      } catch (err) {
+        await skipper.skip(`annons ${sale.itemId}`, err, dbAlive);
+        return;
+      }
       stats.gradedWritten++;
       return;
     }
@@ -721,28 +731,33 @@ export async function runTraderaSoldSweep(
         ? "NEAR_MINT"
         : "SEALED";
 
-    await prisma.priceObservation.create({
-      data: {
-        productId: product.id,
-        sourceId,
-        price: priceOre,
-        currency: "SEK",
-        condition,
-        // ⛔ Affärens EGEN sluttid, inte körningens. Annars hade gamla
-        // försäljningar klumpat ihop sig på den dag vi råkade hämta dem.
-        observedAt: sale.endDate,
-        rawData: {
-          itemId: sale.itemId,
-          title: sale.title,
-          priceOre,
-          url: sale.url,
-          bidCount: sale.bidCount,
-          endDate: sale.endDate.toISOString(),
-          verify,
-          source: "tradera-sold-sweep",
+    try {
+      await prisma.priceObservation.create({
+        data: {
+          productId: product.id,
+          sourceId,
+          price: priceOre,
+          currency: "SEK",
+          condition,
+          // ⛔ Affärens EGEN sluttid, inte körningens. Annars hade gamla
+          // försäljningar klumpat ihop sig på den dag vi råkade hämta dem.
+          observedAt: sale.endDate,
+          rawData: {
+            itemId: sale.itemId,
+            title: sale.title,
+            priceOre,
+            url: sale.url,
+            bidCount: sale.bidCount,
+            endDate: sale.endDate.toISOString(),
+            verify,
+            source: "tradera-sold-sweep",
+          },
         },
-      },
-    });
+      });
+    } catch (err) {
+      await skipper.skip(`annons ${sale.itemId}`, err, dbAlive);
+      return;
+    }
     stats.written++;
   });
 
@@ -766,6 +781,7 @@ export async function runTraderaSoldSweep(
       `${stats.gradedSealedSkipped} slabbade förseglade (skippade) | ` +
       `${stats.gradedTooSoon} "graderade" före graderingsfönstret (skippade)`
   );
+  skipper.finish(fresh.length);
 
   return stats;
 }

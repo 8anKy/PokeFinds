@@ -21,7 +21,13 @@ on:
   workflow_run:
     workflows: ["CardTrader-varianter (dagligen)"]
     types: [completed]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      steg:
+        description: "Kör allt, eller bara eBays graderade begärda priser (~12 min, egen eBay-kvot)"
+        type: choice
+        default: allt
+        options: [allt, graderade-begarda]
 
 # Minsta möjliga rättighet. INGET jobb i det här repot skriver till GitHub — de läser
 # koden och skriver till Neon. Utan blocket får GITHUB_TOKEN repots STANDARD-rättigheter,
@@ -72,7 +78,7 @@ jobs:
         run: npm ci --legacy-peer-deps
       - if: steps.guard.outputs.ready == 'true'
         run: npx prisma generate
-      - if: steps.guard.outputs.ready == 'true'
+      - if: steps.guard.outputs.ready == 'true' && inputs.steg != 'graderade-begarda'
         run: npx tsx scripts/tradera-sold-sync.ts
 
       # ── SÅLT-SVEPET BOR HÄR SOM ETT STEG, INTE SOM ETT FEMTE KEDJELED ────────
@@ -97,7 +103,7 @@ jobs:
           restore-keys: |
             op-lang-
       - name: Tradera sålt-svep (hammarpriser till prisgrafen)
-        if: steps.guard.outputs.ready == 'true' && !cancelled()
+        if: steps.guard.outputs.ready == 'true' && !cancelled() && inputs.steg != 'graderade-begarda'
         env:
           TRADERA_SOLD_PAGES: "200"
           # One Piece-kategorin följer med när repo-variabeln är satt (samma spak som annonssvepet).
@@ -144,7 +150,7 @@ jobs:
       # en vecka på de populäraste korten). Anropstaket räknar sidor; stegets eget
       # tidstak skyddar resten av jobbet (allt som hann skrivas ligger kvar — idempotent).
       - name: Graderade sålda på eBay (leverantören → GradedSale)
-        if: steps.guard.outputs.ready == 'true' && !cancelled()
+        if: steps.guard.outputs.ready == 'true' && !cancelled() && inputs.steg != 'graderade-begarda'
         timeout-minutes: 45
         env:
           CARDMARKET_RAPIDAPI_HOST: ${{ secrets.CARDMARKET_RAPIDAPI_HOST }}

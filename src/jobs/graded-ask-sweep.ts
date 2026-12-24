@@ -25,6 +25,7 @@ import { inIdOrder, selectGradedSweepIds } from "./graded-sweep-select";
 import { prisma } from "../lib/db";
 import type { Prisma } from "@prisma/client";
 import { mapPool } from "../lib/concurrency";
+import { RowSkipper } from "../lib/skip-row";
 import { utcToday } from "../lib/utils";
 import { getRatesOre, priceOreFromUsd, priceOreFromEur } from "../lib/exchange-rate";
 import { gradedTooSoonAfterRelease, isPlausibleGradedPriceOre } from "../lib/graded-listing";
@@ -140,6 +141,7 @@ export async function runGradedAskSweep(
   const now = new Date();
   const today = utcToday();
   let stop = false;
+  const skipper = new RowSkipper("graded-ask");
 
   await mapPool(products, API_CONCURRENCY, async (p) => {
     if (stop) return;
@@ -242,7 +244,16 @@ export async function runGradedAskSweep(
       ),
       prisma.product.update({ where: { id: p.id }, data: { gradedAskCheckedAt: now } }),
     ];
-    const [del] = await prisma.$transaction(ops);
+    let del: unknown;
+    try {
+      [del] = await prisma.$transaction(ops);
+    } catch (err) {
+      // Bockas av som kollat, annars står samma trasiga kort först i kön varje natt.
+      await skipper.skip(`${p.card.name} ${p.card.number}`, err, () =>
+        prisma.product.update({ where: { id: p.id }, data: { gradedAskCheckedAt: now } })
+      );
+      return;
+    }
     res.rowsDeleted += (del as { count: number }).count;
     res.rowsWritten += rows.length;
   });
@@ -252,5 +263,6 @@ export async function runGradedAskSweep(
       `${res.rowsWritten} skrivna, ${res.rowsDeleted} raderade, ${res.implausible} orimliga` +
       (res.quotaHit ? ", KVOT SLUT" : "") + (dryRun ? " (dry run)" : "")
   );
+  skipper.finish(res.products);
   return res;
 }

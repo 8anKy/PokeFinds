@@ -204,6 +204,10 @@ jobs:
   # ⛔ EN START PER DYGN: "finns en körning skapad sedan klockslaget?" (alla statusar,
   #    även köade) — annars startas den. Fönstret är brett så en lane som legat nere
   #    ändå startar jobbet när den kommer tillbaka.
+  #    UNDANTAG (2026-12-24): blev nattens Cardmarket-körning RÖD startas den om EN gång,
+  #    inom ~20 min. Förut väntade den på reserven, som i praktiken går 20–22 UTC — ett enda
+  #    403 klockan 01:35 gav gamla priser hela dagen. Ingen extra kostnad: går omstarten
+  #    grönt hoppar reserven över sig själv. "cancelled" startas aldrig om (någon stoppade den).
   # ⛔ Bara när körningen BLEV lanen: pingerns kalla starter avstår i grinden var 2:a
   #    minut under en överlämningskedja, och store-social hade annars startats lika ofta.
   kickoff:
@@ -220,11 +224,16 @@ jobs:
       - name: Starta nattjobb som inte startats än
         run: |
           set -euo pipefail
-          kick() { # workflow-fil, ISO-tid sedan när
-            n=$(gh run list -w "$1" --created ">=$2" --limit 20 --json databaseId -q 'length')
+          kick() { # workflow-fil, ISO-tid sedan när, [högsta antal starter, default 1]
+            runs=$(gh run list -w "$1" --created ">=$2" --limit 20 --json conclusion)
+            n=$(jq 'length' <<< "$runs")
+            red=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "startup_failure" or .conclusion == "timed_out")] | length' <<< "$runs")
             if [ "$n" = "0" ]; then
               gh workflow run "$1" --ref main
               echo "::notice::Väckarklockan startade $1 (ingen körning sedan $2)."
+            elif [ "$red" = "$n" ] && [ "$n" -lt "${3:-1}" ]; then
+              gh workflow run "$1" --ref main
+              echo "::warning::$1 misslyckades — väckarklockan startade om den (försök $((n + 1)) av $3)."
             else
               echo "$1: redan startad sedan $2 ($n körning(ar))."
             fi
@@ -236,7 +245,7 @@ jobs:
           # UTC-dygn behöver en egen körning. (Ett 20 h-fönster 09-29 lät en manuell körning
           # 23:39 dagen innan äta upp dygnets körning ⇒ inget värde för den 29:e.)
           if [ "$h" -ge 1 ] && [ "$h" -lt 12 ]; then
-            kick cardmarket-refresh.yml "$(date -u +%F)T00:00:00Z"
+            kick cardmarket-refresh.yml "$(date -u +%F)T00:00:00Z" 2
           fi
           # Morgonrundan för nattens prislarm (tysta timmar, lib/quiet-hours.ts): 07–10
           # svensk tid, sommar- och vintertid via TZ.

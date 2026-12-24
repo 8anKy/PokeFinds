@@ -26,6 +26,7 @@ import { inIdOrder, selectGradedSweepIds } from "./graded-sweep-select";
 import { prisma } from "../lib/db";
 import type { Prisma } from "@prisma/client";
 import { mapPool } from "../lib/concurrency";
+import { RowSkipper } from "../lib/skip-row";
 import { getRatesOre } from "../lib/exchange-rate";
 import { gradedTooSoonAfterRelease, isPlausibleGradedPriceOre } from "../lib/graded-listing";
 import { EBAY_SOLD_SOURCE, mapEbaySoldOffer, type EbaySoldOffer } from "../lib/ebay-sold";
@@ -133,6 +134,7 @@ export async function runEbaySoldSweep(opts: EbaySoldSweepOptions = {}): Promise
   res.products = products.length;
   const now = new Date();
   let stop = false;
+  const skipper = new RowSkipper("ebay-sold");
 
   await mapPool(products, 2, async (p) => {
     if (stop) return;
@@ -238,11 +240,16 @@ export async function runEbaySoldSweep(opts: EbaySoldSweepOptions = {}): Promise
       }
       return;
     }
-    const [created] = await prisma.$transaction([
-      prisma.gradedSale.createMany({ data: rows, skipDuplicates: true }),
-      prisma.product.update({ where: { id: p.id }, data: { ebaySoldCheckedAt: now } }),
-    ]);
-    res.rowsWritten += created.count;
+    const markChecked = () => prisma.product.update({ where: { id: p.id }, data: { ebaySoldCheckedAt: now } });
+    try {
+      const [created] = await prisma.$transaction([
+        prisma.gradedSale.createMany({ data: rows, skipDuplicates: true }),
+        markChecked(),
+      ]);
+      res.rowsWritten += created.count;
+    } catch (err) {
+      await skipper.skip(p.externalId, err, markChecked);
+    }
   });
 
   console.log(
@@ -250,5 +257,6 @@ export async function runEbaySoldSweep(opts: EbaySoldSweepOptions = {}): Promise
       `${res.rowsWritten} nya rader, ${res.implausible} orimliga` +
       (res.quotaHit ? ", KVOT SLUT" : "") + (dryRun ? " (dry run)" : "")
   );
+  skipper.finish(res.products);
   return res;
 }

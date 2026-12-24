@@ -15,6 +15,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { apiError, jsonOk } from "@/lib/api";
 import { ensureDbAwake, prisma } from "@/lib/db";
 import { SCANNER_INCLUDED_CARD } from "@/lib/scanner-exclusion";
+import { engineImageUrl, failureReasons } from "@/lib/scanner-image-url";
 import { engineShadowEnabled } from "@/lib/scanner-engine-shadow";
 
 export const dynamic = "force-dynamic";
@@ -68,11 +69,13 @@ export async function POST(req: NextRequest) {
     const have = new Set(known);
 
     await ensureDbAwake();
-    const catalog = await prisma.card.findMany({
+    const rows = await prisma.card.findMany({
       // Omtryck med samma konst + nummer som originalet hålls utanför — se lib/scanner-exclusion.ts.
       where: { AND: [{ NOT: { imageUrl: null } }, SCANNER_INCLUDED_CARD] },
       select: { id: true, imageUrl: true, language: true },
     });
+    // ⛔ Alltid en FULL adress till motorn — även i jämförelsen nedan, annars "flyttar" varje proxybild varje natt.
+    const catalog = rows.map((c) => ({ ...c, imageUrl: engineImageUrl(c.imageUrl!) }));
     const missing = catalog.filter((c) => !have.has(c.id)).slice(0, MAX_PER_RUN);
 
     // Bildvärden kan flytta en bild efter att motorn lagt till kortet (2026-10-08: 406 JP-kort gav
@@ -80,7 +83,7 @@ export async function POST(req: NextRequest) {
     const moved = catalog.filter((c) => have.has(c.id) && knownUrls[c.id] && knownUrls[c.id] !== c.imageUrl);
     let relinked = 0;
     for (let i = 0; i < moved.length; i += URL_BATCH) {
-      const urls = Object.fromEntries(moved.slice(i, i + URL_BATCH).map((c) => [c.id, c.imageUrl!]));
+      const urls = Object.fromEntries(moved.slice(i, i + URL_BATCH).map((c) => [c.id, c.imageUrl]));
       const res = await engine("/refresh-urls", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -92,6 +95,7 @@ export async function POST(req: NextRequest) {
 
     let added = 0;
     let failed = 0;
+    const failures: { id: string; error?: string }[] = []; // motorn skickar högst 20 per omgång
     for (let i = 0; i < missing.length; i += BATCH) {
       const res = await engine("/add-cards", {
         method: "POST",
@@ -109,12 +113,17 @@ export async function POST(req: NextRequest) {
         );
       }
       if (!res.ok) throw new Error(`add-cards ${res.status}`);
-      const r = (await res.json()) as { added: number; failedCount: number };
+      const r = (await res.json()) as { added: number; failedCount: number; failed?: { id: string; error?: string }[] };
       added += r.added;
       failed += r.failedCount;
+      failures.push(...(r.failed ?? []));
+    }
+    const reasons = failureReasons(failures);
+    if (failed > 0) {
+      console.error(`[engine-sync] ${failed} kort gick inte att lära in. Orsaker (urval): ${JSON.stringify(reasons)}. Kort: ${failures.slice(0, 5).map((f) => f.id).join(", ")}`);
     }
     console.log(`[engine-sync] katalog ${catalog.length}, motorn hade ${have.size}, saknades ${missing.length}: tillagda ${added}, misslyckade ${failed}; nya bildlänkar ${relinked}.`);
-    return jsonOk({ ok: true, catalog: catalog.length, engineHad: have.size, missing: missing.length, added, failed, relinked });
+    return jsonOk({ ok: true, catalog: catalog.length, engineHad: have.size, missing: missing.length, added, failed, ...(failed > 0 ? { reasons, failedIds: failures.slice(0, 5).map((f) => f.id) } : {}), relinked });
   } catch (error) {
     return apiError(error);
   }

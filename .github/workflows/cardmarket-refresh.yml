@@ -312,6 +312,8 @@ jobs:
           if [ -z "${CRON_SECRET}" ]; then echo "::notice::CRON_SECRET saknas — hoppar över."; exit 0; fi
           code=$(curl -sS -o sync.json -w '%{http_code}' --max-time 1100 -X POST -H "x-cron-secret: ${CRON_SECRET}" "${SITE_URL:-https://scoutr.se}/api/cron/engine-sync")
           echo "engine-sync → HTTP $code $(cat sync.json)"
+          # Kort som motorn inte kan lära sig syns som en gul varning med orsaken (143 st föll tyst i sju veckor).
+          if grep -qE '"failed":[1-9]' sync.json; then echo "::warning title=Skannermotorn::Kort gick inte att lära in: $(cat sync.json)"; fi
           test "$code" = "200"
 
       # Läsbara set-adresser för set som saknar en (nya JP-/EN-set). Före snapshoten så
