@@ -12,7 +12,9 @@ FROM base AS deps
 # lagret faller npm ci på ENOENT och hela bygget med den.
 COPY plugins ./plugins
 COPY package.json package-lock.json* ./
-RUN npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+# ⛔ Ingen `npm install` som reserv: den bygger med andra versioner än låsfilen, tyst. Ett omförsök räcker
+# mot tillfälliga registerfel; annars ska bygget stoppa (den gamla versionen fortsätter köra).
+RUN npm ci --legacy-peer-deps || (sleep 10 && npm ci --legacy-peer-deps)
 
 FROM base AS build
 # Build-args måste deklareras före användning. DATABASE_URL behövs för ISR-statisk

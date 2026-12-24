@@ -183,6 +183,12 @@ const nextConfig = {
             value: "max-age=63072000; includeSubDomains; preload",
           },
           { key: "X-Frame-Options", value: "DENY" },
+          {
+            // Första steget (2026-12-24): inget inbäddat, ingen <base>, inga plugin-objekt. En policy för
+            // script/connect kräver test i båda apparna (skannerns wasm/blob, korgformulären) — eget jobb.
+            key: "Content-Security-Policy",
+            value: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+          },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {

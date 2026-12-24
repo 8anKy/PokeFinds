@@ -23,5 +23,13 @@ export function safeNext(raw: string | null | undefined, fallback = "/produkter"
   if (url.origin !== origin) return fallback;
   const path = `${url.pathname}${url.search}${url.hash}`;
   // "https://scoutr.se//annan.sida" har rätt värd men vägen läses som en ny värd nästa gång.
-  return /^\/(?![/\\])/.test(path) ? path : fallback;
+  // `_capacitor_` = appens inbyggda proxy, se lib/app-links.ts.
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    return fallback;
+  }
+  if (!/^\/(?![/\\])/.test(decoded) || decoded.toLowerCase().includes("_capacitor_")) return fallback;
+  return path;
 }

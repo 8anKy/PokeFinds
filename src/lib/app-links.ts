@@ -25,7 +25,17 @@ export function appLinkPath(url: string | null | undefined): string | null {
   }
   if (u.protocol !== "https:" || !APP_HOSTS.has(u.hostname)) return null;
   if (u.pathname === "/api" || u.pathname.startsWith("/api/")) return null;
+  let path: string;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return null;
+  }
   // "https://scoutr.se//annan.sida": vägen "//annan.sida" läses av webbläsaren som en NY VÄRD.
-  if (u.pathname.startsWith("//")) return null;
+  if (path.startsWith("//") || path.includes("\\")) return null;
+  // Capacitors inbyggda proxy (Android ≤ 8.4.2, GHSA-rvm3-566m-v7fv): `/_capacitor_http_interceptor_?u=…`
+  // hämtar VILKEN sida som helst och visar den som scoutr.se inne i appen. Var som helst i vägen —
+  // `/sv/_capacitor_…` skickas vidare till den nakna formen.
+  if (path.toLowerCase().includes("_capacitor_")) return null;
   return `${u.pathname}${u.search}${u.hash}`;
 }
