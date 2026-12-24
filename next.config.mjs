@@ -69,12 +69,12 @@ const nextConfig = {
     },
   },
   images: {
-    // Endast den officiella Pokémon-TCG-bild-CDN:en. Appen använder INTE next/image
-    // (0 importer — allt är vanliga <img>), så bred "**" gjorde bara /_next/image
-    // till en öppen optimizer-proxy (DoS/SSRF). Lås den.
-    remotePatterns: [
-      { protocol: "https", hostname: "images.pokemontcg.io" },
-    ],
+    // ⛔ OPTIMERAREN ÄR HELT AV (2026-12-24): `/_next/image` svarade publikt och avkodade bilder med
+    // `sharp`, som har två publicerade hål med fjärrkörning av kod (GHSA-2464-fhr4-w9xw,
+    // GHSA-2xp9-vwfh-vxw4). Den tar emot VILKEN lokal väg som helst, alltså även uppladdade foton.
+    // Appen behöver den inte: allt är vanliga <img>, och det enda next/image-stället (skannerns
+    // förberedelseark) visar egna färdiga filer. `unoptimized` ⇒ 404 på endpointen.
+    unoptimized: true,
   },
   // Bas-säkerhetsheaders på alla svar. Striktare CSP (script/style-nonces) är ett
   // eget jobb — dessa fem är de billiga, brytningssäkra vinsterna.

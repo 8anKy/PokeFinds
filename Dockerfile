@@ -172,4 +172,4 @@ EXPOSE 3000
 # fakturerar cgroup-minnet, dvs ALLA processer. `exec` ersätter dessutom sh som PID 1,
 # så SIGTERM når Next direkt (sh som PID 1 vidarebefordrar inga signaler ⇒ buffertarna
 # som töms på SIGTERM hann aldrig tömmas före SIGKILL).
-CMD ["sh", "-c", "node server/isr-cache-boot.cjs || true; if [ \"$RUN_MIGRATIONS\" = \"1\" ] || [ \"$RUN_MIGRATIONS\" = \"true\" ]; then npx prisma migrate deploy || true; fi; exec node node_modules/next/dist/bin/next start"]
+CMD ["sh", "-c", "node server/isr-cache-boot.cjs || true; if [ \"$RUN_MIGRATIONS\" = \"1\" ] || [ \"$RUN_MIGRATIONS\" = \"true\" ]; then npx prisma migrate deploy || true; fi; exec node -r ./server/harden.cjs node_modules/next/dist/bin/next start"]
