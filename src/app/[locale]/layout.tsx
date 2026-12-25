@@ -1,17 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTimeZone, getTranslations, setRequestLocale } from "next-intl/server";
 import "@/styles/globals.css";
 import { routing } from "@/i18n/routing";
 import { baseOpenGraph } from "@/lib/canonical";
-
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-inter",
-});
+import { inter } from "@/lib/fonts";
 import { IntlProvider } from "@/components/intl/intl-provider";
 import { Providers } from "@/components/providers";
 import { CookieBanner } from "@/components/features/cookie-banner";

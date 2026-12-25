@@ -68,7 +68,9 @@ const nextConfig = {
   },
   // SAMMA BETEENDE SOM I NEXT 14 (2026-12-25). 16 återanvänder annars inte en sida man nyss besökt: varje
   // klick på en flik hade hämtat om den från servern. Talen är 14:s egna.
-  experimental: { staleTimes: { dynamic: 30, static: 300 } },
+  // globalNotFound: en adress som inte finns visar app/global-not-found.tsx. Rot-layouten ligger under
+  // [locale], så Next hade annars bara sin egen engelska standardsida att visa.
+  experimental: { staleTimes: { dynamic: 30, static: 300 }, globalNotFound: true },
   // HUR LÄNGE EN GAMMAL SIDA FÅR VISAS medan en ny byggs i bakgrunden (35 dygn = sidcachens egen
   // maxålder). I 14 fanns ingen gräns; i 16 byggs sidan om medan besökaren väntar när tiden gått.
   // ⛔ Aldrig 0: då räknas varje sida som utgången direkt och byggs om vid VARJE besök. Talet läcker ut

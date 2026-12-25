@@ -16,9 +16,11 @@ export function BrandLogo({
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
+      {/* Vektormärket (1 kB), aldrig PNG:n (34 kB): loggan förladdas på varje sida och tävlade då med stilfilen
+          om de första hundra millisekunderna. PNG:n finns kvar för delningsbilderna, som ritar på canvas. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/brand/scoutr-mark.png"
+        src="/brand/scoutr-mark.svg"
         alt="Scoutr"
         width={markSize}
         height={markSize}
