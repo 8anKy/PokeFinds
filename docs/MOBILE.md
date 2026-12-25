@@ -122,6 +122,8 @@ vem som är premium.
 env-variabler, inte i iOS-bygget:
 - `NEXT_PUBLIC_RC_IOS_KEY`, `NEXT_PUBLIC_RC_ANDROID_KEY` (publika SDK-nycklar)
 - `REVENUECAT_WEBHOOK_AUTH` (delad hemlighet = `Authorization`-header på webhooken)
+- `REVENUECAT_SECRET_KEY` (valfri): kontrollen av flyttade köp (`webhooks/revenuecat/transfer-check.ts`) använder annars
+  den publika SDK-nyckeln. Sätt den om loggen visar `[revenuecat] … HTTP 401/403`.
 
 Sätt dem i Railway → redeploya. iOS-/Android-bygget pekar bara på `foilio.se`.
 

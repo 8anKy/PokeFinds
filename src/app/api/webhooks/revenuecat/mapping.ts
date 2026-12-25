@@ -59,7 +59,8 @@ function userIds(value: unknown): string[] {
  * en gång ger en TRANSFER, inte en INITIAL_PURCHASE, när det köps på ett nytt
  * konto. Granskaren betalar och får ingenting.
  *
- * `transferred_to` får PREMIUM och `transferred_from` FREE. Avvägningen är
+ * `transferred_to` får PREMIUM och `transferred_from` FREE — men routen frågar RevenueCat
+ * först om köpet fortfarande gäller (transfer-check.ts). Avvägningen är
  * medvetet asymmetrisk: prenumerationen HAR flyttat, så avsändaren ska förlora
  * den. Det är ofarligt för admins och för referral-/Stripe-Pro — de bor i egna
  * kolumner (`role`, `bonusProUntil`, `stripeProUntil`) och `isPro()` väger in

@@ -8,6 +8,7 @@ import {
   type Plan,
   type SubscriptionState,
 } from "./mapping";
+import { checkTransferredSubscription } from "./transfer-check";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,8 @@ export async function POST(req: Request) {
     else perUser.set(st.userId, { plan: null, state: st });
   }
 
-  for (const [userId, { plan, state }] of perUser) {
+  for (const [userId, wanted] of perUser) {
+    let { plan, state } = wanted;
     // Läs föregående plan FÖRE skrivningen — annars går en nedgradering inte att
     // spåra i efterhand. 2026-07-08 satte en EXPIRATION ägarkontot till FREE utan
     // ett enda spår, och ALLA restock-larm dog tyst i fyra dygn. Nu loggas varje
@@ -55,6 +57,16 @@ export async function POST(req: Request) {
     });
     if (!before) continue; // raderat konto, eller ett id som inte är vårt
 
+    // En TRANSFER säger inte om prenumerationen fortfarande gäller — se transfer-check.ts.
+    // Utgången ⇒ mottagaren rörs inte alls (kan ha Pro av andra skäl), bara loggraden skrivs.
+    const check = eventType === "TRANSFER" && plan === "PREMIUM" ? await checkTransferredSubscription(userId) : null;
+    if (check?.verdict === "expired") {
+      plan = null;
+      state = null;
+    } else if (check?.expiresAt && state) {
+      state = { ...state, expiresAt: check.expiresAt };
+    }
+
     const environment =
       state?.environment ?? (typeof event?.environment === "string" ? event.environment : null);
 
@@ -64,7 +76,7 @@ export async function POST(req: Request) {
     // förnyelsen och får inte radera att kunden faktiskt förnyas.
     if (state && state.willRenew !== null) data.rcWillRenew = state.willRenew;
     if (state?.expiresAt) data.rcExpiresAt = state.expiresAt;
-    if (environment) data.rcEnvironment = environment;
+    if (environment && check?.verdict !== "expired") data.rcEnvironment = environment;
     // "Prenumerant sedan" = första BETALDA aktiveringen. Sätts en gång, skrivs
     // aldrig över, och aldrig av ett SANDBOX-köp (en testare är inte en kund).
     // ⛔ En PROVPERIOD är inte betald (2026-10-19): den ger PREMIUM men inget
@@ -103,6 +115,8 @@ export async function POST(req: Request) {
           willRenew: state?.willRenew ?? null,
           expiresAt: state?.expiresAt?.toISOString() ?? null,
           eventId: typeof event?.id === "string" ? event.id : null,
+          // "expired" = Pro nekades, "unknown" = RevenueCat gick inte att fråga och Pro gavs ändå.
+          ...(check ? { transferCheck: check.verdict, transferExpiresAt: check.expiresAt?.toISOString() ?? null } : {}),
           // Svarar på "betalade de på riktigt?" ur vår egen data (2026-08-30): tre
           // INITIAL_PURCHASE samma dag som en TestFlight-build gick ut syntes i
           // RevenueCat men aldrig hos Apple — sandbox-köp bär `environment: SANDBOX`
