@@ -8,7 +8,7 @@ import { ModerationLog } from "./moderation-log";
 export const dynamic = "force-dynamic";
 
 interface PageProps {
-  searchParams: { status?: string };
+  searchParams: Promise<{ status?: string }>;
 }
 
 function parseStatus(value: string | undefined): ReportStatus {
@@ -18,7 +18,8 @@ function parseStatus(value: string | undefined): ReportStatus {
   return "OPEN";
 }
 
-export default async function AdminReportsPage({ searchParams }: PageProps) {
+export default async function AdminReportsPage(props: PageProps) {
+  const searchParams = await props.searchParams;
   // ⛔ FÖRST AV ALLT, före varje läsning (2026-12-24): layouten och middleware räcker inte som grind.
   // Middleware hoppar varje väg med punkt (`/x.y/admin`), och Next renderar sidan parallellt med
   // layoutens redirect — datan låg alltså i svaret till vem som helst.

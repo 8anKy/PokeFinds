@@ -13,7 +13,8 @@ const updateSchema = z
   })
   .refine((d) => d.name !== undefined || d.isPublic !== undefined, { message: "Tom förfrågan." });
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     const input = updateSchema.parse(await req.json());
@@ -24,7 +25,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 /** Posterna följer INTE med i graven — de faller tillbaka i standardpärmen (FK SetNull). */
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     return jsonOk(await deletePortfolio(user.id, params.id));

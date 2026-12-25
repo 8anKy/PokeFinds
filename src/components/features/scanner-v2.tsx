@@ -68,9 +68,9 @@ interface Moment {
 export function ScanHitMoments(props: {
   scans: V2Scan[];
   /** Kortramen i kameravyn — där bilden läggs. */
-  frameRef: RefObject<HTMLElement>;
+  frameRef: RefObject<HTMLElement | null>;
   /** Högen i panelen — dit kortet flyger. */
-  pileRef: RefObject<HTMLElement>;
+  pileRef: RefObject<HTMLElement | null>;
   /** Kortet har landat (eller behövde ingen animation) — nu får panelen visa det. */
   onLanded: (id: string) => void;
   /** Kort som bulk-animationen (ScanBulkMoment) äger just nu — de landas därifrån, inte här. */
@@ -138,7 +138,7 @@ export function ScanHitMoments(props: {
   );
 }
 
-function HitMoment({ moment, pileRef, onDone }: { moment: Moment; pileRef: RefObject<HTMLElement>; onDone: () => void }) {
+function HitMoment({ moment, pileRef, onDone }: { moment: Moment; pileRef: RefObject<HTMLElement | null>; onDone: () => void }) {
   const t = useTranslations("Scanner");
   const boxRef = useRef<HTMLDivElement>(null);
   const [flying, setFlying] = useState(false);
@@ -229,7 +229,7 @@ export function ScanSessionPanel(props: {
   scans: V2Scan[];
   landedIds: ReadonlySet<string>;
   /** Högens element — `ScanHitMoments` flyger korten hit. */
-  pileRef: RefObject<HTMLSpanElement>;
+  pileRef: RefObject<HTMLSpanElement | null>;
   onOpen: (id: string) => void;
   onReview: () => void;
   /** Gratiskontots rad/räknare överst (skannersidans egen logik) — ritas som den är. */

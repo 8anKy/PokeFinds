@@ -42,7 +42,8 @@ const FETCH_LIMIT = 600;
  * utöver filändelsen. IP-taket finns för att varje nytt filnamn blir en hämtning hos CardTrader:
  * spärrar de vår adress blir alla de här korten bildlösa.
  */
-export async function GET(req: Request, { params }: { params: { blueprintId: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ blueprintId: string }> }) {
+  const params = await props.params;
   const id = params.blueprintId;
   const file = new URL(req.url).searchParams.get("f") ?? "";
   if (!/^\d{1,9}$/.test(id) || !isValidCtImageFile(file)) return new NextResponse("bad request", { status: 400 });
@@ -53,7 +54,10 @@ export async function GET(req: Request, { params }: { params: { blueprintId: str
     return new NextResponse("rate limited", { status: 429, headers: { "cache-control": "no-store" } });
   }
   try {
-    const res = await fetch(ctImageSourceUrl(Number(id), file), { signal: AbortSignal.timeout(8000) });
+    const res = await fetch(ctImageSourceUrl(Number(id), file), {
+      signal: AbortSignal.timeout(8000),
+      next: { revalidate: 3600 }, // Next 16 cachar inget av sig självt
+    });
     if (!res.ok) {
       await res.body?.cancel();
       if (res.status === 404) rememberMiss(missKey);

@@ -12,16 +12,19 @@ import { Composer } from "@/components/community/composer";
  * av klienten). searchParams gör sidan dynamisk, vilket är rätt här.
  */
 interface PageProps {
-  params: { locale: string };
-  searchParams: { group?: string | string[] };
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ group?: string | string[] }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Forum" });
   return { title: t("composerTitle"), robots: { index: false, follow: false } };
 }
 
-export default async function NewThreadPage({ params, searchParams }: PageProps) {
+export default async function NewThreadPage(props: PageProps) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   setRequestLocale(params.locale);
   const t = await getTranslations("Forum");
   const initialGroup = typeof searchParams.group === "string" ? searchParams.group : undefined;

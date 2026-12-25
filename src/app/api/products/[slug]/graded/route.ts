@@ -15,7 +15,8 @@ import { loadGradedForSlug } from "@/services/products";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: { slug: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   try {
     const session = await auth();
     if (!session?.user) throw new ServiceError(401, "Logga in för att se graderade priser.");

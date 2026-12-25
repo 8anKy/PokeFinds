@@ -29,10 +29,11 @@ export async function generateStaticParams() {
 }
 
 interface PageProps {
-  params: { locale: string; id: string };
+  params: Promise<{ locale: string; id: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Forum" });
   // Smal fråga med flit — sidkroppen gör den tunga läsningen.
   const post = await prisma.communityPost.findUnique({
@@ -48,7 +49,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function ThreadPage({ params }: PageProps) {
+export default async function ThreadPage(props: PageProps) {
+  const params = await props.params;
   setRequestLocale(params.locale);
   const [t, tCat] = await Promise.all([
     getTranslations("Forum"),

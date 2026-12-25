@@ -119,7 +119,7 @@ export function PostOptionsMenu({ post, onClose, onDeleted }: {
 
   return <div className="pb-2">
     {!isOwner && (
-      <Link href={`/profil/${post.user.id}`} onClick={onClose} className="flex min-h-14 w-full items-center gap-3 text-[15px] font-medium text-ink active:bg-surface-overlay/50">
+      <Link href={`/profil/${post.user.id}`} prefetch={false} onClick={onClose} className="flex min-h-14 w-full items-center gap-3 text-[15px] font-medium text-ink active:bg-surface-overlay/50">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-overlay"><IconUser size={18} /></span>
         <span className="min-w-0 truncate">{tMenu("optViewProfile")}<span className="ml-2 font-normal text-ink-muted">{post.user.name}</span></span>
       </Link>

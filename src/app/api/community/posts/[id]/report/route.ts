@@ -12,7 +12,8 @@ const reportSchema = z.object({
   reason: z.string().trim().min(3, "Ange en anledning.").max(1000),
 });
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

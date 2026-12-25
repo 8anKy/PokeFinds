@@ -42,11 +42,12 @@ import { HIDDEN_FEATURES } from "@/lib/hidden-features";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Products" });
   return {
     title: t("metaTitle"),
@@ -266,13 +267,14 @@ function buildFeedQuery(p: SearchProductsParams): string {
   return s.toString();
 }
 
-export default async function ProductsPage({
-  params: routeParams,
-  searchParams,
-}: {
-  params: { locale: string };
-  searchParams: CatalogSearchParams;
-}) {
+export default async function ProductsPage(
+  props: {
+    params: Promise<{ locale: string }>;
+    searchParams: Promise<CatalogSearchParams>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const routeParams = await props.params;
   setRequestLocale(routeParams.locale);
   const t = await getTranslations("Products");
   const tCat = await getTranslations("Category");
@@ -296,7 +298,7 @@ export default async function ProductsPage({
   // IP-taket på SÖK (bara `?q=`): varje nytt sökord är en räkning + en sökning över hela katalogen, och
   // sidan går förbi taken på /api. Över taket körs ingen sökning alls. ⛔ I sidan, inte i middleware:
   // rate-limit drar in Redis-klienten, som inte går att bygga för edge.
-  const searchLimited = !!params.query && (await overIpLimit({ headers: headers() }, "produkter-search", 120));
+  const searchLimited = !!params.query && (await overIpLimit({ headers: await headers() }, "produkter-search", 120));
   const [result, rawSets, retailers, facets, setSummary, denoms] = await Promise.all([
     searchLimited ? { items: [], total: 0, hasMore: false } : getExploreFeed(params, 0, PAGE_SIZE),
     getFilterSets(params.game),

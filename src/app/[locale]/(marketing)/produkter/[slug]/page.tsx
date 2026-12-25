@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { baseOpenGraph, localeUrl, swedishCanonical } from "@/lib/canonical";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { loadProductShell, PRODUCT_PAGE_HTML_REVALIDATE_SECONDS, type ProductShellData } from "@/services/products";
+import { loadProductShell, type ProductShellData } from "@/services/products";
 import { readSnapshotEntry } from "@/lib/catalog-snapshot";
 import { setPath } from "@/lib/set-slug";
 import { CATEGORY_LABELS } from "@/components/features/product-card";
@@ -26,7 +26,8 @@ import { ProductDetailView } from "@/components/features/product-detail-view";
 // ⛔ Ruttens revalidate är MIN av det här talet och alla cachade läsningar i
 // renderingen. Importera ALDRIG `getProductBySlug`/`loadProductDetail` (1 h) hit —
 // sidan blir tyst 1h-cachad igen. Vaktat av tests/unit/product-page-isr-ttl.test.ts.
-export const revalidate = PRODUCT_PAGE_HTML_REVALIDATE_SECONDS;
+// Måste vara ett rent tal sedan Next 16 (läses utan att koden körs) = PRODUCT_PAGE_HTML_REVALIDATE_SECONDS.
+export const revalidate = 86400;
 
 // Tom lista → inget prerenderas vid build (undvik ~63k renders); varje slug
 // genereras on-demand vid första besök och cachas sedan (ISR). KRÄVS för cache:
@@ -37,7 +38,7 @@ export async function generateStaticParams() {
 }
 
 interface PageProps {
-  params: { locale: string; slug: string };
+  params: Promise<{ locale: string; slug: string }>;
 }
 
 /**
@@ -95,7 +96,8 @@ async function describeProduct(
 // skulle annars bryta sig ut ur script-taggen.
 const ldJson = (node: unknown) => JSON.stringify(node).replace(/</g, "\\u003c");
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Detail" });
   const product = await loadPageShell(params.slug);
   // ⚠️ MJUK 404: en död slug svarar HTTP **200**, inte 404. Sidan renderar rätt
@@ -148,7 +150,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function ProductPage({ params }: PageProps) {
+export default async function ProductPage(props: PageProps) {
+  const params = await props.params;
   const shell = await loadPageShell(params.slug);
   if (!shell) notFound();
 

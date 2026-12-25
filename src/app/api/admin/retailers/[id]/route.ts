@@ -23,10 +23,8 @@ const updateSchema = z.object({
   sponsoredUntil: z.coerce.date().nullable().optional(),
 });
 
-export async function PATCH(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requireRole("ADMIN");
     const input = updateSchema.parse(await req.json());

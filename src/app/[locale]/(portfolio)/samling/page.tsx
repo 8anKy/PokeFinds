@@ -29,12 +29,13 @@ export async function generateMetadata(): Promise<Metadata> {
  * vyn (rutnät med Sälj-knappar, nyckeltalskort, tabell) är borttagen. Sajtens sidhuvud är orört på
  * bred skärm; på telefonen göms det (pärmknappen är skärmens översta rad).
  */
-export default async function CollectionPage({
-  searchParams,
-}: {
-  /** `parm` = vald pärm (id). Utelämnad = hela samlingen. */
-  searchParams?: { parm?: string };
-}) {
+export default async function CollectionPage(
+  props: {
+    /** `parm` = vald pärm (id). Utelämnad = hela samlingen. */
+    searchParams?: Promise<{ parm?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await auth();
   // Inte inloggad: exempelkort + "Skanna ditt första kort", eller gästens egna kort som sparats
   // på telefonen (samling-guest.tsx). Ingen omdirigering.
@@ -48,7 +49,7 @@ export default async function CollectionPage({
 
   const isPremium = session.user.isPro;
   // Värdekällan (Pro-växeln Cardmarket/Tradera, 2026-12-05): kakan bär valet, planen avgör.
-  const valueSource = effectiveValueSource(parseValueSource(cookies().get(VALUE_SOURCE_COOKIE)?.value), isPremium);
+  const valueSource = effectiveValueSource(parseValueSource((await cookies()).get(VALUE_SOURCE_COOKIE)?.value), isPremium);
   const locale = (await getLocale()) === "en" ? "en" : "sv";
 
   // PÄRMEN FÖRST: värde, graf, vinst och topplista räknas för den valda pärmen,

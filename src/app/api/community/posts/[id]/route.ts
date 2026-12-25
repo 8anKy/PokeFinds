@@ -15,7 +15,8 @@ const patchSchema = z.object({
   listingStatus: z.nativeEnum(ListingStatus),
 });
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const session = await auth();
     await assertCommunityV2(session?.user?.role ?? null);
@@ -27,7 +28,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 /** Annonsstatus (Aktiv/Såld/Avslutad). Ägaren fritt, moderator+ bara CLOSED. */
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);
@@ -40,7 +42,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

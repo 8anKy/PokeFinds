@@ -23,11 +23,13 @@ export const revalidate = 3600;
 // löpt ut ("Inga nyheter just nu" med sju godkända poster i feed.json). Tom
 // `generateStaticParams` behåller ISR men flyttar första renderingen till runtime.
 // Samma fälla och samma fix som forumets bilder 2026-09-07.
+// ⚠️ Next 16 bygger sidan ändå. Det som skyddar nu är NO_SEED i server/cache-handler.cjs.
 export async function generateStaticParams() {
   return [];
 }
 
-export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "News" });
   // ⛔ Dold yta ⇒ noindex, och metadatan får inte röja innehållet.
   if (!newsFeedPublic()) {
@@ -46,7 +48,8 @@ export async function generateMetadata({ params }: { params: { locale: string } 
   };
 }
 
-export default async function NewsPage({ params }: { params: { locale: string } }) {
+export default async function NewsPage(props: { params: Promise<{ locale: string }> }) {
+  const params = await props.params;
   setRequestLocale(params.locale);
   // ⛔ Ytan är inte färdig (ägarbeslut) — se lib/news-feed-gate.ts. Grinden ligger
   //    FÖRE läsningen: en dold sida ska inte ens röra flödesfilen.

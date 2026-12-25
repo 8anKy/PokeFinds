@@ -18,6 +18,9 @@ describe("server/harden.cjs", () => {
     harden = createRequire(import.meta.url)("../../server/harden.cjs");
     server = http.createServer((req, res) => {
       handled++;
+      if (req.url === "/sida") res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=3023700");
+      if (req.url === "/om") res.setHeader("Cache-Control", "s-maxage=31536000");
+      if (req.url === "/api/data") res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=1500");
       let n = 0;
       req.on("data", (d: Buffer) => (n += d.length));
       req.on("error", () => {});
@@ -100,6 +103,13 @@ describe("server/harden.cjs", () => {
   it("en liten kropp med hundratusentals värden bryts (heap-kraschen genom JSON/zod)", async () => {
     expect(await send("/api/scanner/identify-art", '{"fingerprints":[' + "0,".repeat(200_000) + "0]}")).toBe("avbruten");
     expect(await send("/api/collection", "[" + "[],".repeat(100_000) + "[]]")).toBe("avbruten");
+  });
+
+  it("sidornas Cache-Control ser ut som i Next 14, API-svarens rörs inte", async () => {
+    const cc = async (p: string) => (await raw(`GET ${p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)).match(/cache-control: (.*)\r/i)?.[1];
+    expect(await cc("/sida")).toBe("s-maxage=300, stale-while-revalidate");
+    expect(await cc("/om")).toBe("s-maxage=31536000, stale-while-revalidate");
+    expect(await cc("/api/data")).toBe("public, s-maxage=300, stale-while-revalidate=1500");
   });
 
   it("taken följer rutternas egna gränser", () => {

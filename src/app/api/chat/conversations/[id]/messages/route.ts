@@ -17,7 +17,8 @@ const listSchema = z
   .refine((q) => !(q.after && q.before), { message: "Ange after ELLER before." });
 
 /** Meddelanden i stigande tidsordning: `?after=<id>` (nyare) eller `?before=<id>` (äldre sida). */
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);
@@ -39,7 +40,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 
 const sendSchema = z.object({ body: z.string() });
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

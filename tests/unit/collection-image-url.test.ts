@@ -43,7 +43,7 @@ describe("/api/collection tar ingen egen bildadress", () => {
     expect(post.status).toBe(201);
     expect(m.add.mock.calls[0][1]).not.toHaveProperty("imageUrl");
 
-    const patch = await PATCH(req("PATCH", { quantity: 2, imageUrl: EVIL }), { params: { id: "i1" } });
+    const patch = await PATCH(req("PATCH", { quantity: 2, imageUrl: EVIL }), { params: Promise.resolve({ id: "i1" }) });
     expect(patch.status).toBe(200);
     expect(m.patch.mock.calls[0][2]).toEqual({ quantity: 2 });
   });

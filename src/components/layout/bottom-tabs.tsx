@@ -1,5 +1,6 @@
 "use client";
 
+import type { JSX } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";

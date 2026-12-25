@@ -4,13 +4,18 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SignupCampaignBanner } from "@/components/features/signup-campaign-banner";
 import { RouteSwipeSnapshotCapture } from "@/components/layout/route-swipe-snapshot";
 
-export default function MarketingLayout({
-  children,
-  params,
-}: {
-  children: React.ReactNode;
-  params: { locale: string };
-}) {
+export default async function MarketingLayout(
+  props: {
+    children: React.ReactNode;
+    params: Promise<{ locale: string }>;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    children
+  } = props;
+
   // setRequestLocale → footerns getTranslations funkar under statisk rendering (ISR).
   setRequestLocale(params.locale);
   // Ingen server-`auth()` här — det tvingade hela katalogen dynamisk. Den mobila

@@ -61,11 +61,12 @@ function StatTile({ label, value, hint }: { label: string; value: React.ReactNod
   );
 }
 
-export default async function AdminUserDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function AdminUserDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const session = await auth();
   if (!session?.user || !hasRole(session.user.role, "ADMIN")) {
     return <AdminRequired />;

@@ -24,7 +24,7 @@ function midpoint(a: Touch, b: Touch) {
   return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
 }
 
-export function usePinchZoom(containerRef: RefObject<HTMLElement>) {
+export function usePinchZoom(containerRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

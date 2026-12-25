@@ -51,7 +51,7 @@ beforeEach(async () => {
 describe("anmälan av ett samtal", () => {
   const send = (reason: string) =>
     report(new Request("http://test.local/api", { method: "POST", body: JSON.stringify({ reason }) }), {
-      params: { id: "c1" },
+      params: Promise.resolve({ id: "c1" }),
     });
 
   it("en öppen anmälan skrivs om i stället för att bli en till", async () => {
