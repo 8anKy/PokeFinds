@@ -22,8 +22,10 @@ export const dynamic = "force-dynamic";
  * som `scripts/purge-mismatched-offer.ts` — som också lyfter fram nästa vettiga
  * annons. Butiks-offers har ingen annons-identitet och raderas rakt av som förut.
  */
-export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function DELETE(
+  _req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
     const admin = await requireRole("ADMIN");
 
@@ -83,7 +85,7 @@ export async function DELETE(_req: Request, props: { params: Promise<{ id: strin
     await recomputeProductPriceCache();
     // Kasta produktens cachade detalj (1 h) — annars visar sidan raden tills TTL:en
     // löper ut. Bara DEN HÄR produkten, aldrig hela pristaggen.
-    if (offer.product?.slug) revalidateTag(productCacheTag(offer.product.slug), { expire: 0 });
+    if (offer.product?.slug) revalidateTag(productCacheTag(offer.product.slug));
 
     await writeAuditLog({
       userId: admin.id,

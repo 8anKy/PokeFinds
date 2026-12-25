@@ -57,7 +57,7 @@ const ROW_SELECT = {
 type UserRow = Prisma.UserGetPayload<{ select: typeof ROW_SELECT }>;
 
 interface PageProps {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; plattform?: string }>;
+  searchParams: { q?: string; page?: string; sort?: string; dir?: string; plattform?: string };
 }
 
 /**
@@ -201,8 +201,7 @@ async function usageSplit(
   return { scans: split(scanRows), grades: split(gradeRows), recentScans: recent(rs), recentGrades: recent(rg) };
 }
 
-export default async function AdminUsersPage(props: PageProps) {
-  const searchParams = await props.searchParams;
+export default async function AdminUsersPage({ searchParams }: PageProps) {
   const session = await auth();
   if (!session?.user || !hasRole(session.user.role, "ADMIN")) {
     return <AdminRequired />;

@@ -55,10 +55,9 @@ export const dynamic = "force-dynamic";
  * texterna behövs den dag en riktig landningssida byggs. Radera dem inte utan att
  * läsa det testet först.
  */
-export default async function HomePage(props: { params: Promise<{ locale: string }> }) {
- const params = await props.params;
- // Locale måste skickas med explicit — next-intls `redirect` härleder den inte ur
- // request-kontexten. Middleware har redan valt rätt locale åt oss (se ovan), så
- // den som kommer hit via `/en` fortsätter till `/en/produkter`.
- permanentRedirect({ href: "/produkter", locale: params.locale });
+export default function HomePage({ params }: { params: { locale: string } }) {
+  // Locale måste skickas med explicit — next-intls `redirect` härleder den inte ur
+  // request-kontexten. Middleware har redan valt rätt locale åt oss (se ovan), så
+  // den som kommer hit via `/en` fortsätter till `/en/produkter`.
+  permanentRedirect({ href: "/produkter", locale: params.locale });
 }

@@ -8,7 +8,7 @@
  * DET — inte jobben — som höll Neon vaken ~19 h/dygn (mätt 2026-08-26,
  * `scripts/neon-wake-attribution.ts`). En rendering per sida per 30 dygn i
  * stället för per timme kräver att posten ÖVERLEVER deployen. Därav den här
- * modulen: samma kontrakt som Nexts `FileSystemCache` (16.5), men lagret ligger
+ * modulen: samma kontrakt som Nexts `FileSystemCache` (14.2), men lagret ligger
  * i `ISR_CACHE_DIR` (default `$RAILWAY_VOLUME_MOUNT_PATH/isr`), gzip-packat.
  *
  * TRE LAGER, i ordning: minnes-LRU (samma tak som `cacheMaxMemorySize`) →
@@ -40,14 +40,6 @@
  *   besökare inom 30 dygn (t.ex. ett nytt API-kontrakt som gammal klientkod
  *   inte talar). Vanliga prisändringar kräver INGET — priset ligger inte i
  *   HTML:en längre (se produkter/[slug]/page.tsx).
- *
- * NEXT 16 (2026-12-25), skillnaderna mot 14:
- *   · Svarens nycklar bär ett prefix: `/route-cache/APP_PAGE/<sha256>/$/sv/produkter/x`. Vägen läses
- *     ut med `pathOf()` — utan det hade inget räknats som produktskal och allt kastats vid deploy.
- *   · Posterna bär Buffer och Map (rscData, segmentData, body). JSON tappar båda ⇒ `pack`/`unpack`.
- *   · Slagen heter APP_PAGE/APP_ROUTE, och `get` får `kind` i stället för `kindHint`.
- *   · `cacheControl` (sidans livslängd) följer med posten. Utan den vet en nystartad process inte hur
- *     länge sidan gäller och räknar den som gammal efter en sekund ⇒ varje sida renderas om efter deploy.
  *
  * Fail-open överallt: ett skriv-/läsfel på volymen loggas och behandlas som
  * cache-miss. Aldrig ett kastat fel ur en cache.
@@ -88,7 +80,7 @@ const crypto = require("node:crypto");
 // "18" (2026-10-05): Cardmarket-uppskattningar visar brickan "Uppskattat" i stället för "Slut".
 // "19" (2026-10-07): priser ur katalogsnapshoten i HTML:en + Product-nod + svensk kanonisk på /en/.
 // "21" (2026-10-15): graderingsrutan visar SÅLT + rubriken följer Cardmarket. "20" = Foilio → Scoutr.
-const PAGE_EPOCH = "24"; // 24 = Next 16 (2026-12-25): postens form och RSC-formatet är nya. 23 = arken på bred skärm är panelen till höger (2026-12-05) — gamla skal laddade förra byggets bottenark. 22 = kortvyn KV-E10 (2026-12-01): betygsbrickor över kurvan, källor i ett ark, nya knappar
+const PAGE_EPOCH = "23"; // 23 = arken på bred skärm är panelen till höger (2026-12-05) — gamla skal laddade förra byggets bottenark. 22 = kortvyn KV-E10 (2026-12-01): betygsbrickor över kurvan, källor i ett ark, nya knappar
 const STORE_VERSION = "v1";
 /** Sidor äldre än så rensas oavsett TTL (ISR-TTL:en för produktsidor är 30 d). */
 const PAGE_MAX_AGE_MS = 35 * 24 * 3600 * 1000;
@@ -139,42 +131,7 @@ function resolveCacheDir(env = process.env) {
  * locale-prefixad väg utan frågesträng.
  */
 function isDurablePage(key) {
-  return /^\/[a-z]{2}\/produkter\/[^/]+$/.test(pathOf(key));
-}
-
-/** Sidans väg ur Nexts lagringsnyckel. En nyckel utan prefix är redan en väg (eller en datapost). */
-function pathOf(key) {
-  const k = String(key);
-  if (!k.startsWith("/route-cache/")) return k;
-  const at = k.indexOf("/$/");
-  return at === -1 ? k : k.slice(at + 2);
-}
-
-/**
- * ⛔ SIDOR SOM ALDRIG FÅR SERVERAS UR BYGGET (2026-12-25). `next build` kör utan volymen och utan
- * bildlagringens nycklar, så forumet byggs utan bilder och nyheterna tomma. I Next 14 räckte en tom
- * `generateStaticParams` för att slippa prerendera dem; Next 16 bygger dem ändå, ur layoutens språk.
- */
-const NO_SEED = /^\/[a-z]{2}\/(forum|nyheter|evenemang)(\/|$)/;
-
-/** Buffer och Map ⇄ JSON. `{ $b }` = base64, `{ $m }` = nyckel/värde-par. */
-function pack(value) {
-  return JSON.stringify(value, function replacer(name, v) {
-    // Buffer har en egen toJSON som körs FÖRE oss — originalet ligger kvar på `this`.
-    const raw = this[name];
-    if (Buffer.isBuffer(raw) || raw instanceof Uint8Array) return { $b: Buffer.from(raw).toString("base64") };
-    if (raw instanceof Map) return { $m: [...raw] };
-    return v;
-  });
-}
-function unpack(text) {
-  return JSON.parse(text, (_, v) => {
-    if (v && typeof v === "object") {
-      if (typeof v.$b === "string") return Buffer.from(v.$b, "base64");
-      if (Array.isArray(v.$m)) return new Map(v.$m);
-    }
-    return v;
-  });
+  return /^\/[a-z]{2}\/produkter\/[^/]+$/.test(String(key));
 }
 
 function sha1(s) {
@@ -192,12 +149,9 @@ function readBuildId(serverDistDir) {
 function entrySize(value) {
   if (!value) return 25;
   if (value.kind === "FETCH") return JSON.stringify(value.data || "").length;
-  if (value.kind === "APP_ROUTE") return value.body ? value.body.length : 0;
-  if (value.kind === "APP_PAGE") {
-    let size = (value.html ? value.html.length : 0) + (value.rscData ? value.rscData.length : 0);
-    if (value.segmentData) for (const part of value.segmentData.values()) size += part.length;
-    return size;
-  }
+  if (value.kind === "ROUTE") return value.body ? value.body.length : 0;
+  if (value.kind === "PAGE")
+    return (value.html ? value.html.length : 0) + (JSON.stringify(value.pageData) || "").length;
   return JSON.stringify(value).length;
 }
 
@@ -282,18 +236,20 @@ async function removeIfUntouched(file, mtimeMs) {
 }
 
 function serialize(obj) {
-  return zlib.gzipSync(Buffer.from(pack(obj)), { level: 4 });
+  return zlib.gzipSync(Buffer.from(JSON.stringify(obj)), { level: 4 });
 }
 
 function deserialize(buf) {
-  return unpack(zlib.gunzipSync(buf).toString("utf8"));
+  return JSON.parse(zlib.gunzipSync(buf).toString("utf8"));
 }
 
 class PersistentIsrCache {
   constructor(ctx = {}) {
     this.dir = resolveCacheDir();
     this.serverDistDir = ctx.serverDistDir || path.join(process.cwd(), ".next", "server");
+    this.appDir = ctx._appDir !== false;
     this.revalidatedTags = ctx.revalidatedTags || [];
+    this.ppr = !!(ctx.experimental && ctx.experimental.ppr);
     this.debug = !!process.env.NEXT_PRIVATE_DEBUG_CACHE;
     if (!sharedMemory) sharedMemory = new MemoryLru(ctx.maxMemoryCacheSize || 0);
     this.memory = sharedMemory;
@@ -404,16 +360,16 @@ class PersistentIsrCache {
   // ── get/set ────────────────────────────────────────────────────────────────
   async get(...args) {
     const [key, ctx = {}] = args;
-    const { tags, softTags, kind } = ctx;
+    const { tags, softTags, kindHint } = ctx;
     let data = this.memory.get(key);
 
-    if (!data && kind === "FETCH") data = await this.readFetch(key, tags);
-    if (!data && kind !== "FETCH") data = await this.readPage(key);
-    if (!data && kind !== "FETCH") data = await this.readSeed(key);
+    if (!data && kindHint !== "fetch") data = await this.readPage(key);
+    if (!data && kindHint !== "app" && kindHint !== "pages") data = await this.readFetch(key, tags);
+    if (!data && kindHint !== "fetch") data = await this.readSeed(key);
 
     if (data && this.memory) this.memory.set(key, data);
 
-    if (data && data.value && (data.value.kind === "APP_PAGE" || data.value.kind === "APP_ROUTE")) {
+    if (data && data.value && data.value.kind === "PAGE") {
       const header = data.value.headers && data.value.headers[NEXT_CACHE_TAGS_HEADER];
       const cacheTags = typeof header === "string" ? header.split(",") : [];
       if (cacheTags.length) {
@@ -426,13 +382,13 @@ class PersistentIsrCache {
       const combined = [...(tags || []), ...(softTags || [])];
       if (combined.some((t) => this.tagRevalidatedSince(t, data.lastModified))) data = undefined;
     }
-    if (this.debug) console.log("[isr-cache] get", key, kind, !!data);
+    if (this.debug) console.log("[isr-cache] get", key, kindHint, !!data);
     return data ?? null;
   }
 
   async set(...args) {
     const [key, data, ctx = {}] = args;
-    const entry = { value: data, lastModified: Date.now(), cacheControl: ctx.cacheControl };
+    const entry = { value: data, lastModified: Date.now() };
     this.memory.set(key, entry);
     if (!this.dir || !data) return;
     try {
@@ -440,8 +396,8 @@ class PersistentIsrCache {
         const body = serialize({ key, lastModified: entry.lastModified, value: { ...data, tags: ctx.tags } });
         this.noteWritten(body.length);
         await this.writeAtomic(this.fetchFile(key), body);
-      } else if (data.kind === "APP_PAGE" || data.kind === "APP_ROUTE" || data.kind === "REDIRECT") {
-        const body = serialize({ key, lastModified: entry.lastModified, cacheControl: ctx.cacheControl, value: data });
+      } else if (data.kind === "PAGE" || data.kind === "ROUTE" || data.kind === "REDIRECT") {
+        const body = serialize({ key, lastModified: entry.lastModified, value: data });
         this.noteWritten(body.length);
         await this.writeAtomic(this.pageFile(key), body);
       }
@@ -469,7 +425,7 @@ class PersistentIsrCache {
     try {
       const parsed = deserialize(await fsp.readFile(this.pageFile(key)));
       if (!parsed || parsed.key !== key || !parsed.value) return undefined;
-      return { lastModified: parsed.lastModified, value: parsed.value, cacheControl: parsed.cacheControl };
+      return { lastModified: parsed.lastModified, value: parsed.value };
     } catch {
       return undefined;
     }
@@ -493,56 +449,36 @@ class PersistentIsrCache {
 
   /** Byggets prerenderade filer — läses exakt som FileSystemCache gör. */
   async readSeed(key) {
-    if (NO_SEED.test(pathOf(key))) return undefined;
-    const base = path.join(this.serverDistDir, "app", pathOf(key));
-    let meta;
-    try {
-      meta = JSON.parse(await fsp.readFile(`${base}.meta`, "utf8"));
-    } catch {
-      return undefined; // inte prerenderad
-    }
-    // Filen säger själv vilken nyckel den hör till: två rutter kan annars dela samma väg.
-    if (meta.routeCache && meta.routeCache.key && String(key).startsWith("/route-cache/") && meta.routeCache.key !== key) {
-      return undefined;
-    }
+    if (!this.appDir) return undefined;
+    const base = path.join(this.serverDistDir, "app", key);
     try {
       const body = await fsp.readFile(`${base}.body`);
       const { mtime } = await fsp.stat(`${base}.body`);
-      return {
-        lastModified: meta.routeCacheLastModified ?? mtime.getTime(),
-        value: { kind: "APP_ROUTE", body, headers: meta.headers, status: meta.status },
-        cacheControl: meta.cacheControl,
-      };
+      const meta = JSON.parse(await fsp.readFile(`${base}.meta`, "utf8"));
+      return { lastModified: mtime.getTime(), value: { kind: "ROUTE", body, headers: meta.headers, status: meta.status } };
     } catch {
       /* ingen route-seed */
     }
     try {
       const html = await fsp.readFile(`${base}.html`, "utf8");
       const { mtime } = await fsp.stat(`${base}.html`);
-      const rscData = await fsp.readFile(`${base}.rsc`);
-      let segmentData;
-      if (meta.segmentPaths) {
-        segmentData = new Map();
-        for (const segment of meta.segmentPaths) {
-          try {
-            segmentData.set(segment, await fsp.readFile(`${base}.segments${segment}.segment.rsc`));
-          } catch {
-            /* saknad del ⇒ hämtas dynamiskt, som i Nexts egen cache */
-          }
-        }
+      const pageData = await fsp.readFile(`${base}${this.ppr ? ".prefetch.rsc" : ".rsc"}`, "utf8");
+      let meta;
+      try {
+        meta = JSON.parse(await fsp.readFile(`${base}.meta`, "utf8"));
+      } catch {
+        /* valfri */
       }
       return {
-        lastModified: meta.routeCacheLastModified ?? mtime.getTime(),
+        lastModified: mtime.getTime(),
         value: {
-          kind: "APP_PAGE",
+          kind: "PAGE",
           html,
-          rscData,
-          postponed: meta.postponed,
-          headers: meta.headers,
-          status: meta.status,
-          segmentData,
+          pageData,
+          postponed: meta && meta.postponed,
+          headers: meta && meta.headers,
+          status: meta && meta.status,
         },
-        cacheControl: meta.cacheControl,
       };
     } catch {
       return undefined;
@@ -716,6 +652,5 @@ module.exports.PersistentIsrCache = PersistentIsrCache;
 module.exports.resolveCacheDir = resolveCacheDir;
 module.exports.PAGE_EPOCH = PAGE_EPOCH;
 module.exports.isDurablePage = isDurablePage;
-module.exports.pathOf = pathOf;
 module.exports.PAGE_MAX_AGE_MS = PAGE_MAX_AGE_MS;
 module.exports.pagesMaxBytes = pagesMaxBytes;

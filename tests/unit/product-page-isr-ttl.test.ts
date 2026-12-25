@@ -24,8 +24,7 @@ describe("produktsidans ISR-TTL", () => {
   it("HTML-TTL är ett dygn, skal-cachen (reserven) minst 30 dygn", () => {
     expect(PRODUCT_PAGE_HTML_REVALIDATE_SECONDS).toBe(24 * 3600);
     expect(PRODUCT_PAGE_REVALIDATE_SECONDS).toBeGreaterThanOrEqual(30 * 24 * 3600);
-    // Talet står utskrivet i sidan (krav i Next 16) och får inte glida isär från konstanten.
-    expect(Number(page.match(/export const revalidate = (\d+);/)?.[1])).toBe(PRODUCT_PAGE_HTML_REVALIDATE_SECONDS);
+    expect(page).toMatch(/export const revalidate = PRODUCT_PAGE_HTML_REVALIDATE_SECONDS;/);
     expect(services).toMatch(
       /cachedRead\(loadProductShellRaw, "loadProductShell", PRODUCT_PAGE_REVALIDATE_SECONDS, \[STATIC_CACHE_TAG\]\)/
     );

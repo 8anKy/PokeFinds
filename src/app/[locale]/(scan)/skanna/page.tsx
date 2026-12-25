@@ -3842,10 +3842,10 @@ function CameraControls(props: {
 }
 
 function CaptureView(props: {
-  videoRef: RefObject<HTMLVideoElement | null>;
-  canvasRef: RefObject<HTMLCanvasElement | null>;
+  videoRef: RefObject<HTMLVideoElement>;
+  canvasRef: RefObject<HTMLCanvasElement>;
   /** Kortramen — captureFrame mäter den för att beskära utsnittet till kortet. */
-  frameRef: RefObject<HTMLDivElement | null>;
+  frameRef: RefObject<HTMLDivElement>;
   /** Aktivt läge: enkelram, frilagd bulk-detektering eller streckkodsläsning. */
   mode: ScanMode;
   onSetMode: (m: ScanMode) => void;
@@ -3882,7 +3882,7 @@ function CaptureView(props: {
   chrome: ReactNode;
   /** Nytt värde = nytt <video>-element (kameran återställd efter bakgrunden). */
   videoKey: number;
-  pileRef: RefObject<HTMLSpanElement | null>;
+  pileRef: RefObject<HTMLSpanElement>;
   landedIds: ReadonlySet<string>;
   onLanded: (id: string) => void;
   /** Flera kort: omgången som animeras, dess kort (ScanHitMoments rör dem inte) och "klar". */

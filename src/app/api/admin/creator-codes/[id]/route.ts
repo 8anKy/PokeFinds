@@ -23,8 +23,7 @@ export const dynamic = "force-dynamic";
  * upp videon, ingen har registrerat sig än). Raderas den slutar länken attribuera
  * TYST — `?ref=` mot en okänd kod ger ingen varning någonstans, den bara försvinner.
  */
-export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   try {
     const admin = await requireRole("ADMIN");
 

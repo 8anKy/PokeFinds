@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     });
 
     await writeFeed(doc);
-    revalidateTag(FEED_CACHE_TAG, { expire: 0 });
+    revalidateTag(FEED_CACHE_TAG);
 
     console.log(
       `[feed-publish] lane ${payload.lane}: +${payload.news.length} nyheter ⇒ ${doc.news.length} totalt, ` +

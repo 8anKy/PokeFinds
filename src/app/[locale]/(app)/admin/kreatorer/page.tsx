@@ -13,12 +13,11 @@ export const dynamic = "force-dynamic";
  * kreatörens länk, oavsett om de köpt Pro och oavsett plattform. Pro-kolumnerna
  * är uppföljning, inte utbetalningsunderlag.
  */
-export default async function AdminCreatorCodesPage(
-  props: {
-    searchParams?: Promise<{ kod?: string; sida?: string }>;
-  }
-) {
-  const searchParams = await props.searchParams;
+export default async function AdminCreatorCodesPage({
+  searchParams,
+}: {
+  searchParams?: { kod?: string; sida?: string };
+}) {
   const session = await auth();
   if (!session?.user || !hasRole(session.user.role, "ADMIN")) {
     return <AdminRequired />;

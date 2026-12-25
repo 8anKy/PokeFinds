@@ -8,8 +8,7 @@ import { SITEMAP_HEADERS, SITEMAP_NAMES, sitemapUrls, urlsetXml, type SitemapNam
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, props: { params: Promise<{ name: string }> }) {
-  const params = await props.params;
+export async function GET(_req: Request, { params }: { params: { name: string } }) {
   const name = params.name.replace(/\.xml$/, "");
   if (!(SITEMAP_NAMES as readonly string[]).includes(name) || !params.name.endsWith(".xml")) {
     return new Response("Not found", { status: 404 });

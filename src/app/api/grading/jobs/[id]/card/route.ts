@@ -28,8 +28,7 @@ const schema = z.object({
   slug: z.string().trim().min(1).max(200).optional(),
 });
 
-export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await requireEntitledUser();
     const { cardId, slug } = schema.parse(await req.json());

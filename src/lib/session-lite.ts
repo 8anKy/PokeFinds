@@ -27,7 +27,7 @@ export interface LiteSession {
 }
 
 export async function readSessionLite(): Promise<LiteSession | null> {
-  const jar = await cookies();
+  const jar = cookies();
   let sawCookie = false;
   for (const name of SESSION_COOKIE_NAMES) {
     if (jar.get(`${name}.0`)) sawCookie = true;

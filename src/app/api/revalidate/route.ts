@@ -63,13 +63,13 @@ export async function POST(req: Request) {
     if (body.slugs?.length) {
       const slugs = [...new Set(body.slugs)];
       for (const slug of slugs) {
-        revalidateTag(productCacheTag(slug), { expire: 0 });
+        revalidateTag(productCacheTag(slug));
         for (const locale of routing.locales) revalidatePath(`/${locale}/produkter/${slug}`);
       }
       return jsonOk({ ok: true, slugs: slugs.length });
     }
 
-    revalidateTag(PRICE_CACHE_TAG, { expire: 0 });
+    revalidateTag(PRICE_CACHE_TAG);
     revalidatePath("/[locale]/sets/[id]", "page");
     revalidatePath("/[locale]", "page");
     revalidatePath("/[locale]/sets", "page");

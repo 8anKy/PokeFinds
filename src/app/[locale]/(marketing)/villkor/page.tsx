@@ -3,12 +3,11 @@ import { alternatesFor } from "@/lib/canonical";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { legalEntity } from "@/lib/legal-entity";
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Terms" });
   return {
     title: t("metaTitle"),
@@ -29,12 +28,11 @@ export async function generateMetadata(
  *
  * Brödtext delas på "\n\n" till stycken — så slipper varje stycke en egen nyckel.
  */
-export default async function TermsPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function TermsPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Terms");
   const tLegal = await getTranslations("Legal");

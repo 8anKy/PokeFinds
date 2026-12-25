@@ -14,11 +14,10 @@ import { SwipeBack } from "@/components/ui/swipe-back";
 export const dynamic = "force-dynamic";
 
 interface PageProps {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }
 
-export async function generateMetadata(props: PageProps): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const t = await getTranslations("Chat");
   const session = await auth();
   if (!session?.user) return { title: t("metaTitle") };
@@ -26,8 +25,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   return { title: conv?.other ? t("metaWith", { name: conv.other.name }) : t("metaTitle") };
 }
 
-export default async function ConversationPage(props: PageProps) {
-  const params = await props.params;
+export default async function ConversationPage({ params }: PageProps) {
   const session = await auth();
   if (!session?.user) redirect("/logga-in");
   if (!(await communityV2Request(session.user.role))) notFound();

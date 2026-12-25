@@ -72,7 +72,6 @@ export function ConversationList({ rows }: { rows: ConversationRowDto[] }) {
           <li key={row.id}>
             <Link
               href={conversationPath(row.id)}
-              prefetch={false}
               className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-surface-overlay/50 sm:px-4"
             >
               <ChatAvatar name={row.other?.name ?? null} avatarUrl={row.other?.avatarUrl ?? null} />

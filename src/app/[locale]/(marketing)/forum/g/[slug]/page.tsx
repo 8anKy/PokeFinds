@@ -23,11 +23,10 @@ export async function generateStaticParams() {
 }
 
 interface PageProps {
-  params: Promise<{ locale: string; slug: string }>;
+  params: { locale: string; slug: string };
 }
 
-export async function generateMetadata(props: PageProps): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const [t, tGroups, raw] = await Promise.all([
     getTranslations({ locale: params.locale, namespace: "Forum" }),
     getTranslations({ locale: params.locale, namespace: "ForumGroups" }),
@@ -42,8 +41,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   };
 }
 
-export default async function GroupPage(props: PageProps) {
-  const params = await props.params;
+export default async function GroupPage({ params }: PageProps) {
   setRequestLocale(params.locale);
   const [t, tGroups, groups, raw] = await Promise.all([
     getTranslations("Forum"),

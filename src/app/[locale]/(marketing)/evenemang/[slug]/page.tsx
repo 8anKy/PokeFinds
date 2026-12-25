@@ -37,12 +37,11 @@ async function findEvent(slug: string) {
   return feed.events.find((e) => e.slug === slug) ?? null;
 }
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string; slug: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string; slug: string };
+}): Promise<Metadata> {
   setRequestLocale(params.locale);
   const t = await getTranslations({ locale: params.locale, namespace: "News" });
   if (!newsFeedPublic()) {
@@ -66,8 +65,7 @@ export async function generateMetadata(
   };
 }
 
-export default async function EventPage(props: { params: Promise<{ locale: string; slug: string }> }) {
-  const params = await props.params;
+export default async function EventPage({ params }: { params: { locale: string; slug: string } }) {
   setRequestLocale(params.locale);
   // ⛔ Ytan är inte färdig — se lib/news-feed-gate.ts.
   if (!newsFeedPublic()) return <FeedHidden />;

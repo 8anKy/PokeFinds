@@ -18,7 +18,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const get = (id: string, f: string, ip: string | null = "81.230.20.1") =>
   GET(new Request(`https://scoutr.se/api/ct-image/${id}?f=${f}`, { headers: ip ? { "x-forwarded-for": ip } : {} }), {
-    params: Promise.resolve({ blueprintId: id }),
+    params: { blueprintId: id },
   });
 
 describe("/api/ct-image", () => {

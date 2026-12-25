@@ -57,16 +57,12 @@ export const dynamic = "force-dynamic";
  * privatperson och visas ALDRIG för andra. `reputationScore` skrivs ingenstans i
  * kodbasen (alltid 0) — raden är BORTTAGEN tills ägaren bestämt vad talet ska vara.
  */
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string; id: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string; id: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Profile" });
-  // ⛔ Next 16 räknar fram titeln även vid FÖRHÄMTNING ⇒ varje synlig <Link> hit är en databasfråga
-  // (uppmätt 12 per visning av forumet, utloggad). Därför prefetch={false} på länkarna; se testet
-  // dynamic-page-links-no-prefetch.
   const user = await prisma.user.findUnique({
     where: { id: params.id },
     select: { name: true },
@@ -77,11 +73,7 @@ export async function generateMetadata(
   };
 }
 
-export default async function ProfilePage(
-  props: { params: Promise<{ locale: string; id: string }>; searchParams?: Promise<{ inlagg?: string }> }
-) {
-  const searchParams = await props.searchParams;
-  const params = await props.params;
+export default async function ProfilePage({ params, searchParams }: { params: { locale: string; id: string }; searchParams?: { inlagg?: string } }) {
   const t = await getTranslations("Profile");
   const locale = await getLocale();
   const [session, user] = await Promise.all([

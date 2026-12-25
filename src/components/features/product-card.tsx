@@ -1,4 +1,3 @@
-import type { JSX } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 /* eslint-disable @next/next/no-img-element */

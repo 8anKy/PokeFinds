@@ -9,12 +9,11 @@ import { IconCards } from "@/components/ui/icons";
 // Katalogdata ändras ~en gång/dygn → cacha (ISR). Sparar Vercel CPU + Neon-läsningar.
 export const revalidate = 3600;
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Sets" });
   return {
     title: t("metaTitle"),
@@ -23,12 +22,11 @@ export async function generateMetadata(
   };
 }
 
-export default async function SetsPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function SetsPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Sets");
   const sets = await loadSetsGallery();

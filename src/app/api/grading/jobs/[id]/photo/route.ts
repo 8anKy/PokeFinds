@@ -14,8 +14,7 @@ import { getObjectBytes, isGradingPhotoKey } from "@/lib/object-storage";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
     const user = await requireEntitledUser();
     const side = new URL(req.url).searchParams.get("side");

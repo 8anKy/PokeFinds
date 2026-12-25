@@ -1,11 +1,6 @@
 {
   "extends": "next/core-web-vitals",
   "plugins": ["@typescript-eslint"],
-  "rules": {
-    // Den nya versionen ser även app/-sidorna. Våra <a> är medvetna: OAuth och filhämtning måste vara
-    // riktiga sidnavigeringar.
-    "@next/next/no-html-link-for-pages": "off"
-  },
   "ignorePatterns": [
     "android/**",
     "ios/**",

@@ -30,12 +30,11 @@ function guideAlternates(path: string): Metadata["alternates"] {
   return { canonical: localeUrl("sv", path), languages: { sv: localeUrl("sv", path), "x-default": localeUrl("sv", path) } };
 }
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string; slug: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string; slug: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Guides" });
   const guide = getGuide(params.slug);
   if (!guide) return { title: t("notFound"), robots: { index: false, follow: false } };
@@ -111,8 +110,7 @@ function Block({ block }: { block: GuideBlock }) {
   }
 }
 
-export default async function GuidePage(props: { params: Promise<{ locale: string; slug: string }> }) {
-  const params = await props.params;
+export default async function GuidePage({ params }: { params: { locale: string; slug: string } }) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Guides");
   const locale = await getLocale();

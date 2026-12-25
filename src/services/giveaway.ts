@@ -184,7 +184,7 @@ export async function getGiveawayStatus(userId: string | null, opts: { fresh?: b
 
 /** Lotternas cache för EN användare — när något utanför giveawayn ändrat dem (Discord-kopplingen). */
 export function invalidateGiveawayUser(userId: string): void {
-  revalidateTag(userTag(userId), { expire: 0 });
+  revalidateTag(userTag(userId));
 }
 
 /**
@@ -205,7 +205,7 @@ export async function joinGiveaway(userId: string, opts: { preview?: boolean } =
     create: { giveaway: cfg.key, userId },
     update: {},
   });
-  revalidateTag(userTag(userId), { expire: 0 });
+  revalidateTag(userTag(userId));
 }
 
 /**
@@ -219,7 +219,7 @@ export async function markFacebookFollowed(userId: string): Promise<void> {
     where: { giveaway: cfg.key, userId, facebookFollowedAt: null },
     data: { facebookFollowedAt: new Date() },
   });
-  revalidateTag(userTag(userId), { expire: 0 });
+  revalidateTag(userTag(userId));
 }
 
 export interface GiveawayAdminFriend {

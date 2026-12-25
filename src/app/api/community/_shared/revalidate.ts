@@ -12,7 +12,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
  * renderas ändå aldrig om.
  */
 export function revalidateForum(opts: { group?: boolean; thread?: boolean } = {}) {
-  revalidateTag("community-feed", { expire: 0 });
+  revalidateTag("community-feed");
   revalidatePath("/[locale]/forum", "page");
   if (opts.group) revalidatePath("/[locale]/forum/g/[slug]", "page");
   if (opts.thread) revalidatePath("/[locale]/forum/t/[id]", "page");

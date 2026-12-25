@@ -19,8 +19,8 @@ describe("adminsidornas rollkoll", () => {
     const body = src.slice(src.search(/export default async function/));
     const gate = body.search(/hasRole\(/);
     expect(gate).toBeGreaterThan(0);
-    // Inget await före grinden utom själva sessionen och adressens egna värden (löften sedan Next 16).
+    // Inget await före grinden utom själva sessionen.
     const before = body.slice(0, gate).match(/\bawait\b[^;]*/g) ?? [];
-    expect(before.filter((a) => !/await (auth\(\)|props\.(searchParams|params)$)/.test(a.trim()))).toEqual([]);
+    expect(before.filter((a) => !/await auth\(\)/.test(a))).toEqual([]);
   });
 });

@@ -13,8 +13,10 @@ const updateSchema = z.object({
   hidePost: z.boolean().optional(),
 });
 
-export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function PATCH(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
     const moderator = await requireRole("MODERATOR");
     const input = updateSchema.parse(await req.json());

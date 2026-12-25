@@ -5,8 +5,7 @@ import { toggleSave } from "@/services/community";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function POST(_req: Request, { params }: { params: { id: string } }) {
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

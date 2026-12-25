@@ -9,12 +9,11 @@ import { collectionImportPublic } from "@/lib/collection-import-gate";
  * den här ärver sidan rot-layoutens titel ordagrant.
  * ⛔ Ingen `auth()`/`cookies()`: skulle göra hela grenen dynamisk.
  */
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "CollectionImport" });
   return { title: t("title"), robots: { index: false, follow: false } };
 }

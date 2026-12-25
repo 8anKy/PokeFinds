@@ -13,8 +13,7 @@ export const dynamic = "force-dynamic";
  * går bara till den som frågar om sin egen samling. Anropas EN gång per
  * sidvisning via `src/lib/set-completion.ts` — se kommentaren där.
  */
-export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
   try {
     const user = await requireUser();
     return jsonOk(await getSetCompletion(user.id, params.id));

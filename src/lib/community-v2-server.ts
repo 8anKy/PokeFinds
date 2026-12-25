@@ -12,7 +12,7 @@ import { communityV2Allowed, communityV2PublicFlag } from "@/lib/community-v2-ga
  * läser headers tappar sin cache och väcker Neon per visning.
  */
 export async function communityV2Request(sessionRole?: string | null): Promise<boolean> {
-  const ua = (await headers()).get("user-agent");
+  const ua = headers().get("user-agent");
   let role = sessionRole;
   if (role === undefined) {
     const session = await auth();

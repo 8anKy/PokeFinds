@@ -20,13 +20,11 @@ export const revalidate = 3600;
 // löpt ut ("Inga nyheter just nu" med sju godkända poster i feed.json). Tom
 // `generateStaticParams` behåller ISR men flyttar första renderingen till runtime.
 // Samma fälla och samma fix som forumets bilder 2026-09-07.
-// ⚠️ Next 16 bygger sidan ändå. Det som skyddar nu är NO_SEED i server/cache-handler.cjs.
 export async function generateStaticParams() {
   return [];
 }
 
-export async function generateMetadata(props: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "News" });
   if (!newsFeedPublic()) {
     const tNotFound = await getTranslations({ locale: params.locale, namespace: "NotFound" });
@@ -44,8 +42,7 @@ export async function generateMetadata(props: { params: Promise<{ locale: string
   };
 }
 
-export default async function EventsPage(props: { params: Promise<{ locale: string }> }) {
-  const params = await props.params;
+export default async function EventsPage({ params }: { params: { locale: string } }) {
   setRequestLocale(params.locale);
   if (!newsFeedPublic()) return <FeedHidden />;
   const feed = await getFeed();

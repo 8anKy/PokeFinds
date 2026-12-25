@@ -31,7 +31,7 @@ export function AnimatedNumber({
   const [display, setDisplay] = useState(value);
   const [settled, setSettled] = useState(true);
   const fromRef = useRef(0);
-  const rafRef = useRef<number | undefined>(undefined);
+  const rafRef = useRef<number>();
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

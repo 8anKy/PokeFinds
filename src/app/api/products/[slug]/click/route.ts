@@ -216,8 +216,10 @@ async function resolveOffer(slug: string, offerId: string): Promise<ResolvedOffe
   };
 }
 
-export async function POST(req: Request, props: { params: Promise<{ slug: string }> }) {
-  const params = await props.params;
+export async function POST(
+  req: Request,
+  { params }: { params: { slug: string } }
+) {
   try {
     // Routen är MEDVETET öppen för utloggade (vem som helst ska kunna gå till butiken)
     // → IP-broms i stället för inloggning, så att en loop varken kan blåsa upp

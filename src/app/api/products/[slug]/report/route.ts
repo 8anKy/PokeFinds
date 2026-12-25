@@ -20,8 +20,7 @@ const schema = z.object({
  * vill hellre ha signalen än kontot. IP-broms + en öppen anmälan per (produkt, sort,
  * anmälare).
  */
-export async function POST(req: Request, props: { params: Promise<{ slug: string }> }) {
-  const params = await props.params;
+export async function POST(req: Request, { params }: { params: { slug: string } }) {
   try {
     const { ok } = await rateLimit(`product-report:${clientIp(req)}`, 10, 60 * 60 * 1000);
     if (!ok) throw new ServiceError(429, "För många anmälningar. Försök igen senare.");

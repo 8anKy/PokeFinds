@@ -25,8 +25,7 @@ const schema = z.object({
  * Rättningen sker sedan mot RÅDATA (radera/omdirigera Offer via ID i /admin) —
  * aldrig genom att lappa det visade aggregatet.
  */
-export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function POST(req: Request, { params }: { params: { id: string } }) {
   try {
     // Anmälan är öppen för utloggade (se ovan) → IP-broms så att en enskild klient
     // inte kan flooda modereringskön över hela katalogen. Generös gräns: en ärlig

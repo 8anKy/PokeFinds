@@ -13,18 +13,13 @@ import { SiteFooter } from "@/components/layout/site-footer";
  * inte en naken inloggningsvägg (Android-QA 09-01 fynd 6, ägaren 09-05).
  * Inloggad ⇒ exakt samma skal som (app); gäst ⇒ webbens chrome.
  */
-export default async function PortfolioLayout(
-  props: {
-    children: ReactNode;
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
-
-  const {
-    children
-  } = props;
-
+export default async function PortfolioLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const session = await auth();
   if (session?.user) {

@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const user = await requireUser();
     const [portfolios, allowance] = await Promise.all([
-      listPortfolios(user.id, { locale: await requestLocale() }),
+      listPortfolios(user.id, { locale: requestLocale() }),
       portfolioAllowance(user.id, user.isPro),
     ]);
     return jsonOk({ portfolios, limit: allowance.limit, canCreate: allowance.canCreate });

@@ -34,12 +34,11 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { UpdateScreen } from "@/components/update-screen";
 import { AppLinkHandler } from "@/components/app-link-handler";
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Meta" });
   return {
     // ⛔ `||`, ALDRIG `??`: en tom miljövariabel (GitHub Actions expanderar en saknad
@@ -118,18 +117,13 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export default async function LocaleLayout(
-  props: {
-    children: React.ReactNode;
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
-
-  const {
-    children
-  } = props;
-
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: { locale: string };
+}) {
   const { locale } = params;
   if (!hasLocale(routing.locales, locale)) {
     notFound();
@@ -139,7 +133,7 @@ export default async function LocaleLayout(
   const messages = await getMessages();
 
   return (
-    <html lang={locale} className={`dark ${inter.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang={locale} className={`dark ${inter.variable}`} suppressHydrationWarning>
       <body>
         {/* Native-flaggan, SYNKRONT före allt annat i <body>: Capacitor injicerar
             window.Capacitor vid dokumentstart, så skriptet kan stämpla <html> med

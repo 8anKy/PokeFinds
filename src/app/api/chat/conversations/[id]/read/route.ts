@@ -6,8 +6,7 @@ import { markRead } from "@/services/chat";
 export const dynamic = "force-dynamic";
 
 /** Markera samtalet läst t.o.m. nu; motparten får `read`-händelsen i sin ström. */
-export async function POST(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function POST(_req: Request, { params }: { params: { id: string } }) {
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

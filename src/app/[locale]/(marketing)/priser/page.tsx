@@ -17,12 +17,11 @@ import { SubpageHeader } from "@/components/layout/subpage-header";
 import { SwipeBack } from "@/components/ui/swipe-back";
 import { TrackOnMount } from "@/components/features/track-on-mount";
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Pricing" });
   return {
     title: t("metaTitle"),
@@ -31,12 +30,11 @@ export async function generateMetadata(
   };
 }
 
-export default async function PricingPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function PricingPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Pricing");
   const tPay = await getTranslations("Paywall");

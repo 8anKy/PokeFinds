@@ -9,7 +9,6 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 // deploy-kastad cache = Neon vaken ~19 h/dygn) står i server/cache-handler.cjs.
 // ⚠️ Filen läses vid RUNTIME av `next start` (se Dockerfile) — det är därför
 // runtime-miljön, inte byggets, avgör om hanteraren kopplas in.
-// ⛔ Aldrig under BYGGET (se sist i filen): Next 16 packar då in den i middleware, som saknar node:fs, och bygget faller.
 const isrCacheEnabled = !!(process.env.ISR_CACHE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH);
 
 /** @type {import('next').NextConfig} */
@@ -59,21 +58,16 @@ const nextConfig = {
   ...(isrCacheEnabled
     ? { cacheHandler: fileURLToPath(new URL("./server/cache-handler.cjs", import.meta.url)) }
     : {}),
-  serverExternalPackages: ["bullmq", "ioredis", "redis-parser"],
-  // Prebuilt deploy: vi bygger på Windows men Vercels runtime är Linux (rhel/OpenSSL 3).
-  // Tvinga in Linux-Prisma-motorn i varje serverless-funktion så att @prisma/client
-  // hittar rätt query engine i drift (annars "Query engine ... rhel-openssl-3.0.x not found").
-  outputFileTracingIncludes: {
-    "**/*": ["./node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node"],
+  experimental: {
+    instrumentationHook: true,
+    serverComponentsExternalPackages: ["bullmq", "ioredis", "redis-parser"],
+    // Prebuilt deploy: vi bygger på Windows men Vercels runtime är Linux (rhel/OpenSSL 3).
+    // Tvinga in Linux-Prisma-motorn i varje serverless-funktion så att @prisma/client
+    // hittar rätt query engine i drift (annars "Query engine ... rhel-openssl-3.0.x not found").
+    outputFileTracingIncludes: {
+      "**/*": ["./node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node"],
+    },
   },
-  // SAMMA BETEENDE SOM I NEXT 14 (2026-12-25). 16 återanvänder annars inte en sida man nyss besökt: varje
-  // klick på en flik hade hämtat om den från servern. Talen är 14:s egna.
-  experimental: { staleTimes: { dynamic: 30, static: 300 } },
-  // HUR LÄNGE EN GAMMAL SIDA FÅR VISAS medan en ny byggs i bakgrunden (35 dygn = sidcachens egen
-  // maxålder). I 14 fanns ingen gräns; i 16 byggs sidan om medan besökaren väntar när tiden gått.
-  // ⛔ Aldrig 0: då räknas varje sida som utgången direkt och byggs om vid VARJE besök. Talet läcker ut
-  // i Cache-Control till Railways edge — server/harden.cjs tar bort det så att huvudet är som i 14.
-  expireTime: 35 * 24 * 3600,
   images: {
     // ⛔ OPTIMERAREN ÄR HELT AV (2026-12-24): `/_next/image` svarade publikt och avkodade bilder med
     // `sharp`, som har två publicerade hål med fjärrkörning av kod (GHSA-2464-fhr4-w9xw,
@@ -230,8 +224,4 @@ const nextConfig = {
   },
 };
 
-export default (phase) => {
-  const config = withNextIntl(nextConfig);
-  if (phase === "phase-production-build") delete config.cacheHandler;
-  return config;
-};
+export default withNextIntl(nextConfig);

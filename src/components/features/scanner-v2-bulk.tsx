@@ -61,7 +61,7 @@ const SCAN_CAP_MS = 9000;
 export function ScanBulkMoment(props: {
   run: BulkRun | null;
   scans: V2Scan[];
-  pileRef: RefObject<HTMLElement | null>;
+  pileRef: RefObject<HTMLElement>;
   onLanded: (id: string) => void;
   /** Hela omgången är klar (alla kort har landat eller fallit bort). */
   onDone: (key: number) => void;

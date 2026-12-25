@@ -19,18 +19,13 @@ import { SiteFooter } from "@/components/layout/site-footer";
  * token > 30 min gammal och `auth()` hade väntat på att Neon vaknade innan skalet
  * ritades (Mer-fliken p99 2–3 s, 2026-09-28). Skalet behöver bara namn och roll.
  */
-export default async function MerLayout(
-  props: {
-    children: ReactNode;
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
-
-  const {
-    children
-  } = props;
-
+export default async function MerLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const session = await readSessionLite();
   if (session) {

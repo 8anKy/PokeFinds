@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic";
 const schema = z.object({ status: z.enum(["ACTIONED", "DISMISSED"]) });
 
 /** Admin: stäng en "Något fel?"-anmälan (åtgärdad / avfärdad). */
-export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   try {
     await requireRole("ADMIN");
     const { status } = schema.parse(await req.json());

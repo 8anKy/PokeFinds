@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import { LinkButton } from "@/components/ui/button";
 
@@ -22,12 +23,13 @@ import { LinkButton } from "@/components/ui/button";
  *
  * Copyn följer språket sedan 2026-09-05 (NotFound-namnrymden) — förut var den
  * hårdkodad svenska och en besökare på /en/ fick en svensk 404.
- *
- * ⛔ TITELN ÄR "404" UTAN ÖVERSÄTTNING (2026-12-25). Titeln räknas ut i en egen omgång där sidans språk
- * inte är känt, så `getTranslations` läste `headers()` — och på en ISR-cachad sida utan loading.tsx gör
- * det svaret till 500 i stället för 404. Så var det i drift för varje raderad forumtråd och okänd grupp.
  */
-export const metadata: Metadata = { title: "404" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("NotFound");
+  // Samma ordalydelse som sidans egen <h1>, med flit: fliken och rubriken är två
+  // vyer av samma sida, och två olika formuleringar läser som två olika fel.
+  return { title: t("title") };
+}
 
 export default function NotFound() {
   const t = useTranslations("NotFound");

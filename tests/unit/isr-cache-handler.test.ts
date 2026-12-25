@@ -1,5 +1,5 @@
 /**
- * Persistent ISR-cache (server/cache-handler.cjs) — kontraktet mot Next 16.5 och
+ * Persistent ISR-cache (server/cache-handler.cjs) — kontraktet mot Next 14.2 och
  * de två regler som gör den säker över deployer:
  *   · PAGE-poster för PRODUKTSKALEN överlever ett byggbyte (det är hela poängen),
  *   · alla ANDRA sidor gör det INTE (Nexts klient tvingar annars en hel
@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -47,26 +46,22 @@ function makeDist(buildId: string): string {
 function load(serverDistDir: string, extra: Record<string, unknown> = {}): Handler {
   delete require.cache[require.resolve(handlerPath)];
   const Ctor = require(handlerPath);
-  return new Ctor({ serverDistDir, maxMemoryCacheSize: 1024 * 1024, ...extra });
+  return new Ctor({ serverDistDir, maxMemoryCacheSize: 1024 * 1024, _appDir: true, experimental: {}, ...extra });
 }
 
 /** Samma process, ny instans — så som Next skapar en hanterare PER REQUEST. */
 function reinstantiate(serverDistDir: string): Handler {
   const Ctor = require(handlerPath);
-  return new Ctor({ serverDistDir, maxMemoryCacheSize: 1024 * 1024 });
+  return new Ctor({ serverDistDir, maxMemoryCacheSize: 1024 * 1024, _appDir: true, experimental: {} });
 }
 
 const page = (html: string, tags?: string) => ({
-  kind: "APP_PAGE",
+  kind: "PAGE",
   html,
-  rscData: Buffer.from("rsc"),
+  pageData: "rsc",
   headers: tags ? { "x-next-cache-tags": tags } : undefined,
   status: 200,
 });
-
-/** Nyckeln så som Next 16 skickar den: slag + ruttens hash + `$` + väg. */
-const scoped = (pathname: string, route = "rutt") =>
-  ["/route-cache/APP_PAGE", createHash("sha256").update(route).digest("hex"), "$" + pathname].join("/");
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "isr-cache-"));
@@ -88,13 +83,13 @@ describe("PersistentIsrCache", () => {
     const first = load(distA);
     await first.set("/sv/produkter/req1", page("R1"));
     const second = reinstantiate(distA);
-    expect((await second.get("/sv/produkter/req1", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "R1" });
+    expect((await second.get("/sv/produkter/req1", { kindHint: "app" }))?.value).toMatchObject({ html: "R1" });
     // Tagg-manifestet är också delat: en revalidering i EN instans syns i nästa.
     await new Promise((r) => setTimeout(r, 5));
     await first.set("/sv/produkter/req2", page("R2", "_N_T_/sv/produkter/req2"));
     await new Promise((r) => setTimeout(r, 5));
     await second.revalidateTag("_N_T_/sv/produkter/req2");
-    expect(await reinstantiate(distA).get("/sv/produkter/req2", { kind: "APP_PAGE" })).toBeNull();
+    expect(await reinstantiate(distA).get("/sv/produkter/req2", { kindHint: "app" })).toBeNull();
   });
 
   it("prune rör aldrig en färsk .tmp (pågående skrivning), bara övergivna", async () => {
@@ -113,8 +108,8 @@ describe("PersistentIsrCache", () => {
     const a = load(distA);
     await a.set("/sv/produkter/x", page("<html>A</html>"));
     const b = load(distB); // nytt bygge, tomt minne
-    const hit = await b.get("/sv/produkter/x", { kind: "APP_PAGE" });
-    expect(hit?.value).toMatchObject({ kind: "APP_PAGE", html: "<html>A</html>" });
+    const hit = await b.get("/sv/produkter/x", { kindHint: "app" });
+    expect(hit?.value).toMatchObject({ kind: "PAGE", html: "<html>A</html>" });
   });
 
   it("en icke-produktsida delas INTE mellan byggen — klienten får aldrig två byggens RSC", async () => {
@@ -123,10 +118,10 @@ describe("PersistentIsrCache", () => {
     const a = load(distA);
     await a.set("/sv/forum", page("<html>forum A</html>"));
     await a.set("/en/sets", page("<html>sets A</html>"));
-    expect((await load(distA).get("/sv/forum", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "<html>forum A</html>" });
+    expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "<html>forum A</html>" });
     const b = load(distB);
-    expect(await b.get("/sv/forum", { kind: "APP_PAGE" })).toBeNull();
-    expect(await b.get("/en/sets", { kind: "APP_PAGE" })).toBeNull();
+    expect(await b.get("/sv/forum", { kindHint: "app" })).toBeNull();
+    expect(await b.get("/en/sets", { kindHint: "app" })).toBeNull();
   });
 
   it("bara /<locale>/produkter/<slug> räknas som produktskal", () => {
@@ -139,10 +134,10 @@ describe("PersistentIsrCache", () => {
   it("FETCH-poster (unstable_cache) delas INTE mellan byggen", async () => {
     const a = load(distA);
     await a.set("fetchkey", { kind: "FETCH", data: { body: "1" }, revalidate: 60 }, { tags: ["priser"] });
-    expect((await load(distA).get("fetchkey", { kind: "FETCH", tags: ["priser"] }))?.value).toMatchObject({
+    expect((await load(distA).get("fetchkey", { kindHint: "fetch", tags: ["priser"] }))?.value).toMatchObject({
       kind: "FETCH",
     });
-    expect(await load(distB).get("fetchkey", { kind: "FETCH", tags: ["priser"] })).toBeNull();
+    expect(await load(distB).get("fetchkey", { kindHint: "fetch", tags: ["priser"] })).toBeNull();
   });
 
   it("revalidateTag gör en taggad PAGE till miss (blockerande omrendering), även efter omstart", async () => {
@@ -150,9 +145,9 @@ describe("PersistentIsrCache", () => {
     await a.set("/sv/sets/x", page("S", "_N_T_/[locale]/sets/[id]/page,_N_T_/sv/sets/x"));
     await new Promise((r) => setTimeout(r, 5));
     await a.revalidateTag("_N_T_/[locale]/sets/[id]/page");
-    expect(await a.get("/sv/sets/x", { kind: "APP_PAGE" })).toBeNull();
+    expect(await a.get("/sv/sets/x", { kindHint: "app" })).toBeNull();
     // manifestet ligger på volymen → gäller även för nästa process
-    expect(await load(distA).get("/sv/sets/x", { kind: "APP_PAGE" })).toBeNull();
+    expect(await load(distA).get("/sv/sets/x", { kindHint: "app" })).toBeNull();
   });
 
   it("revalidateTag på datataggen tömmer FETCH men rör inte otaggade sidor", async () => {
@@ -161,61 +156,17 @@ describe("PersistentIsrCache", () => {
     await a.set("f2", { kind: "FETCH", data: { body: "2" }, revalidate: 60 }, { tags: ["priser"] });
     await new Promise((r) => setTimeout(r, 5));
     await a.revalidateTag(["priser"]);
-    expect(await a.get("f2", { kind: "FETCH", tags: ["priser"] })).toBeNull();
-    expect((await a.get("/sv/produkter/y", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "P" });
+    expect(await a.get("f2", { kindHint: "fetch", tags: ["priser"] })).toBeNull();
+    expect((await a.get("/sv/produkter/y", { kindHint: "app" }))?.value).toMatchObject({ html: "P" });
   });
 
   it("läser byggets prerenderade filer som seed när volymen saknar posten", async () => {
     fs.mkdirSync(path.join(distA, "app", "sv"), { recursive: true });
     fs.writeFileSync(path.join(distA, "app", "sv", "om.html"), "<html>om</html>");
     fs.writeFileSync(path.join(distA, "app", "sv", "om.rsc"), "rsc-om");
-    fs.mkdirSync(path.join(distA, "app", "sv", "om.segments"), { recursive: true });
-    fs.writeFileSync(path.join(distA, "app", "sv", "om.segments", "_tree.segment.rsc"), "träd");
-    fs.writeFileSync(
-      path.join(distA, "app", "sv", "om.meta"),
-      JSON.stringify({ status: 200, headers: { "x-next-cache-tags": "t" }, segmentPaths: ["/_tree"], routeCache: { key: scoped("/sv/om") } })
-    );
     const a = load(distA);
-    const hit = await a.get(scoped("/sv/om"), { kind: "APP_PAGE" });
-    const value = hit?.value as { rscData: Buffer; segmentData: Map<string, Buffer> };
-    expect(value).toMatchObject({ kind: "APP_PAGE", html: "<html>om</html>", status: 200 });
-    expect(Buffer.isBuffer(value.rscData) && value.rscData.toString()).toBe("rsc-om");
-    expect(value.segmentData.get("/_tree")?.toString()).toBe("träd");
-    // Samma väg men en annan rutts nyckel: filen hör inte dit.
-    expect(await a.get(scoped("/sv/om", "annan-rutt"), { kind: "APP_PAGE" })).toBeNull();
-  });
-
-  it("sidans livslängd överlever en omstart, annars renderas varje sida om efter en deploy", async () => {
-    const a = load(distA);
-    await a.set(scoped("/sv/produkter/y"), page("y"), { cacheControl: { revalidate: 86400, expire: undefined } });
-    const hit = (await load(distB).get(scoped("/sv/produkter/y"), { kind: "APP_PAGE" })) as { cacheControl?: { revalidate: number } } | null;
-    expect(hit?.cacheControl?.revalidate).toBe(86400);
-  });
-
-  it("Next 16:s nycklar med prefix: ett produktskal överlever ett byggbyte, en annan sida gör det inte", async () => {
-    const a = load(distA);
-    await a.set(scoped("/sv/produkter/x"), page("skal"));
-    await a.set(scoped("/sv/forum"), page("forum"));
-    const b = load(distB);
-    expect((await b.get(scoped("/sv/produkter/x"), { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "skal" });
-    expect(await b.get(scoped("/sv/forum"), { kind: "APP_PAGE" })).toBeNull();
-    const { pathOf } = require(handlerPath);
-    expect(pathOf(scoped("/sv/produkter/x"))).toBe("/sv/produkter/x");
-    expect(pathOf("a1b2c3")).toBe("a1b2c3");
-  });
-
-  it("Buffer och Map kommer tillbaka som Buffer och Map — Next kraschar på vanliga objekt", async () => {
-    const bytes = Buffer.from([0, 1, 2, 250, 255]);
-    const a = load(distA);
-    await a.set(scoped("/sv/produkter/b"), { ...page("b"), rscData: bytes, segmentData: new Map([["/_tree", bytes]]) });
-    await a.set(scoped("/api/market/stats"), { kind: "APP_ROUTE", body: bytes, status: 200, headers: { "content-type": "x" } });
-    const again = load(distA); // nytt minne ⇒ läses från disk
-    const shell = (await again.get(scoped("/sv/produkter/b"), { kind: "APP_PAGE" }))?.value as { rscData: Buffer; segmentData: Map<string, Buffer> };
-    expect(Buffer.isBuffer(shell.rscData) && shell.rscData.equals(bytes)).toBe(true);
-    expect(shell.segmentData).toBeInstanceOf(Map);
-    expect(shell.segmentData.get("/_tree")?.equals(bytes)).toBe(true);
-    const route = (await again.get(scoped("/api/market/stats"), { kind: "APP_ROUTE" }))?.value as { body: Buffer };
-    expect(Buffer.isBuffer(route.body) && route.body.equals(bytes)).toBe(true);
+    const hit = await a.get("/sv/om", { kindHint: "app" });
+    expect(hit?.value).toMatchObject({ kind: "PAGE", html: "<html>om</html>", pageData: "rsc-om" });
   });
 
   it("prune tar gamla sidor och andra byggens datacache + sidor, aldrig det egna byggets", async () => {
@@ -228,8 +179,8 @@ describe("PersistentIsrCache", () => {
     await b.set("/sv/forum", page("forum B"));
     const r = await b.prune(Date.now() + 60 * 24 * 3600 * 1000);
     expect(r).toEqual({ pages: 1, fetchDirs: 1, pageDirs: 1, epochDirs: 0, evicted: 0 });
-    expect(await b.get("fb", { kind: "FETCH", tags: [] })).not.toBeNull();
-    expect((await b.get("/sv/forum", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "forum B" });
+    expect(await b.get("fb", { kindHint: "fetch", tags: [] })).not.toBeNull();
+    expect((await b.get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "forum B" });
   });
 
   // ⛔ 2026-09-10: volymen gick till 80 % (4 av 5 GB) på tolv dygn. Två orsaker,
@@ -247,7 +198,7 @@ describe("PersistentIsrCache", () => {
     expect(r.epochDirs).toBe(2);
     expect(fs.existsSync(path.join(pagesRoot, "3"))).toBe(false);
     expect(fs.existsSync(path.join(pagesRoot, "platt.gz"))).toBe(false);
-    expect((await a.get("/sv/produkter/lever", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "lever" });
+    expect((await a.get("/sv/produkter/lever", { kindHint: "app" }))?.value).toMatchObject({ html: "lever" });
   });
 
   it("prune håller den durabla katalogen under budgeten och tar äldst skriven först", async () => {
@@ -350,7 +301,7 @@ describe("PersistentIsrCache", () => {
       fsp.unlink = unlink;
       await write;
       expect(write).toBeDefined();
-      expect((await load(distA).get("/sv/forum", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "ny" });
+      expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "ny" });
 
       // Och tvärtom: skrivningen har redan börjat ⇒ prune hoppar över filen.
       // Skrivningen hålls öppen tills prune är klar: hann den bli färdig före var filen en vanlig
@@ -366,7 +317,7 @@ describe("PersistentIsrCache", () => {
       expect(fs.readdirSync(buildDir()).filter((n) => !n.endsWith(".tmp"))).toHaveLength(1);
       finish();
       await pending;
-      expect((await load(distA).get("/sv/forum", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "nyast" });
+      expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "nyast" });
     } finally {
       fsp.unlink = unlink;
       fsp.rename = rename;
@@ -385,7 +336,7 @@ describe("PersistentIsrCache", () => {
       expect(fs.readdirSync(fetchDir())).toHaveLength(9);
       for (let i = 9; i < 40; i++) await reinstantiate(distA).set(`k${i}`, data, { tags: [] });
       await vi.waitFor(() => expect(fs.readdirSync(fetchDir()).length).toBeLessThan(20));
-      expect(await a.get("k39", { kind: "FETCH", tags: [] })).not.toBeNull();
+      expect(await a.get("k39", { kindHint: "fetch", tags: [] })).not.toBeNull();
     } finally {
       (require(handlerPath) as { _resetShared: () => void })._resetShared();
       for (const k of BUDGETS) delete process.env[k];
@@ -396,8 +347,8 @@ describe("PersistentIsrCache", () => {
     delete process.env.ISR_CACHE_DIR;
     const a = load(distA);
     await a.set("/sv/produkter/z", page("Z"));
-    expect((await a.get("/sv/produkter/z", { kind: "APP_PAGE" }))?.value).toMatchObject({ html: "Z" });
-    expect(await load(distA).get("/sv/produkter/z", { kind: "APP_PAGE" })).toBeNull();
+    expect((await a.get("/sv/produkter/z", { kindHint: "app" }))?.value).toMatchObject({ html: "Z" });
+    expect(await load(distA).get("/sv/produkter/z", { kindHint: "app" })).toBeNull();
   });
 });
 

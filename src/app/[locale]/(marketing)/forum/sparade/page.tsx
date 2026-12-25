@@ -18,11 +18,10 @@ import { getLikedFeed, getSavedFeed } from "@/services/community";
 export const dynamic = "force-dynamic";
 
 interface PageProps {
-  params: Promise<{ locale: string }>;
+  params: { locale: string };
 }
 
-export async function generateMetadata(props: PageProps): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const t = await getTranslations({
     locale: params.locale,
     namespace: "Forum",
@@ -30,8 +29,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   return { title: t("savedTitle"), robots: { index: false, follow: false } };
 }
 
-export default async function SavedThreadsPage(props: PageProps) {
-  const params = await props.params;
+export default async function SavedThreadsPage({ params }: PageProps) {
   setRequestLocale(params.locale);
   const session = await auth();
   if (!session?.user) redirect("/logga-in");

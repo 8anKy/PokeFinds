@@ -36,12 +36,11 @@ async function findNews(slug: string) {
   return feed.news.find((n) => n.slug === slug && n.body.length > 0) ?? null;
 }
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string; slug: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string; slug: string };
+}): Promise<Metadata> {
   setRequestLocale(params.locale);
   const t = await getTranslations({ locale: params.locale, namespace: "News" });
   // ⛔ Dold yta ⇒ noindex och ingen titel som röjer innehållet.
@@ -65,8 +64,7 @@ export async function generateMetadata(
   };
 }
 
-export default async function NewsArticlePage(props: { params: Promise<{ locale: string; slug: string }> }) {
-  const params = await props.params;
+export default async function NewsArticlePage({ params }: { params: { locale: string; slug: string } }) {
   setRequestLocale(params.locale);
   // ⛔ Ytan är inte färdig — se lib/news-feed-gate.ts.
   if (!newsFeedPublic()) return <FeedHidden />;

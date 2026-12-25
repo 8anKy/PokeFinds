@@ -11,12 +11,11 @@ import { HIDDEN_FEATURES } from "@/lib/hidden-features";
  * Bara för titeln — sidan är `"use client"` och kan inte exportera metadata
  * (samma mönster som /mer/bjud-in). Länken delas från TikTok/Instagram.
  */
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Giveaway" });
   return { title: t("metaTitle") };
 }

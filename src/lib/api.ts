@@ -14,11 +14,11 @@ import { apiErrorKeyFor } from "@/lib/api-error-i18n";
  * inget här — cookien NEXT_LOCALE (skrivs av språkväljaren) är facit, referer-
  * vägen (/en/…) reserven, svenska standard. Utanför en request-scope (jobb) ⇒ sv.
  */
-export async function requestLocale(): Promise<"sv" | "en"> {
+export function requestLocale(): "sv" | "en" {
   try {
-    const c = (await cookies()).get("NEXT_LOCALE")?.value;
+    const c = cookies().get("NEXT_LOCALE")?.value;
     if (c === "en" || c === "sv") return c;
-    const ref = (await headers()).get("referer") ?? "";
+    const ref = headers().get("referer") ?? "";
     if (/^https?:\/\/[^/]+\/en(\/|$|\?)/.test(ref)) return "en";
   } catch {
     /* ingen request-scope */
@@ -34,7 +34,7 @@ export async function requestLocale(): Promise<"sv" | "en"> {
 async function localize(message: string, explicitCode?: string): Promise<{ error: string; code?: string }> {
   const key = apiErrorKeyFor(message);
   const code = explicitCode ?? key ?? undefined;
-  if (!key || (await requestLocale()) === "sv") return code ? { error: message, code } : { error: message };
+  if (!key || requestLocale() === "sv") return code ? { error: message, code } : { error: message };
   try {
     const t = await getTranslations({ locale: "en", namespace: "ApiErrors" });
     return { error: t(key), code };

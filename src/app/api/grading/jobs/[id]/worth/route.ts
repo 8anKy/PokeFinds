@@ -28,8 +28,7 @@ interface StoredResult {
   cardPicked?: boolean;
 }
 
-export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
   try {
     const user = await requireEntitledUser();
     const job = await prisma.gradingJob.findFirst({

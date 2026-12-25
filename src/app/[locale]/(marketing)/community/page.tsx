@@ -4,12 +4,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { IconLock, IconMessage } from "@/components/ui/icons";
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Community" });
   return {
     title: t("metaTitle"),
@@ -26,12 +25,11 @@ export async function generateMetadata(
 // ser under tiden. När lanseringsspaken `COMMUNITY_V2_PUBLIC=1` sätts (bakas in
 // vid bygget, därför läsbar här utan att sidan blir dynamisk) skickas alla vidare
 // till forumet — länkar till /community i appar, mejl och Discord fortsätter fungera.
-export default async function CommunityPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function CommunityPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   if (process.env.NEXT_PUBLIC_COMMUNITY_V2_PUBLIC === "1") redirect("/forum");
   setRequestLocale(params.locale);
   const t = await getTranslations("Community");

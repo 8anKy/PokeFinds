@@ -15,8 +15,7 @@ const schema = z.object({ status: z.enum(["ACTIONED", "DISMISSED"]) });
  * till rätt produkt, varan redan slut) tvingade admin att antingen radera en RIKTIG länk eller
  * låta anmälan ligga kvar för alltid. Statusen är bara bokföring — ingenting annat ändras.
  */
-export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   try {
     await requireRole("ADMIN");
     const { status } = schema.parse(await req.json());

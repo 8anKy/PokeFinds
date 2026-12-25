@@ -7,12 +7,11 @@ import { SubpageHeader } from "@/components/layout/subpage-header";
 import { SwipeBack } from "@/components/ui/swipe-back";
 import { legalEntity } from "@/lib/legal-entity";
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Contact" });
   return {
     title: t("metaTitle"),
@@ -21,12 +20,11 @@ export async function generateMetadata(
   };
 }
 
-export default async function ContactPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function ContactPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Contact");
   const entity = legalEntity();

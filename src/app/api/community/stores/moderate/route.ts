@@ -24,7 +24,7 @@ export async function PATCH(req: Request) {
     await prisma.communityStore.update({ where: { id: input.id, status: "PENDING" }, data: { status: input.status,
       ...(input.latitude !== undefined ? { latitude: input.latitude, longitude: input.longitude } : {}),
     } });
-    revalidateTag(COMMUNITY_STORES_TAG, { expire: 0 });
+    revalidateTag(COMMUNITY_STORES_TAG);
     revalidateForum();
     return jsonOk({ ok: true });
   } catch (e) { return apiError(e); }

@@ -222,7 +222,7 @@ export async function PATCH(req: Request) {
     // medan reglaget var av (mätt 2026-09-03: ägaren la upp en annons och såg
     // ingenting). Taggen är gemensam för alla säljare: nästa profilvisning
     // hämtar om, kostnaden är ett Tradera-anrop per visad profil, noll Neon.
-    if (data.showTraderaListings === true) revalidateTag(TRADERA_SELLER_ITEMS_TAG, { expire: 0 });
+    if (data.showTraderaListings === true) revalidateTag(TRADERA_SELLER_ITEMS_TAG);
 
     return jsonOk(publicProfile(user));
   } catch (e) {

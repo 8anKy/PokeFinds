@@ -30,12 +30,11 @@ import { landingInviteUrl } from "@/lib/discord-invites";
  * faktiskt levererar medlemmar. Se lib/discord-invites.ts.
  */
 
-export async function generateMetadata(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-): Promise<Metadata> {
-  const params = await props.params;
+export async function generateMetadata({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<Metadata> {
   const t = await getTranslations({ locale: params.locale, namespace: "Discord" });
   return {
     // `absolute`: titeln börjar redan med "Scoutr" (namnet Googles AI-översikt använder,
@@ -46,12 +45,11 @@ export async function generateMetadata(
   };
 }
 
-export default async function DiscordPage(
-  props: {
-    params: Promise<{ locale: string }>;
-  }
-) {
-  const params = await props.params;
+export default async function DiscordPage({
+  params,
+}: {
+  params: { locale: string };
+}) {
   setRequestLocale(params.locale);
   const t = await getTranslations("Discord");
   const insideItems = [1, 2, 3, 4] as const;

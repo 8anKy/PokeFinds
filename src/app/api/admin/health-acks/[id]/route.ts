@@ -7,8 +7,7 @@ import { writeAuditLog } from "@/services/analytics";
 export const dynamic = "force-dynamic";
 
 /** Admin: ÅNGRA en kvittering — fyndet syns igen och räknas som rött nästa körning. */
-export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   try {
     const admin = await requireRole("ADMIN");
 

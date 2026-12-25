@@ -32,7 +32,7 @@ import { POST } from "@/app/api/community/posts/[id]/comments/route";
 
 const comment = () =>
   POST(new Request("http://test.local/api", { method: "POST", body: JSON.stringify({ content: "Hej där" }) }), {
-    params: Promise.resolve({ id: "p1" }),
+    params: { id: "p1" },
   });
 
 beforeEach(() => {
