@@ -284,7 +284,7 @@ describe("PersistentIsrCache", () => {
 
   it("en post som skrivs om medan prune raderar den finns kvar efteråt", async () => {
     const fsp = require("node:fs/promises") as typeof import("node:fs/promises");
-    const unlink = fsp.unlink;
+    const { unlink, rename } = fsp;
     try {
       const a = load(distA);
       await a.set("/sv/forum", page("gammal"));
@@ -304,12 +304,23 @@ describe("PersistentIsrCache", () => {
       expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "ny" });
 
       // Och tvärtom: skrivningen har redan börjat ⇒ prune hoppar över filen.
+      // Skrivningen hålls öppen tills prune är klar: hann den bli färdig före var filen en vanlig
+      // post över det nästan tomma taket, och då är det rätt att den raderas (föll så i CI 12-25).
+      let finish = () => {};
+      const pruned = new Promise<void>((r) => (finish = r));
+      fsp.rename = async (from, to) => {
+        await pruned;
+        return rename(from, to);
+      };
       const pending = a.set("/sv/forum", page("nyast"));
       await a.prune();
+      expect(fs.readdirSync(buildDir()).filter((n) => !n.endsWith(".tmp"))).toHaveLength(1);
+      finish();
       await pending;
       expect((await load(distA).get("/sv/forum", { kindHint: "app" }))?.value).toMatchObject({ html: "nyast" });
     } finally {
       fsp.unlink = unlink;
+      fsp.rename = rename;
       for (const k of BUDGETS) delete process.env[k];
     }
   });
