@@ -36,8 +36,9 @@ describe("suggestDomain", () => {
   it("fångar adressen som studsade 2026-08-15", () => {
     // `email.com` är en riktig domän men står med flit inte i listan: i svensk
     // trafik är gmail-typon långt vanligare, och förslaget blockerar inget.
-    expect(suggestEmailCorrection("fornamn.efterna@email.com")).toBe(
-      "fornamn.efterna@gmail.com"
+    // ⛔ Påhittat namn: repot är publikt, en riktig kunds adress hör aldrig hemma i ett test.
+    expect(suggestEmailCorrection("fornamn.efternamn@email.com")).toBe(
+      "fornamn.efternamn@gmail.com"
     );
   });
 
