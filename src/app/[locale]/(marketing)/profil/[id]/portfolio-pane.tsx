@@ -116,7 +116,7 @@ export async function PortfolioPane({
   }
 
   // IP-taket: sidan är öppen för alla och läser databasen varje gång. Långt över vad någon hinner bläddra.
-  if (!isOwnProfile && (await overIpLimit({ headers: headers() }, "profile-collection", 120))) {
+  if (!isOwnProfile && (await overIpLimit({ headers: await headers() }, "profile-collection", 120))) {
     return <EmptyState icon={<IconCards size={32} />} title={t("portfolioBusy")} description="" />;
   }
 

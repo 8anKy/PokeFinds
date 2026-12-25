@@ -83,6 +83,7 @@ async function fetchCmImage(url: string): Promise<ArrayBuffer | null> {
     const res = await fetch(url, {
       headers: CM_IMAGE_HEADERS,
       signal: AbortSignal.timeout(CM_IMAGE_PROBE_TIMEOUT_MS),
+      next: { revalidate: 3600 }, // Next 16 cachar inget av sig självt
     });
     if (!res.ok) {
       await res.body?.cancel();
@@ -94,7 +95,8 @@ async function fetchCmImage(url: string): Promise<ArrayBuffer | null> {
   }
 }
 
-export async function GET(req: Request, { params }: { params: { idProduct: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ idProduct: string }> }) {
+  const params = await props.params;
   const id = params.idProduct;
   if (!/^\d{3,8}$/.test(id)) return new NextResponse("bad id", { status: 400 });
 

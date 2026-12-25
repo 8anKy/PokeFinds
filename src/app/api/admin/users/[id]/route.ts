@@ -33,10 +33,8 @@ const updateSchema = z.object({
     .optional(),
 });
 
-export async function PATCH(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const admin = await requireRole("ADMIN");
     const input = updateSchema.parse(await req.json());

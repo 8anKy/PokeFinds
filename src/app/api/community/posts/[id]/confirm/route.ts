@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 const voteSchema = z.object({ kind: z.enum(STORE_REPORT_VOTES).default("CONFIRM") });
 
 /** Röstar "stämmer fortfarande"/"inte längre" på en butiksrapport och redigerar Discord-inlägget. */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     await assertCommunityV2(user.role);

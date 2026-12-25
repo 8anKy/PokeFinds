@@ -32,7 +32,7 @@ export async function generateStaticParams() {
 }
 
 interface PageProps {
-  params: { locale: string; id: string };
+  params: Promise<{ locale: string; id: string }>;
 }
 
 // ⛔ `select` på `products`, inte `include` (2026-08-05): ett set kan ha hundratals
@@ -71,7 +71,8 @@ async function getSet(param: string) {
   });
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Sets" });
   const set = await prisma.cardSet.findFirst({
     where: setWhere(params.id),
@@ -89,7 +90,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function SetPage({ params }: PageProps) {
+export default async function SetPage(props: PageProps) {
+  const params = await props.params;
   setRequestLocale(params.locale);
   const t = await getTranslations("Sets");
   const locale = await getLocale();
@@ -176,89 +178,89 @@ export default async function SetPage({ params }: PageProps) {
     // och seriebrickan visas bara på desktop där brödsmulorna finns.
     // `pt-6` på mobil = samma tal som SubpageHeaders `-mt-6`; desktop behåller py-10.
     <SwipeBack fallback="/sets" coverViewport viewportInset="safe">
-    <div className="mx-auto max-w-7xl px-2.5 pb-[calc(var(--bottom-tabs-space)+1rem)] pt-6 sm:px-6 lg:pb-10 lg:pt-10">
-      {/* <-escapen: JSON.stringify escapar inte "<", så ett setnamn med
-          "</script>" skulle annars bryta sig ut ur script-taggen. */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c"),
-        }}
-      />
-      <SubpageHeader title={set.name} subtitle={set.series} fallback="/sets" mobileOnly />
-      <nav aria-label={t("breadcrumb")} className="mb-6 hidden text-sm text-ink-muted lg:block">
-        <Link href="/sets" className="hover:text-ink">{t("breadcrumb")}</Link>
-        <span className="mx-2 text-ink-faint" aria-hidden="true">/</span>
-        <span className="text-ink">{set.name}</span>
-      </nav>
+      <div className="mx-auto max-w-7xl px-2.5 pb-[calc(var(--bottom-tabs-space)+1rem)] pt-6 sm:px-6 lg:pb-10 lg:pt-10">
+        {/* <-escapen: JSON.stringify escapar inte "<", så ett setnamn med
+            "</script>" skulle annars bryta sig ut ur script-taggen. */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+        <SubpageHeader title={set.name} subtitle={set.series} fallback="/sets" mobileOnly />
+        <nav aria-label={t("breadcrumb")} className="mb-6 hidden text-sm text-ink-muted lg:block">
+          <Link href="/sets" className="hover:text-ink">{t("breadcrumb")}</Link>
+          <span className="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <span className="text-ink">{set.name}</span>
+        </nav>
 
-      {/* Setets rubrikkort — samma som i Utforska (ägaren 2026-10-16: den gamla rubriken,
-          stapeln och sammansättningstabellen överst var för tunga). Framsteget ritas
-          klient-sida (ISR-regeln). Bevaka-knappen finns BARA när setet har sealed att
-          bevaka — annars vore den ett löfte om larm som aldrig kan avfyras. */}
-      {summary && (
-        <SetHero
-          set={summary}
-          heading="h1"
-          actions={
-            <div className="flex flex-col gap-2 sm:items-end">
-              {sealedCount > 0 && <SetWatchButton setId={set.id} setName={set.name} sealedCount={sealedCount} />}
-              {guide && (
-                <Link href={`/guider/${guide.slug}`} className="text-xs font-semibold text-holo-cyan hover:underline">
-                  {tGuides("readGuide", { name: set.name })}
-                </Link>
-              )}
+        {/* Setets rubrikkort — samma som i Utforska (ägaren 2026-10-16: den gamla rubriken,
+            stapeln och sammansättningstabellen överst var för tunga). Framsteget ritas
+            klient-sida (ISR-regeln). Bevaka-knappen finns BARA när setet har sealed att
+            bevaka — annars vore den ett löfte om larm som aldrig kan avfyras. */}
+        {summary && (
+          <SetHero
+            set={summary}
+            heading="h1"
+            actions={
+              <div className="flex flex-col gap-2 sm:items-end">
+                {sealedCount > 0 && <SetWatchButton setId={set.id} setName={set.name} sealedCount={sealedCount} />}
+                {guide && (
+                  <Link href={`/guider/${guide.slug}`} className="text-xs font-semibold text-holo-cyan hover:underline">
+                    {tGuides("readGuide", { name: set.name })}
+                  </Link>
+                )}
+              </div>
+            }
+          />
+        )}
+
+        {products.length === 0 ? (
+          <EmptyState
+            className="mt-8"
+            icon={<IconPackage size={32} />}
+            title={t("emptyProductsTitle")}
+            description={t("emptyProductsDesc")}
+          />
+        ) : (
+          <SetProductGrid
+            setId={set.id}
+            products={products.map((p) => ({
+              id: p.id,
+              slug: p.slug,
+              title: p.title,
+              imageUrl: p.imageUrl,
+              category: p.category,
+              cardId: p.cardId,
+              setId: set.id,
+              setName: set.name,
+              setTotalCards: set.totalCards,
+              cardName: p.card?.name ?? null,
+              cardNumber: p.card?.number ?? null,
+              cardRarity: p.card?.rarity ?? null,
+              variantLabel: p.variantLabel,
+              lowestPrice: p.lowestPrice,
+              stockStatus: p.lowestPriceStockStatus,
+              retailerCount: p.inStockCount,
+            }))}
+          />
+        )}
+
+        {/* Sammansättningen (sällsyntheter + pris) — hopfälld längst ned, inte överst. */}
+        {composition.rows.length > 0 && (
+          <details className="group mt-10 rounded-xl border border-surface-border">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-ink">
+              {t("compositionToggle")}
+              <span className="text-ink-faint transition-transform group-open:rotate-180" aria-hidden>
+                ▾
+              </span>
+            </summary>
+            <div className="px-4 pb-4">
+              <SetComposition composition={composition} />
             </div>
-          }
-        />
-      )}
-
-      {products.length === 0 ? (
-        <EmptyState
-          className="mt-8"
-          icon={<IconPackage size={32} />}
-          title={t("emptyProductsTitle")}
-          description={t("emptyProductsDesc")}
-        />
-      ) : (
-        <SetProductGrid
-          setId={set.id}
-          products={products.map((p) => ({
-            id: p.id,
-            slug: p.slug,
-            title: p.title,
-            imageUrl: p.imageUrl,
-            category: p.category,
-            cardId: p.cardId,
-            setId: set.id,
-            setName: set.name,
-            setTotalCards: set.totalCards,
-            cardName: p.card?.name ?? null,
-            cardNumber: p.card?.number ?? null,
-            cardRarity: p.card?.rarity ?? null,
-            variantLabel: p.variantLabel,
-            lowestPrice: p.lowestPrice,
-            stockStatus: p.lowestPriceStockStatus,
-            retailerCount: p.inStockCount,
-          }))}
-        />
-      )}
-
-      {/* Sammansättningen (sällsyntheter + pris) — hopfälld längst ned, inte överst. */}
-      {composition.rows.length > 0 && (
-        <details className="group mt-10 rounded-xl border border-surface-border">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-ink">
-            {t("compositionToggle")}
-            <span className="text-ink-faint transition-transform group-open:rotate-180" aria-hidden>
-              ▾
-            </span>
-          </summary>
-          <div className="px-4 pb-4">
-            <SetComposition composition={composition} />
-          </div>
-        </details>
-      )}
-    </div>
+          </details>
+        )}
+      </div>
     </SwipeBack>
   );
 }

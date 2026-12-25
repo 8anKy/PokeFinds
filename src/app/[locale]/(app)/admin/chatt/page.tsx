@@ -22,11 +22,12 @@ function parseStatus(value: string | undefined): AdminReportStatus {
  * meddelandena — villkoren säger det, och sidan får aldrig bli en sökyta.
  * Rollgrinden (MODERATOR+) står på sidan OCH på admin-layouten.
  */
-export default async function AdminChatReportsPage({
-  searchParams,
-}: {
-  searchParams: { status?: string };
-}) {
+export default async function AdminChatReportsPage(
+  props: {
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   // ⛔ FÖRST AV ALLT, före varje läsning (2026-12-24): layouten och middleware räcker inte som grind.
   // Middleware hoppar varje väg med punkt (`/x.y/admin`), och Next renderar sidan parallellt med
   // layoutens redirect — datan låg alltså i svaret till vem som helst.

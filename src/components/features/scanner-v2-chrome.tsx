@@ -49,7 +49,7 @@ export function ScannerV2Chrome(props: {
   bulkFound?: number | null;
   onUpgrade: () => void;
   /** Kortramen. Ritas bara i enkelläget (Auto / Ett kort). */
-  frameRef: RefObject<HTMLDivElement>;
+  frameRef: RefObject<HTMLDivElement | null>;
   showFrame: boolean;
   /** Hörnen turkosa (kortet är på plats) eller grå (Auto väntar på hela kortet). */
   frameOn: boolean;
@@ -62,7 +62,7 @@ export function ScannerV2Chrome(props: {
   notice?: string | null;
   scans: V2Scan[];
   landedIds: ReadonlySet<string>;
-  pileRef: RefObject<HTMLSpanElement>;
+  pileRef: RefObject<HTMLSpanElement | null>;
   onOpen: (id: string) => void;
   onReview: () => void;
   modes: Array<{ key: string; label: string; active: boolean; locked?: boolean }>;

@@ -16,10 +16,8 @@ const updateSchema = z.object({
   channels: z.array(z.nativeEnum(AlertChannel)).optional(),
 });
 
-export async function PATCH(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     // Plan-grindad sedan gratiskontots enda restock-larm (free-restock-alert.ts) →
     // färsk plan ur DB, inte sessionstoken (samma regel som POST /api/watchlist).
@@ -32,10 +30,8 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     const result = await removeWatchlistItem(user.id, params.id);

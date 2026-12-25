@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 const schema = z.object({ status: z.enum(["OPEN", "REVIEWED", "ACTIONED"]) });
 
 /** Moderator+: sätt status på en chatt-anmälan. Bokförs i audit-loggen som postrapporterna. */
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     if (!hasRole(user.role, "MODERATOR")) throw new ServiceError(403, "Åtkomst nekad.");

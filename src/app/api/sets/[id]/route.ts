@@ -4,10 +4,8 @@ import { headlineCandidates } from "@/lib/offer-source";
 import { ServiceError } from "@/lib/errors";
 import { publicLimit } from "@/lib/public-limit";
 
-export async function GET(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const limited = await publicLimit(req, "set", 120);
     if (limited) return limited;

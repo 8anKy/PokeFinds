@@ -14,11 +14,12 @@ import { getTranslations } from "next-intl/server";
  * Titeln återanvänder sidans egen nyckel (`Grading.h1`) i stället för en
  * hårdkodad svensk sträng, så /en får engelsk titel utan nya katalogposter.
  */
-export async function generateMetadata({
-  params,
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Grading" });
   return { title: t("h1") };
 }

@@ -125,7 +125,7 @@ export function ConversationHeader({ conversationId, other, post, blockedByMe }:
       <BackCircle href="/meddelanden" />
       {other ? (
         <Link
-          href={`/profil/${other.id}`}
+          href={`/profil/${other.id}`} prefetch={false}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 pr-2 transition-colors hover:bg-surface-overlay/50"
         >
           <ChatAvatar name={other.name} avatarUrl={other.avatarUrl} size={36} />

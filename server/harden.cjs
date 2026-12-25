@@ -12,6 +12,9 @@
  *     `[[],[],…` fyllde hela heapen (384 MB) och dödade processen — anonymt, med ett anrop.
  *     `marks` = antal `,` `[` `{`, dvs ungefär hur många värden JSON:en blir. 1,5 miljoner nollor (3 MB)
  *     räckte för samma krasch genom zod (GHSA-mrhx-c7xc-m3w5). Bilder i base64 innehåller inga sådana tecken.
+ *  6. CACHE-CONTROL PÅ SIDOR ser ut som i Next 14 (2026-12-25). Next 16 skriver ut hur länge en edge får
+ *     visa en gammal sida (`stale-while-revalidate=<sekunder>`); 14 skrev samma ord utan tal. Vi vet inte vad
+ *     Railways edge gör med talet, och ska inte ta reda på det med hela sajten.
  *  5. ALLA PÅGÅENDE KROPPAR TILLSAMMANS har också ett tak, så att många lagom stora inte ger samma sak.
  *
  * ⛔ Höj taket HÄR när en rutt behöver mer — annars får klienten 413 innan rutten körs.
@@ -88,12 +91,26 @@ function meter(req, res, rule) {
   };
 }
 
+/** Punkt 6. Rör bara sidornas egna huvud (`s-maxage=…`), aldrig API-svarens (`public, …`). */
+function plainSwr(res) {
+  const setHeader = res.setHeader;
+  res.setHeader = function pageCacheControl(name, value) {
+    if (typeof value === "string" && value.startsWith("s-maxage=") && String(name).toLowerCase() === "cache-control") {
+      value = value.includes("stale-while-revalidate")
+        ? value.replace(/stale-while-revalidate=\d+/, "stale-while-revalidate")
+        : value + ", stale-while-revalidate"; // helt statiska sidor (/om, /priser): 16 utelämnar ordet
+    }
+    return setHeader.call(this, name, value);
+  };
+}
+
 /** true = besvarad här, Next ska inte se förfrågan. */
 function guard(req, res) {
   if (typeof req.url !== "string" || !req.url.startsWith("/")) {
     refuse(req, res, 400, "Ogiltig förfrågan.");
     return true;
   }
+  plainSwr(res);
   if (process.env.BODY_GUARD === "0") return false;
   let pathname;
   try {

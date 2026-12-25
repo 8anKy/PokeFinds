@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 const patchSchema = z.object({ isPaused: z.boolean() });
 
 /** Pausa/återuppta en set-bevakning (bevakningssidans Set-flik, 2026-10-25). */
-export async function PATCH(req: Request, { params }: { params: { setId: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ setId: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     const { isPaused } = patchSchema.parse(await req.json());
@@ -18,10 +19,8 @@ export async function PATCH(req: Request, { params }: { params: { setId: string 
   }
 }
 
-export async function DELETE(
-  _req: Request,
-  { params }: { params: { setId: string } }
-) {
+export async function DELETE(_req: Request, props: { params: Promise<{ setId: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireUser();
     const result = await removeSetWatch(user.id, params.setId);

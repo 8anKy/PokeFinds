@@ -4,11 +4,12 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { legalEntity } from "@/lib/legal-entity";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Privacy" });
   return {
     title: t("metaTitle"),
@@ -19,11 +20,12 @@ export async function generateMetadata({
 
 type LeadItem = { lead: string; text: string };
 
-export default async function PrivacyPage({
-  params,
-}: {
-  params: { locale: string };
-}) {
+export default async function PrivacyPage(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+) {
+  const params = await props.params;
   setRequestLocale(params.locale);
   const t = await getTranslations("Privacy");
   const tLegal = await getTranslations("Legal");

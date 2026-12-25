@@ -18,7 +18,8 @@ const commentSchema = z.object({
   content: z.string().trim().min(1, "Svaret får inte vara tomt.").max(5000),
 });
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const session = await auth();
     await assertCommunityV2(session?.user?.role ?? null);
@@ -29,7 +30,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   }
 }
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const user = await requireEntitledUser();
     await assertCommunityV2(user.role);

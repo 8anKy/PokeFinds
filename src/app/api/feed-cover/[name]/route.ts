@@ -9,7 +9,8 @@ import { coverContentType, readCover } from "@/lib/feed-inbox-store";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: { name: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ name: string }> }) {
+  const params = await props.params;
   const bytes = await readCover(params.name);
   if (!bytes) return new NextResponse("Not found", { status: 404 });
   return new NextResponse(new Uint8Array(bytes), {

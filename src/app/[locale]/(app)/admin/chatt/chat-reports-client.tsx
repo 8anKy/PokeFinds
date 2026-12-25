@@ -106,7 +106,7 @@ export function ChatReportsClient({
                   </div>
                   <p className="text-sm text-ink-muted">
                     {t("adminReporter")}{" "}
-                    <Link href={`/profil/${report.reporter.id}`} className="text-ink underline-offset-2 hover:text-holo-cyan hover:underline">
+                    <Link href={`/profil/${report.reporter.id}`} prefetch={false} className="text-ink underline-offset-2 hover:text-holo-cyan hover:underline">
                       {report.reporter.name}
                     </Link>
                     {" · "}
@@ -114,7 +114,7 @@ export function ChatReportsClient({
                     {report.conversation.participants.map((p, i) => (
                       <span key={p.id}>
                         {i > 0 && ", "}
-                        <Link href={`/profil/${p.id}`} className="text-ink underline-offset-2 hover:text-holo-cyan hover:underline">
+                        <Link href={`/profil/${p.id}`} prefetch={false} className="text-ink underline-offset-2 hover:text-holo-cyan hover:underline">
                           {p.name}
                         </Link>
                       </span>

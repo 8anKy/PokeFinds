@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useTranslations } from "next-intl";
 import { DISCORD_URL, INSTAGRAM_URL, TIKTOK_URL } from "@/lib/social-links";
 import { IconDiscord, IconInstagram, IconTikTok } from "@/components/ui/brand-icons";

@@ -25,7 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * bara kortlistan, tryckningarna och användarens köp ur setet till — på en databas som samlingen
  * redan väckt.
  */
-export default async function SamlingSetPage({ params }: { params: { id: string } }) {
+export default async function SamlingSetPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await auth();
   if (!session?.user) redirect("/samling");
   const userId = session.user.id;

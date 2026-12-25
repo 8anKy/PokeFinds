@@ -27,7 +27,8 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("restore") }),
 ]);
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     await requireRole("ADMIN");
     const body = bodySchema.parse(await req.json());
@@ -59,7 +60,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     });
 
     if (!found) return jsonOk({ error: "Utkastet finns inte längre." }, { status: 404 });
-    if (body.action === "approve" || body.action === "unpublish") revalidateTag(FEED_CACHE_TAG);
+    if (body.action === "approve" || body.action === "unpublish") revalidateTag(FEED_CACHE_TAG, { expire: 0 });
 
     return jsonOk({ ok: true, item: doc.items.find((i) => i.id === id) ?? null });
   } catch (e) {

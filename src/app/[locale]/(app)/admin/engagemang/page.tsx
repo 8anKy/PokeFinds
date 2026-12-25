@@ -17,7 +17,7 @@ const WINDOWS = [
 ] as const;
 
 interface PageProps {
-  searchParams: { period?: string };
+  searchParams: Promise<{ period?: string }>;
 }
 
 /**
@@ -25,7 +25,8 @@ interface PageProps {
  * söker upp. Samma anonyma AnalyticsEvent-data som driver publika "Trendar" — här
  * för att prioritera vad som ska lyftas/lagerhållas. Poäng = vy×1 + klick×2 + sök×3.
  */
-export default async function AdminEngagementPage({ searchParams }: PageProps) {
+export default async function AdminEngagementPage(props: PageProps) {
+  const searchParams = await props.searchParams;
   const session = await auth();
   if (!session?.user || !hasRole(session.user.role, "ADMIN")) {
     return <AdminRequired />;

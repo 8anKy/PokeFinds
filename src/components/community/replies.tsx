@@ -174,11 +174,11 @@ export function Replies({ postId, initial, compact = false, footerTarget, onCoun
         <ul className="space-y-3">
           {visible.map((c) => (
             <li key={c.id} className={compact ? "flex gap-3 py-3" : "card-surface rounded-xl p-4"}>
-              {compact && <Link href={`/profil/${c.user.id}`} className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-overlay text-xs text-ink"><SafeImage src={c.user.avatarUrl} alt="" className="h-full w-full object-cover" fallback={<span>{c.user.name.charAt(0).toUpperCase()}</span>} /></Link>}
+              {compact && <Link href={`/profil/${c.user.id}`} prefetch={false} className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-overlay text-xs text-ink"><SafeImage src={c.user.avatarUrl} alt="" className="h-full w-full object-cover" fallback={<span>{c.user.name.charAt(0).toUpperCase()}</span>} /></Link>}
               <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-faint">
                 <Link
-                  href={`/profil/${c.user.id}`}
+                  href={`/profil/${c.user.id}`} prefetch={false}
                   className="font-medium text-ink hover:text-holo-cyan"
                 >
                   {c.user.name}

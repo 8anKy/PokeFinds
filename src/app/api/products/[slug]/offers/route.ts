@@ -6,10 +6,8 @@ import { NON_STORE_RETAILER_NAMES } from "@/services/products";
 import { isSponsoredNow } from "@/lib/sponsored-offer";
 import { publicLimit } from "@/lib/public-limit";
 
-export async function GET(
-  req: Request,
-  { params }: { params: { slug: string } }
-) {
+export async function GET(req: Request, props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   try {
     const limited = await publicLimit(req, "product-offers", 120);
     if (limited) return limited;

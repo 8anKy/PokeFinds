@@ -85,7 +85,7 @@ jobs:
       # DET SOM FAKTISKT SMÄLLDE. `next build` typecheckar hela repot inklusive scripts/,
       # så det här steget är det som hade fångat Railway-kraschen.
       - name: Bygge (samma kommando som Railway kör)
-        run: npx next build
+        run: npx next build --webpack
 
       # RAPPORTERAR, GRINDAR INTE. Repot har kända transitiva sårbarheter (node-forge via
       # node-apn, tar/glob/esbuild i devkedjan) som inte går att åtgärda utan att bryta

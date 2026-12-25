@@ -10,10 +10,8 @@ const querySchema = z.object({
   days: z.coerce.number().int().min(1).max(365).default(30),
 });
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { slug: string } }
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   try {
     const limited = await publicLimit(req, "product-prices", 120);
     if (limited) return limited;

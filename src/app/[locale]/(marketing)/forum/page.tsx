@@ -31,15 +31,17 @@ export const revalidate = 300;
 // då bakas signerade URL:er in i en byggartefakt. Tom lista behåller ISR men
 // flyttar första renderingen till runtime, där bilderna kan signeras — och där
 // flödet dessutom är färskt i stället för byggets ögonblicksbild.
+// ⚠️ Next 16 bygger sidan ändå. Det som skyddar nu är NO_SEED i server/cache-handler.cjs.
 export async function generateStaticParams() {
   return [];
 }
 
 interface PageProps {
-  params: { locale: string };
+  params: Promise<{ locale: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const t = await getTranslations({ locale: params.locale, namespace: "Forum" });
   return {
     title: t("metaTitle"),
@@ -48,7 +50,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function ForumPage({ params }: PageProps) {
+export default async function ForumPage(props: PageProps) {
+  const params = await props.params;
   setRequestLocale(params.locale);
   const t = await getTranslations("Forum");
   const [feed, stores] = await Promise.all([getFeed({ page: 1, pageSize: 20 }), listCommunityStores()]);
