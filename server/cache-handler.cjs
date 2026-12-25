@@ -88,7 +88,7 @@ const crypto = require("node:crypto");
 // "18" (2026-10-05): Cardmarket-uppskattningar visar brickan "Uppskattat" i stället för "Slut".
 // "19" (2026-10-07): priser ur katalogsnapshoten i HTML:en + Product-nod + svensk kanonisk på /en/.
 // "21" (2026-10-15): graderingsrutan visar SÅLT + rubriken följer Cardmarket. "20" = Foilio → Scoutr.
-const PAGE_EPOCH = "25"; // 25 = Next 16 (2026-12-25): postens form och RSC-formatet är nya (24 = första försöket, graf utan stödlinjer). 23 = arken på bred skärm är panelen till höger (2026-12-05) — gamla skal laddade förra byggets bottenark. 22 = kortvyn KV-E10 (2026-12-01): betygsbrickor över kurvan, källor i ett ark, nya knappar
+const PAGE_EPOCH = "26"; // 26 = texterna ligger i en skriptfil i stället för i varje sida (2026-12-25), ~55 kB mindre per post. 25 = Next 16 (2026-12-25): postens form och RSC-formatet är nya (24 = första försöket, graf utan stödlinjer). 23 = arken på bred skärm är panelen till höger (2026-12-05) — gamla skal laddade förra byggets bottenark. 22 = kortvyn KV-E10 (2026-12-01): betygsbrickor över kurvan, källor i ett ark, nya knappar
 const STORE_VERSION = "v1";
 /** Sidor äldre än så rensas oavsett TTL (ISR-TTL:en för produktsidor är 30 d). */
 const PAGE_MAX_AGE_MS = 35 * 24 * 3600 * 1000;

@@ -208,6 +208,12 @@ const nextConfig = {
     ];
   },
   webpack: (config, { isServer }) => {
+    // Klientens texter utan de namnrymder bara servern läser (components/intl/intl-provider.tsx).
+    config.module.rules.push({
+      test: /messages[\\/](sv|en)\.json$/,
+      resourceQuery: /^\?client$/,
+      use: [fileURLToPath(new URL("./src/i18n/client-messages-loader.cjs", import.meta.url))],
+    });
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,

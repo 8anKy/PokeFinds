@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { notFound } from "next/navigation";
-import { NextIntlClientProvider, hasLocale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { hasLocale } from "next-intl";
+import { getTimeZone, getTranslations, setRequestLocale } from "next-intl/server";
 import "@/styles/globals.css";
 import { routing } from "@/i18n/routing";
 import { baseOpenGraph } from "@/lib/canonical";
@@ -12,6 +12,7 @@ const inter = Inter({
   display: "swap",
   variable: "--font-inter",
 });
+import { IntlProvider } from "@/components/intl/intl-provider";
 import { Providers } from "@/components/providers";
 import { CookieBanner } from "@/components/features/cookie-banner";
 import { ServiceWorkerRegister } from "@/components/pwa-register";
@@ -136,7 +137,7 @@ export default async function LocaleLayout(
   }
   // Aktiverar statisk rendering (ISR) för locale-segmentet — annars blir sidorna dynamiska.
   setRequestLocale(locale);
-  const messages = await getMessages();
+  const timeZone = await getTimeZone();
 
   return (
     <html lang={locale} className={`dark ${inter.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
@@ -165,7 +166,7 @@ export default async function LocaleLayout(
             i den NATIVE splashen (assets/splash.png + turkos native-spinner, se
             capacitor.config.ts) som täcker HELA app-starten tills webben är redo.
             AppBoot döljer splashen då. Webben har ingen laddningsskärm alls. */}
-        <NextIntlClientProvider messages={messages}>
+        <IntlProvider locale={locale} timeZone={timeZone}>
           <Providers>
             {children}
             {/* "Ny version finns"-remsan (bara iOS-appen, bara äldre bygge) ligger på
@@ -210,7 +211,7 @@ export default async function LocaleLayout(
             <AppResumeRefresh />
             <OfflineBanner />
           </Providers>
-        </NextIntlClientProvider>
+        </IntlProvider>
       </body>
     </html>
   );

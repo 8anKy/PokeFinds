@@ -49,7 +49,7 @@ export function CookieBanner() {
       <div className="mx-auto flex max-w-7xl flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-ink-muted">
           {t("bannerText")}{" "}
-          <Link href="/integritetspolicy" className="text-holo-cyan underline-offset-2 hover:underline">
+          <Link href="/integritetspolicy" prefetch={false} className="text-holo-cyan underline-offset-2 hover:underline">
             {t("bannerLink")}
           </Link>
           .

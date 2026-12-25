@@ -31,8 +31,9 @@ import { v2Price } from "./samling-v2-logic";
 
 const WHITE_BTN = "rounded-full bg-[#fafafa] font-semibold text-[#0a0a0b]";
 const GLASS_BTN = "rounded-full border border-white/10 bg-white/[0.08] font-semibold";
-/** Exempelkorten bakom rubriken — katalogens egna bilder, bara som bild. */
-const EXAMPLE_CARDS = [199, 200, 198, 201, 202, 151].map((n) => `https://images.pokemontcg.io/sv3pt5/${n}_hires.png`);
+/** Exempelkorten bakom rubriken — katalogens egna bilder, bara som bild. Lilla storleken: de är nedtonade, och
+    `_hires` vägde 4 MB tillsammans. */
+const EXAMPLE_CARDS = [199, 200, 198, 201, 202, 151].map((n) => `https://images.pokemontcg.io/sv3pt5/${n}.png`);
 
 export function SamlingGuest() {
   const t = useTranslations("CollectionV2");

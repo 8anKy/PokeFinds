@@ -264,7 +264,7 @@ export function MerRow({ row, asDiv = false }: { row: MerRowData; asDiv?: boolea
     );
   }
   return (
-    <Link href={row.href} data-tour={row.tour} className={cn(cls, "transition-colors active:bg-white/[0.04]")}>
+    <Link href={row.href} prefetch={row.noIcon ? false : undefined} data-tour={row.tour} className={cn(cls, "transition-colors active:bg-white/[0.04]")}>
       {body}
     </Link>
   );

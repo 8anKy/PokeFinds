@@ -94,15 +94,15 @@ export async function GuestMore() {
       <FollowPills title={t("followTitle")} />
 
       <p className="mt-[18px] text-[13px] leading-[1.6] text-ink-faint">
-        <Link href="/villkor" className="hover:text-ink">
+        <Link href="/villkor" prefetch={false} className="hover:text-ink">
           {t("legalTerms")}
         </Link>
         {" · "}
-        <Link href="/integritetspolicy" className="hover:text-ink">
+        <Link href="/integritetspolicy" prefetch={false} className="hover:text-ink">
           {t("legalPrivacy")}
         </Link>
         {" · "}
-        <Link href="/cookies" className="hover:text-ink">
+        <Link href="/cookies" prefetch={false} className="hover:text-ink">
           {t("legalCookies")}
         </Link>
       </p>

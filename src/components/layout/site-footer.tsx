@@ -16,7 +16,7 @@ export async function SiteFooter() {
         <div>
           <p className="text-sm font-semibold text-ink">{t("serviceHeading")}</p>
           <ul className="mt-3 space-y-2 text-sm text-ink-muted">
-            <li><Link href="/produkter" className="transition-colors duration-150 hover:text-ink">{t("exploreProducts")}</Link></li>
+            <li><Link href="/produkter" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("exploreProducts")}</Link></li>
             {/* ⛔ /sets är den ENDA crawlbara vägen in i katalogen (2026-08-17).
                 /produkter är force-dynamic och /produkter?… är blockerad i
                 robots.txt av kostnadsskäl, så pagineringen går inte att följa:
@@ -25,11 +25,11 @@ export async function SiteFooter() {
                 set-sidornas egen brödsmula, dvs en sluten cirkel. Upptäckten av
                 ~20k produktsidor vilade därmed helt på XML-sitemapen.
                 Länken här är den enda som bryter cirkeln — ta inte bort den. */}
-            <li><Link href="/sets" className="transition-colors duration-150 hover:text-ink">{t("allSets")}</Link></li>
+            <li><Link href="/sets" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("allSets")}</Link></li>
             {/* Set-guiderna (src/content/guides.ts) — deras enda länk från varje sida. */}
-            <li><Link href="/guider" className="transition-colors duration-150 hover:text-ink">{t("guides")}</Link></li>
-            <li><Link href="/skanna" className="transition-colors duration-150 hover:text-ink">{t("scanCards")}</Link></li>
-            <li><Link href="/priser" className="transition-colors duration-150 hover:text-ink">{t("pricingPro")}</Link></li>
+            <li><Link href="/guider" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("guides")}</Link></li>
+            <li><Link href="/skanna" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("scanCards")}</Link></li>
+            <li><Link href="/priser" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("pricingPro")}</Link></li>
           </ul>
         </div>
         <div>
@@ -42,20 +42,20 @@ export async function SiteFooter() {
                 ⛔ Headerns Discord-ikon pekar med flit RAKT på inbjudan (den som
                 redan är inne i appen vill inte läsa en presentation först) — den
                 här länken är för besökaren som ännu inte vet vad servern är. */}
-            <li><Link href="/discord" className="transition-colors duration-150 hover:text-ink">{t("discord")}</Link></li>
-            <li><Link href="/community" className="transition-colors duration-150 hover:text-ink">{t("feed")}</Link></li>
-            <li><Link href="/community?kategori=PULLS" className="transition-colors duration-150 hover:text-ink">{t("pulls")}</Link></li>
-            <li><Link href="/community?kategori=TRADES" className="transition-colors duration-150 hover:text-ink">{t("trades")}</Link></li>
+            <li><Link href="/discord" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("discord")}</Link></li>
+            <li><Link href="/community" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("feed")}</Link></li>
+            <li><Link href="/community?kategori=PULLS" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("pulls")}</Link></li>
+            <li><Link href="/community?kategori=TRADES" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("trades")}</Link></li>
           </ul>
         </div>
         <div>
           <p className="text-sm font-semibold text-ink">{t("aboutLegalHeading")}</p>
           <ul className="mt-3 space-y-2 text-sm text-ink-muted">
-            <li><Link href="/om" className="transition-colors duration-150 hover:text-ink">{t("aboutFoilio")}</Link></li>
-            <li><Link href="/kontakt" className="transition-colors duration-150 hover:text-ink">{t("contact")}</Link></li>
-            <li><Link href="/villkor" className="transition-colors duration-150 hover:text-ink">{t("terms")}</Link></li>
-            <li><Link href="/integritetspolicy" className="transition-colors duration-150 hover:text-ink">{t("privacy")}</Link></li>
-            <li><Link href="/cookies" className="transition-colors duration-150 hover:text-ink">{t("cookies")}</Link></li>
+            <li><Link href="/om" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("aboutFoilio")}</Link></li>
+            <li><Link href="/kontakt" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("contact")}</Link></li>
+            <li><Link href="/villkor" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("terms")}</Link></li>
+            <li><Link href="/integritetspolicy" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("privacy")}</Link></li>
+            <li><Link href="/cookies" prefetch={false} className="transition-colors duration-150 hover:text-ink">{t("cookies")}</Link></li>
             {/* ⛔ rel="sponsored" är INTE valfritt: Cardshop Sweden betalar för sin placering
                 (Retailer.sponsoredUntil), och en följd länk i ett betalt förhållande är en
                 länkaffär enligt Googles riktlinjer — straffet drabbar scoutr.se, inte butiken.

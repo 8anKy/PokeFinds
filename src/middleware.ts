@@ -26,6 +26,7 @@ import {
   GATED_FALLBACK_PATH,
   communityV2Allowed,
   isGatedPath,
+  isPublicFlagOn,
 } from "@/lib/community-v2-gate";
 import {
   AUTH_HINT_COOKIE,
@@ -101,6 +102,10 @@ const PROTECTED_PREFIXES = [
  * med facit — ett `Set-Cookie` gör svaret ocachbart i Railways edge.
  */
 function syncBetaHint(req: NextRequest, res: NextResponse, allowed: boolean): NextResponse {
+  // Lanserat för alla ⇒ hinten säger inget (klienten har spaken inbakad, lib/use-community-v2.ts). ⛔ Skriv
+  // den inte då: från 2026-09-15 till 12-25 fick varje ny besökare och varje bot ett Set-Cookie, och ingen av
+  // deras sidor kunde sparas i Railways edge (mätt: DYNAMIC utan cookien, HIT med).
+  if (isPublicFlagOn(process.env.COMMUNITY_V2_PUBLIC)) return res;
   const has = req.cookies.get(BETA_COOKIE)?.value === "1";
   if (allowed && !has) {
     res.cookies.set(BETA_COOKIE, "1", { path: "/", maxAge: BETA_COOKIE_MAX_AGE, sameSite: "lax" });

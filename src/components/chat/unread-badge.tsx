@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { hasAuthHint } from "@/lib/auth-hint";
 import { UNREAD_CACHE_KEY, UNREAD_CACHE_TTL_MS } from "@/lib/chat-client";
+import { communityV2ClientAllowed } from "@/lib/use-community-v2";
 
 /**
  * Kontrakt 2: liten turkos bubbla med antal samtal som har olästa meddelanden.
  * Renderar ingenting och gör INGEN förfrågan om `fo_auth`-cookien inte är 1.
- * Läser dessutom `fo_beta`: den som inte ser funktionen skulle bara få ett 404
+ * Frågar dessutom community-grinden: den som inte ser funktionen skulle bara få ett 404
  * ur /api/chat/unread — och en Neon-väckning för ingenting. Hämtar EN gång
  * per montering, cachar `{count, at}` i sessionStorage i 60 s.
  */
@@ -18,7 +19,7 @@ export function UnreadBadge() {
 
   useEffect(() => {
     if (!hasAuthHint()) return;
-    if (!document.cookie.split("; ").includes("fo_beta=1")) return;
+    if (!communityV2ClientAllowed()) return;
 
     try {
       const raw = sessionStorage.getItem(UNREAD_CACHE_KEY);
