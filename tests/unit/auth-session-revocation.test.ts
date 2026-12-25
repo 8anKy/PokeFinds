@@ -82,7 +82,8 @@ const login = (email: string, password = "fel-lösenord") => authorizeOf("creden
 
 beforeEach(() => {
   process.env.NEXTAUTH_SECRET = SECRET;
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  // mockClear: sedan Vitest 3 ger spyOn tillbaka samma spion, och anropen räknas annars ihop mellan testerna.
+  vi.spyOn(console, "error").mockClear().mockImplementation(() => undefined);
   m.findUnique.mockReset().mockResolvedValue(row);
   m.update.mockReset().mockResolvedValue(row);
   m.compare.mockReset().mockResolvedValue(false);
