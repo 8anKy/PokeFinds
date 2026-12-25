@@ -1,0 +1,3 @@
+#!/bin/sh
+# Inga riktiga mejladresser till det publika repot — se scripts/guard-outgoing.mjs.
+exec node scripts/guard-outgoing.mjs

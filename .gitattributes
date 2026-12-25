@@ -1,0 +1,2 @@
+# Git-krokarna körs av sh, som inte tål Windows radslut.
+.githooks/* text eol=lf
